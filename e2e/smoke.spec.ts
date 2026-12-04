@@ -276,6 +276,29 @@ test.describe('Долина Магнатов — вертикальный сре
     expect(state.deaths).toBe(1);
   });
 
+  test('удаление сохранения из главного меню', async ({ page }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Удаляемый');
+
+    await page.getByRole('button', { name: /Пауза/ }).click();
+    await page.getByRole('button', { name: 'Сохранить сейчас' }).click();
+    await page.getByRole('button', { name: 'В меню' }).click();
+    await page.getByRole('button', { name: 'Точно выйти?' }).click();
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Удалить сохранение' }).click();
+    await page
+      .getByRole('button', { name: 'Нажмите ещё раз, чтобы удалить сохранение' })
+      .click();
+
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Новая игра' })).toBeVisible();
+    const stored = await page.evaluate(() =>
+      localStorage.getItem('valley-of-tycoons-save-v1'),
+    );
+    expect(stored).toBeNull();
+  });
+
   test('хардкор: полный вайп после ввода ПОТЕРЯТЬ', async ({ page }) => {
     await resetStorage(page);
     await startNewGame(page, 'Хардкор', true);
