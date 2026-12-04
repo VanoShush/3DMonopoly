@@ -1,0 +1,311 @@
+import {
+  AP_PER_CYCLE,
+  BUSINESS_DEFS,
+  CONDITION_DECAY,
+  CORE_TRAFFIC,
+  MONTHLY_ALLOWANCE,
+  NEED_RATES,
+  NO_EMPLOYEE_REVENUE_FACTOR,
+  PRICE_MULTIPLIERS,
+  PROPERTY_TAX_RATE,
+  SALES_TAX_RATE,
+} from '../data/balance';
+import { PLOT_BY_ID } from '../data/plots';
+import type {
+  BusinessState,
+  MonthLine,
+  MonthSummary,
+  PlayerState,
+  PlotDef,
+  PlotState,
+} from '../data/types';
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function levelMultiplier(level: 1 | 2 | 3): number {
+  return level === 1 ? 1 : level === 2 ? 1.4 : 1.8;
+}
+
+export function conditionMultiplier(condition: number): number {
+  return 0.5 + 0.5 * (clamp(condition, 0, 100) / 100);
+}
+
+export function villageTrafficBonus(villageScore: number): number {
+  return clamp(1 + villageScore / 1000, 0.9, 1.2);
+}
+
+export function propertyTaxForPlot(
+  plotDef: PlotDef,
+  business: BusinessState | null,
+): number {
+  const def = business ? BUSINESS_DEFS[business.type] : null;
+  const upgrades =
+    business && def
+      ? (business.level >= 2 ? Math.round(def.buildCost * 0.6) : 0) +
+        (business.level >= 3 ? Math.round(def.buildCost * 1.0) : 0)
+      : 0;
+  const value = plotDef.price + (def?.buildCost ?? 0) + upgrades;
+  return Math.round(value * PROPERTY_TAX_RATE);
+}
+
+export interface BusinessMonthlyResult {
+  revenue: number;
+  expenses: number;
+  net: number;
+  propertyTax: number;
+}
+
+export function businessMonthlyResult(
+  plotDef: PlotDef,
+  business: BusinessState,
+  villageScore: number,
+): BusinessMonthlyResult {
+  const def = BUSINESS_DEFS[business.type];
+  const propertyTax = propertyTaxForPlot(plotDef, business);
+  if (!business.open) {
+    return { revenue: 0, expenses: propertyTax, net: -propertyTax, propertyTax };
+  }
+  const price = PRICE_MULTIPLIERS[business.priceLevel];
+  const employeeFactor = business.employee ? 1 : NO_EMPLOYEE_REVENUE_FACTOR;
+  const baseRevenue =
+    def.baseRevenue *
+    levelMultiplier(business.level) *
+    conditionMultiplier(business.condition) *
+    price.price *
+    price.traffic *
+    employeeFactor *
+    CORE_TRAFFIC *
+    villageTrafficBonus(villageScore) *
+    (business.shiftBonus ? 1.1 : 1);
+  const revenue = baseRevenue + business.pendingRevenue;
+  const expenses =
+    revenue * def.supplyRate +
+    (business.employee ? def.salary : 0) +
+    revenue * SALES_TAX_RATE +
+    propertyTax;
+  return {
+    revenue: Math.round(revenue),
+    expenses: Math.round(expenses),
+    net: Math.round(revenue - expenses),
+    propertyTax,
+  };
+}
+
+export function calculateVillageScore(plots: Record<string, PlotState>): number {
+  let score = 0;
+  for (const [plotId, plot] of Object.entries(plots)) {
+    const def = PLOT_BY_ID[plotId];
+    if (!plot.ownerId || !plot.business || !def) continue;
+    if (plot.business.constructionEndsCycle !== null) continue;
+    const businessDef = BUSINESS_DEFS[plot.business.type];
+    score += businessDef.points;
+    score += (plot.business.level - 1) * 2;
+    if (plot.business.priceLevel === 'low') score += 1;
+    if (plot.business.priceLevel === 'high') score -= 1;
+  }
+  return score;
+}
+
+export function calculateCapital(
+  cash: number,
+  plots: Record<string, PlotState>,
+): number {
+  let total = cash;
+  for (const [plotId, plot] of Object.entries(plots)) {
+    if (!plot.ownerId) continue;
+    const def = PLOT_BY_ID[plotId];
+    if (!def) continue;
+    total += def.price;
+    if (plot.business) {
+      const businessDef = BUSINESS_DEFS[plot.business.type];
+      const upgrades =
+        (plot.business.level >= 2 ? Math.round(businessDef.buildCost * 0.6) : 0) +
+        (plot.business.level >= 3 ? Math.round(businessDef.buildCost * 1.0) : 0);
+      total += Math.round(
+        (businessDef.buildCost + upgrades) *
+          (0.6 + 0.4 * (plot.business.condition / 100)),
+      );
+    }
+  }
+  return total;
+}
+
+export interface MonthEndInput {
+  cycle: number;
+  player: PlayerState;
+  plots: Record<string, PlotState>;
+  villageScore: number;
+  slept: boolean;
+  sleepEnergy?: number;
+}
+
+export interface MonthEndResult {
+  summary: MonthSummary;
+  player: PlayerState;
+  plots: Record<string, PlotState>;
+  villageScore: number;
+}
+
+function clonePlots(plots: Record<string, PlotState>): Record<string, PlotState> {
+  return structuredClone(plots);
+}
+
+function clonePlayer(player: PlayerState): PlayerState {
+  return structuredClone(player);
+}
+
+export function endMonth(input: MonthEndInput): MonthEndResult {
+  const player = clonePlayer(input.player);
+  const plots = clonePlots(input.plots);
+  const lines: MonthLine[] = [];
+  let totalRevenue = 0;
+  let totalExpenses = 0;
+  let businessNet = 0;
+  const hungerPenalty = player.hunger < NEED_RATES.lowNeedThreshold;
+  const energyPenalty = player.energy < NEED_RATES.lowNeedThreshold;
+  const penaltyRate =
+    (hungerPenalty ? NEED_RATES.lowNeedIncomePenalty : 0) +
+    (energyPenalty ? NEED_RATES.lowNeedIncomePenalty : 0);
+
+  for (const [plotId, plot] of Object.entries(plots)) {
+    if (!plot.ownerId) continue;
+    const def = PLOT_BY_ID[plotId];
+    if (!def) continue;
+
+    let line: MonthLine;
+
+    if (plot.business) {
+      const business = plot.business;
+      const businessDef = BUSINESS_DEFS[business.type];
+      if (business.constructionEndsCycle !== null) {
+        const completed = business.constructionEndsCycle <= input.cycle;
+        if (completed) {
+          business.constructionEndsCycle = null;
+          lines.push({
+            name: `${businessDef.name} — стройка завершена`,
+            revenue: 0,
+            expenses: 0,
+            net: 0,
+          });
+        }
+        const tax = propertyTaxForPlot(def, business);
+        line = {
+          name: completed
+            ? `${businessDef.name} — налог на имущество`
+            : `${businessDef.name} — строится`,
+          revenue: 0,
+          expenses: completed ? tax : 0,
+          net: completed ? -tax : 0,
+        };
+      } else if (!business.open) {
+        const tax = propertyTaxForPlot(def, business);
+        business.shiftBonus = false;
+        line = {
+          name: `${businessDef.name} — закрыто`,
+          revenue: 0,
+          expenses: tax,
+          net: -tax,
+        };
+      } else {
+        const result = businessMonthlyResult(def, business, input.villageScore);
+        line = {
+          name: `${businessDef.name} — ур. ${business.level}`,
+          revenue: result.revenue,
+          expenses: result.expenses,
+          net: result.net,
+        };
+        business.revenueLastCycle = result.revenue;
+        business.expensesLastCycle = result.expenses;
+        business.pendingRevenue = 0;
+        business.shiftBonus = false;
+        businessNet += result.net;
+      }
+
+      if (business.constructionEndsCycle === null) {
+        business.condition = clamp(
+          business.condition - CONDITION_DECAY,
+          0,
+          100,
+        );
+        if (business.condition <= 25) business.open = false;
+      }
+    } else {
+      const tax = Math.round(def.price * PROPERTY_TAX_RATE);
+      line = {
+        name: `Участок ${def.index + 1} — налог`,
+        revenue: 0,
+        expenses: tax,
+        net: -tax,
+      };
+    }
+
+    totalRevenue += line.revenue;
+    totalExpenses += line.expenses;
+    lines.push(line);
+  }
+
+  const penalty = Math.round(
+    Math.max(0, businessNet) * clamp(penaltyRate, 0, 0.2),
+  );
+  if (penalty > 0) {
+    lines.push({
+      name: 'Штраф за голод/усталость',
+      revenue: 0,
+      expenses: penalty,
+      net: -penalty,
+    });
+    totalExpenses += penalty;
+  }
+
+  let cash = player.cash + totalRevenue - totalExpenses + MONTHLY_ALLOWANCE;
+  let message = 'Месяц завершён.';
+  if (cash < 0) {
+    cash = 0;
+    let quitCount = 0;
+    for (const plot of Object.values(plots)) {
+      if (plot.ownerId && plot.business?.employee) {
+        plot.business.employee = false;
+        plot.business.condition = clamp(plot.business.condition - 10, 0, 100);
+        plot.business.open = false;
+        quitCount += 1;
+      }
+    }
+    if (quitCount > 0) {
+      message = `Не хватило денег на зарплаты. Сотрудники уволились: ${quitCount}.`;
+    } else {
+      message = 'Денег не хватило на расходы. Придётся подработать.';
+    }
+  }
+
+  player.cash = cash;
+  player.ap = AP_PER_CYCLE;
+  player.energy = input.slept
+    ? clamp(input.sleepEnergy ?? 100, 0, 100)
+    : Math.max(0, player.energy - NEED_RATES.fatiguePenaltyEnergy);
+  player.health = clamp(player.health, 0, 100);
+
+  const capital = calculateCapital(cash, plots);
+  const net = totalRevenue - totalExpenses + MONTHLY_ALLOWANCE;
+  const summary: MonthSummary = {
+    cycle: input.cycle,
+    lines,
+    allowance: MONTHLY_ALLOWANCE,
+    totalRevenue,
+    totalExpenses,
+    net,
+    capital,
+    penaltyApplied: penalty > 0,
+    message,
+  };
+
+  return {
+    summary,
+    player,
+    plots,
+    villageScore: calculateVillageScore(plots),
+  };
+}
+
+

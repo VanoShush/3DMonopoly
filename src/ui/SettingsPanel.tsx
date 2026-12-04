@@ -1,0 +1,82 @@
+import { useGame } from '../store/gameStore';
+import { Overlay } from './Overlay';
+
+export function SettingsPanel() {
+  const settings = useGame((state) => state.settings);
+  const updateSettings = useGame((state) => state.updateSettings);
+  const closeOverlay = useGame((state) => state.closeOverlay);
+
+  return (
+    <Overlay
+      title="Настройки"
+      subtitle="Чувствительность камеры и громкость звуков."
+      footer={
+        <button type="button" className="button button--primary" onClick={closeOverlay}>
+          Готово
+        </button>
+      }
+    >
+      <div className="settings-list">
+        <label className="setting-row">
+          <div>
+            <strong>Чувствительность мыши</strong>
+            <p className="muted">
+              Скорость вращения камеры при движении мышью.
+            </p>
+          </div>
+          <div className="setting-control">
+            <input
+              type="range"
+              min={0.25}
+              max={2.5}
+              step={0.05}
+              value={settings.sensitivity}
+              onChange={(event) =>
+                updateSettings({ sensitivity: Number(event.target.value) })
+              }
+            />
+            <span>{settings.sensitivity.toFixed(2)}×</span>
+          </div>
+        </label>
+
+        <label className="setting-row">
+          <div>
+            <strong>Громкость звука</strong>
+            <p className="muted">
+              Шаги, касса, стройка и интерфейсные сигналы.
+            </p>
+          </div>
+          <div className="setting-control">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.volume}
+              onChange={(event) =>
+                updateSettings({ volume: Number(event.target.value) })
+              }
+            />
+            <span>{Math.round(settings.volume * 100)}%</span>
+          </div>
+        </label>
+      </div>
+
+      <div className="settings-note">
+        <p className="eyebrow">Совет</p>
+        <p className="muted">
+          Если камера кажется слишком быстрой, поставьте чувствительность
+          0.60–0.80. Настройки сохраняются автоматически и не сбрасываются при
+          новой игре.
+        </p>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => updateSettings({ sensitivity: 1, volume: 0.45 })}
+        >
+          Вернуть значения по умолчанию
+        </button>
+      </div>
+    </Overlay>
+  );
+}

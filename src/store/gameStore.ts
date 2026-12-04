@@ -1,0 +1,1506 @@
+import { create } from 'zustand';
+import {
+  AP_PER_CYCLE,
+  BUSINESS_DEFS,
+  CLINIC_HEAL,
+  CLINIC_PRICE,
+  CYCLE_SECONDS,
+  DURATION_OPTIONS,
+  NPC_HOTEL_PRICE,
+  NPC_MEAL_HUNGER,
+  NPC_MEAL_PRICE,
+  NPC_SNACK_HUNGER,
+  NPC_SNACK_PRICE,
+  START_CASH,
+  START_ENERGY,
+  START_HEALTH,
+  START_HUNGER,
+  WORKSHOP_SNACK_HUNGER,
+  WORKSHOP_SNACK_PRICE,
+} from '../data/balance';
+import {
+  canBuildOnPlot,
+  createBusiness,
+  licenseCost,
+  playerMealPrice,
+  playerSleepPrice,
+  propertyValue,
+  repairCost,
+  upgradeCost,
+} from '../data/businesses';
+import { NPCS } from '../data/npcs';
+import {
+  CLINIC_POSITION,
+  PLOT_BY_ID,
+  PLOT_DEFS,
+  SPAWN_POSITION,
+  WORKSHOP_POSITION,
+} from '../data/plots';
+import { MARINA_LINES, NIKITA_LINES, WORKSHOP_LINES } from '../data/quests';
+import type {
+  BusinessState,
+  Character,
+  DeathMode,
+  DialogueState,
+  FoodSource,
+  GameSnapshot,
+  MonthSummary,
+  Nearby,
+  Overlay,
+  PlayerState,
+  PlotState,
+  Settings,
+  SleepSource,
+} from '../data/types';
+import { playSound, type SoundName } from '../systems/audio';
+import {
+  calculateCapital,
+  calculateVillageScore,
+  clamp,
+  endMonth,
+} from '../systems/economy';
+import {
+  chooseWorkshop,
+  completeFirstDeal,
+  markWorkshopSnack,
+  talkToNikita,
+  workshopFoodAvailable,
+  type WorkshopChoice,
+} from '../systems/quests';
+import {
+  deleteGameRecord,
+  loadGameRecord,
+  saveGameRecord,
+} from '../systems/save';
+import { computeNearby, sameNearby } from '../systems/interaction';
+import { formatMoney, monthLabel } from '../utils/format';
+
+const PLAYER_ID = 'player';
+const SETTINGS_KEY = 'valley-of-tycoons-settings';
+const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.45 };
+
+export interface NewGameOptions {
+  name: string;
+  character: Character;
+  deathMode: DeathMode;
+  years: 2 | 5 | 10;
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+  tone: 'info' | 'good' | 'bad' | 'quest';
+}
+
+let toastCounter = 0;
+let pendingTime = 0;
+let pendingHunger = 0;
+let pendingEnergy = 0;
+let flushTimer = 0;
+
+function resetRuntime(): void {
+  pendingTime = 0;
+  pendingHunger = 0;
+  pendingEnergy = 0;
+  flushTimer = 0;
+}
+
+function readSettings(): Settings {
+  if (typeof window === 'undefined') return { ...DEFAULT_SETTINGS };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<Settings>;
+    return {
+      sensitivity:
+        typeof parsed.sensitivity === 'number'
+          ? clamp(parsed.sensitivity, 0.25, 2.5)
+          : DEFAULT_SETTINGS.sensitivity,
+      volume:
+        typeof parsed.volume === 'number'
+          ? clamp(parsed.volume, 0, 1)
+          : DEFAULT_SETTINGS.volume,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function makeEmptyPlots(): Record<string, PlotState> {
+  const plots: Record<string, PlotState> = {};
+  for (const plot of PLOT_DEFS) {
+    plots[plot.id] = {
+      id: plot.id,
+      ownerId: null,
+      business: null,
+      listedPrice: null,
+    };
+  }
+  return plots;
+}
+
+function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
+  return {
+    id: PLAYER_ID,
+    name: options?.name?.trim() || 'Игрок',
+    character: options?.character ?? 'male',
+    cash: START_CASH,
+    ap: AP_PER_CYCLE,
+    health: START_HEALTH,
+    hunger: START_HUNGER,
+    energy: START_ENERGY,
+    x: SPAWN_POSITION.x,
+    z: SPAWN_POSITION.z,
+    yaw: SPAWN_POSITION.yaw,
+    questStage: 0,
+    questFlags: {},
+    freeLicense: false,
+    freeRoom: false,
+    repairDiscount: false,
+    workedCycle: null,
+    deaths: 0,
+  };
+}
+
+function makeEmptyPlayer(): PlayerState {
+  return makePlayer();
+}
+
+function hydrateBusiness(raw: BusinessState): BusinessState {
+  return {
+    ...raw,
+    pendingRevenue: raw.pendingRevenue ?? 0,
+    priceChangedCycle: raw.priceChangedCycle ?? null,
+    shiftBonus: raw.shiftBonus ?? false,
+    revenueLastCycle: raw.revenueLastCycle ?? 0,
+    expensesLastCycle: raw.expensesLastCycle ?? 0,
+    employee: Boolean(raw.employee),
+    open: Boolean(raw.open),
+  };
+}
+
+function hydratePlots(raw: Record<string, PlotState>): Record<string, PlotState> {
+  const plots = makeEmptyPlots();
+  for (const def of PLOT_DEFS) {
+    const state = raw[def.id];
+    if (!state) continue;
+    plots[def.id] = {
+      id: def.id,
+      ownerId: state.ownerId ?? null,
+      business: state.business ? hydrateBusiness(state.business) : null,
+      listedPrice: state.listedPrice ?? null,
+    };
+  }
+  return plots;
+}
+
+function hydratePlayer(raw: PlayerState): PlayerState {
+  const base = makeEmptyPlayer();
+  return {
+    ...base,
+    ...raw,
+    questFlags: raw.questFlags ?? {},
+    workedCycle: raw.workedCycle ?? null,
+    freeLicense: Boolean(raw.freeLicense),
+    freeRoom: Boolean(raw.freeRoom),
+    repairDiscount: Boolean(raw.repairDiscount),
+    health: clamp(raw.health ?? START_HEALTH, 1, 100),
+    hunger: clamp(raw.hunger ?? START_HUNGER, 0, 100),
+    energy: clamp(raw.energy ?? START_ENERGY, 0, 100),
+  };
+}
+
+function snapshotOf(state: GameStore): GameSnapshot {
+  return {
+    version: 1,
+    cycle: state.cycle,
+    time: state.cycleTime,
+    player: state.player,
+    plots: state.plots,
+    deathMode: state.deathMode,
+    villageScore: state.villageScore,
+    durationYears: state.durationYears,
+    maxCycles: state.maxCycles,
+    settings: state.settings,
+    savedAt: Date.now(),
+  };
+}
+
+function ownedBusinessCount(plots: Record<string, PlotState>): number {
+  return Object.values(plots).filter(
+    (plot) => plot.ownerId === PLAYER_ID && plot.business,
+  ).length;
+}
+
+function ownedPlotCount(plots: Record<string, PlotState>): number {
+  return Object.values(plots).filter((plot) => plot.ownerId === PLAYER_ID).length;
+}
+
+export interface GameStore {
+  screen: 'menu' | 'game' | 'death';
+  cycle: number;
+  cycleTime: number;
+  durationYears: 2 | 5 | 10;
+  maxCycles: number;
+  player: PlayerState;
+  plots: Record<string, PlotState>;
+  deathMode: DeathMode;
+  villageScore: number;
+  overlay: Overlay;
+  dialogue: DialogueState | null;
+  nearby: Nearby | null;
+  selectedPlotId: string | null;
+  summary: MonthSummary | null;
+  summaryFinal: boolean;
+  settings: Settings;
+  saveExists: boolean;
+  saveLabel: string;
+  lastSavedAt: number | null;
+  menuBusy: boolean;
+  toasts: Toast[];
+
+  notify: (text: string, tone?: Toast['tone']) => void;
+  refreshSaveInfo: () => Promise<void>;
+  saveNow: () => Promise<void>;
+  deleteSave: () => Promise<void>;
+  updateSettings: (patch: Partial<Settings>) => void;
+
+  startNewGame: (options: NewGameOptions) => void;
+  continueGame: () => Promise<void>;
+  leaveToMenu: () => void;
+
+  advance: (
+    dt: number,
+    pose: { moving: boolean; running: boolean; x: number; z: number; yaw: number },
+  ) => void;
+  setNearby: (nearby: Nearby | null) => void;
+  interact: () => void;
+  openOverlay: (overlay: Overlay) => void;
+  closeOverlay: () => void;
+  togglePause: () => void;
+  inspectPlot: (plotId: string) => void;
+  advanceDialogue: () => void;
+  chooseDialogue: (choiceId: string) => void;
+
+  buyPlot: (plotId: string) => void;
+  buildBusiness: (plotId: string, type: keyof typeof BUSINESS_DEFS) => void;
+  upgradeBusiness: (plotId: string) => void;
+  repairBusiness: (plotId: string) => void;
+  toggleEmployee: (plotId: string) => void;
+  toggleOpen: (plotId: string) => void;
+  changePrice: (
+    plotId: string,
+    level: 'low' | 'normal' | 'high',
+  ) => void;
+  sellToBank: (plotId: string) => void;
+  workAtBusiness: (plotId: string) => void;
+  takeNpcJob: () => void;
+
+  eatNpc: (meal: 'snack' | 'meal') => void;
+  eatAtCafe: (plotId: string, meal: 'snack' | 'meal') => void;
+  eatWorkshopSnack: () => void;
+  sleepNpcHotel: () => void;
+  sleepAtHotel: (plotId: string) => void;
+  sleepWorkshop: () => void;
+  healAtClinic: () => void;
+
+  finishMonth: (slept: boolean, sleepEnergy?: number) => void;
+  wakeUp: () => void;
+  restartAfterDeath: (confirmation: string) => void;
+  triggerDeath: () => void;
+}
+
+export const useGame = create<GameStore>((set, get) => {
+  function sfx(name: SoundName): void {
+    playSound(name, get().settings.volume);
+  }
+
+  function notify(text: string, tone: Toast['tone'] = 'info'): void {
+    const toast: Toast = { id: ++toastCounter, text, tone };
+    set((state) => ({ toasts: [...state.toasts.slice(-3), toast] }));
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        set((state) => ({
+          toasts: state.toasts.filter((item) => item.id !== toast.id),
+        }));
+      }, tone === 'bad' ? 5200 : 4200);
+    }
+  }
+
+  function fail(text: string): void {
+    sfx('error');
+    notify(text, 'bad');
+  }
+
+  function refreshPlots(plots: Record<string, PlotState>): Record<string, PlotState> {
+    return plots;
+  }
+
+  function persist(): void {
+    void get().saveNow();
+  }
+
+  function withScore(plots: Record<string, PlotState>): {
+    plots: Record<string, PlotState>;
+    villageScore: number;
+  } {
+    return { plots: refreshPlots(plots), villageScore: calculateVillageScore(plots) };
+  }
+
+  function findPlayerBusiness(plotId: string): {
+    plot: PlotState;
+    business: BusinessState;
+  } | null {
+    const plot = get().plots[plotId];
+    if (!plot || plot.ownerId !== PLAYER_ID || !plot.business) return null;
+    return { plot, business: plot.business };
+  }
+
+  function updateBusiness(
+    plotId: string,
+    update: (business: BusinessState) => BusinessState,
+  ): Record<string, PlotState> | null {
+    const found = findPlayerBusiness(plotId);
+    if (!found) return null;
+    const plots = {
+      ...get().plots,
+      [plotId]: {
+        ...found.plot,
+        business: update(found.business),
+      },
+    };
+    return plots;
+  }
+
+  function maybeFinishFirstDeal(player: PlayerState): {
+    player: PlayerState;
+    message: string | null;
+  } {
+    if (player.questStage !== 2) return { player, message: null };
+    const owns = ownedPlotCount(get().plots) > 0;
+    if (!owns) return { player, message: null };
+    const result = completeFirstDeal(player, true);
+    if (!result.ok) return { player, message: null };
+    notify(result.message, 'quest');
+    sfx('quest');
+    return { player: result.player, message: result.message };
+  }
+
+  return {
+    screen: 'menu',
+    cycle: 1,
+    cycleTime: 0,
+    durationYears: 2,
+    maxCycles: 24,
+    player: makeEmptyPlayer(),
+    plots: makeEmptyPlots(),
+    deathMode: 'soft',
+    villageScore: 0,
+    overlay: null,
+    dialogue: null,
+    nearby: null,
+    selectedPlotId: null,
+    summary: null,
+    summaryFinal: false,
+    settings: readSettings(),
+    saveExists: false,
+    saveLabel: '',
+    lastSavedAt: null,
+    menuBusy: false,
+    toasts: [],
+
+    notify,
+
+    refreshSaveInfo: async () => {
+      const record = await loadGameRecord();
+      set({
+        saveExists: record !== null,
+        saveLabel: record?.label ?? '',
+        lastSavedAt: record?.savedAt ?? null,
+      });
+    },
+
+    saveNow: async () => {
+      const state = get();
+      if (state.screen !== 'game') return;
+      const snapshot = snapshotOf(state);
+      await saveGameRecord(snapshot);
+      set({
+        saveExists: true,
+        lastSavedAt: snapshot.savedAt,
+        saveLabel: `${monthLabel(state.cycle)} · ${formatMoney(
+          calculateCapital(state.player.cash, state.plots),
+        )}`,
+      });
+    },
+
+    deleteSave: async () => {
+      await deleteGameRecord();
+      set({ saveExists: false, saveLabel: '', lastSavedAt: null });
+      notify('Сохранение удалено.', 'info');
+    },
+
+    updateSettings: (patch) => {
+      const settings: Settings = {
+        sensitivity:
+          patch.sensitivity !== undefined
+            ? clamp(patch.sensitivity, 0.25, 2.5)
+            : get().settings.sensitivity,
+        volume:
+          patch.volume !== undefined
+            ? clamp(patch.volume, 0, 1)
+            : get().settings.volume,
+      };
+      set({ settings });
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      } catch {
+        // Настройки не критичны для игры.
+      }
+    },
+
+    startNewGame: (options) => {
+      const duration =
+        DURATION_OPTIONS.find((item) => item.years === options.years) ??
+        DURATION_OPTIONS[0];
+      const player = makePlayer(options);
+      resetRuntime();
+      set({
+        screen: 'game',
+        cycle: 1,
+        cycleTime: 0,
+        durationYears: duration.years,
+        maxCycles: duration.cycles,
+        player,
+        plots: makeEmptyPlots(),
+        deathMode: options.deathMode,
+        villageScore: 0,
+        overlay: null,
+        dialogue: null,
+        nearby: null,
+        selectedPlotId: null,
+        summary: null,
+        summaryFinal: false,
+        toasts: [],
+      });
+      notify(
+        `${player.name}, добро пожаловать в Тихие Ключи. Никита ждёт на площади.`,
+        'good',
+      );
+      sfx('quest');
+      persist();
+    },
+
+    continueGame: async () => {
+      set({ menuBusy: true });
+      const record = await loadGameRecord();
+      if (!record) {
+        set({ menuBusy: false });
+        fail('Сохранение не найдено.');
+        return;
+      }
+      const snapshot = record.snapshot;
+      const plots = hydratePlots(snapshot.plots);
+      const player = hydratePlayer(snapshot.player);
+      resetRuntime();
+      set({
+        screen: 'game',
+        cycle: Math.max(1, snapshot.cycle),
+        cycleTime: clamp(snapshot.time, 0, CYCLE_SECONDS),
+        durationYears: snapshot.durationYears ?? 2,
+        maxCycles:
+          snapshot.maxCycles ??
+          (snapshot.durationYears ?? 2) * 12,
+        player,
+        plots,
+        deathMode: snapshot.deathMode ?? 'soft',
+        villageScore: snapshot.villageScore ?? calculateVillageScore(plots),
+        overlay: null,
+        dialogue: null,
+        nearby: null,
+        selectedPlotId: null,
+        summary: null,
+        summaryFinal: false,
+        settings: snapshot.settings ?? get().settings,
+        saveExists: true,
+        saveLabel: record.label,
+        lastSavedAt: record.savedAt,
+        menuBusy: false,
+        toasts: [],
+      });
+      notify('Партия загружена. Продолжайте с того же места.', 'good');
+    },
+
+    leaveToMenu: () => {
+      if (get().screen === 'game') {
+        void get().saveNow();
+      }
+      set({
+        screen: 'menu',
+        overlay: null,
+        dialogue: null,
+        nearby: null,
+        selectedPlotId: null,
+        summary: null,
+        summaryFinal: false,
+        toasts: [],
+      });
+    },
+
+    advance: (dt, pose) => {
+      const initial = get();
+      if (initial.screen !== 'game' || initial.overlay !== null) return;
+      const step = Math.min(dt, 0.1);
+      if (step <= 0) return;
+
+      pendingTime += step;
+      if (pose.moving) {
+        pendingHunger += step * (pose.running ? 1 / 3.5 : 1 / 5);
+        pendingEnergy += step * (pose.running ? 1 / 2.5 : 1 / 6);
+      }
+      flushTimer += step;
+      if (flushTimer < 0.2) return;
+
+      const state = get();
+      if (state.screen !== 'game' || state.overlay !== null) {
+        resetRuntime();
+        return;
+      }
+      const elapsed = pendingTime;
+      const hunger = clamp(state.player.hunger - pendingHunger, 0, 100);
+      const energy = clamp(state.player.energy - pendingEnergy, 0, 100);
+      const starving = hunger <= 0.001;
+      const exhausted = energy <= 0.001;
+      const healthRate = starving && exhausted ? 10 : starving || exhausted ? 5 : 0;
+      let health = state.player.health;
+      if (healthRate > 0) {
+        health = clamp(health - (healthRate / 60) * elapsed, 0, 100);
+      }
+      const cycleTime = state.cycleTime + elapsed;
+      const previousHunger = state.player.hunger;
+      const previousEnergy = state.player.energy;
+      const previousHealth = state.player.health;
+      const player: PlayerState = {
+        ...state.player,
+        hunger,
+        energy,
+        health,
+        x: pose.x,
+        z: pose.z,
+        yaw: pose.yaw,
+      };
+
+      pendingTime = 0;
+      pendingHunger = 0;
+      pendingEnergy = 0;
+      flushTimer = 0;
+
+      set({ player, cycleTime });
+
+      if (previousHunger >= 20 && hunger < 20) {
+        notify('Голод ниже 20: скорость и доход бизнесов падают.', 'bad');
+        sfx('error');
+      }
+      if (previousEnergy >= 20 && energy < 20) {
+        notify('Энергия ниже 20: бег недоступен, доход падает.', 'bad');
+        sfx('error');
+      }
+      if (previousHealth > 25 && health <= 25 && health > 0) {
+        notify('Здоровье на исходе. Загляните в клинику.', 'bad');
+      }
+
+      if (health <= 0) {
+        get().triggerDeath();
+        return;
+      }
+      if (cycleTime >= CYCLE_SECONDS) {
+        get().finishMonth(false, energy);
+      }
+    },
+
+    setNearby: (nearby) => {
+      if (sameNearby(get().nearby, nearby)) return;
+      set({ nearby });
+    },
+
+    interact: () => {
+      const state = get();
+      if (state.screen !== 'game' || state.overlay !== null) return;
+      const nearby = state.nearby;
+      if (!nearby) return;
+      sfx('click');
+
+      if (nearby.kind === 'plot' && nearby.plotId) {
+        set({ selectedPlotId: nearby.plotId, overlay: 'plot' });
+        return;
+      }
+      if (nearby.kind === 'nikita') {
+        const stage = state.player.questStage;
+        if (stage === 0) {
+          set({
+            overlay: 'dialogue',
+            dialogue: {
+              speaker: 'Никита',
+              lines: NIKITA_LINES,
+              lineIndex: 0,
+              choices: [
+                {
+                  id: 'quest1',
+                  label: 'Взять письмо и задаток',
+                  hint: `Награда ${formatMoney(1000)}`,
+                },
+              ],
+            },
+          });
+        } else if (stage === 1) {
+          set({
+            overlay: 'dialogue',
+            dialogue: {
+              speaker: 'Никита',
+              lines: [
+                'Мастерская деда стоит у площади. Осмотри её: можно восстановить или продать материалы.',
+              ],
+              lineIndex: 0,
+            },
+          });
+        } else if (stage === 2) {
+          set({
+            overlay: 'dialogue',
+            dialogue: {
+              speaker: 'Никита',
+              lines: [
+                'Земля в Тихом Ключе не пустует. Купи участок — и деревня поверит в тебя.',
+              ],
+              lineIndex: 0,
+            },
+          });
+        } else {
+          set({
+            overlay: 'dialogue',
+            dialogue: {
+              speaker: 'Никита',
+              lines: [
+                'Ты уже сделал больше, чем я ожидал. Марина поможет с бумагами, а я пригляжу за площадью.',
+              ],
+              lineIndex: 0,
+            },
+          });
+        }
+        return;
+      }
+      if (nearby.kind === 'marina') {
+        set({
+          overlay: 'dialogue',
+          dialogue: {
+            speaker: 'Марина',
+            lines: MARINA_LINES,
+            lineIndex: 0,
+          },
+        });
+        return;
+      }
+      if (nearby.kind === 'workshop') {
+        if (state.player.questStage === 1) {
+          set({
+            overlay: 'dialogue',
+            dialogue: {
+              speaker: 'Мастерская деда',
+              lines: WORKSHOP_LINES,
+              lineIndex: 0,
+              choices: [
+                {
+                  id: 'workshop-restore',
+                  label: 'Восстановить мастерскую',
+                  hint: `−${formatMoney(300)} · комната для сна и скидка на ремонт`,
+                  disabled: state.player.cash < 300,
+                },
+                {
+                  id: 'workshop-sell',
+                  label: 'Продать материалы',
+                  hint: `+${formatMoney(800)} · без комнаты`,
+                },
+              ],
+            },
+          });
+        } else {
+          set({ overlay: 'workshop' });
+        }
+        return;
+      }
+      if (nearby.kind === 'npc_cafe') {
+        set({ overlay: 'cafe' });
+        return;
+      }
+      if (nearby.kind === 'npc_hotel') {
+        set({ overlay: 'hotel' });
+        return;
+      }
+      if (nearby.kind === 'clinic') {
+        set({ overlay: 'clinic' });
+      }
+    },
+
+    openOverlay: (overlay) => {
+      if (overlay === null) {
+        set({ overlay: null });
+        return;
+      }
+      sfx('click');
+      set({ overlay });
+    },
+
+    closeOverlay: () => {
+      const state = get();
+      if (state.overlay === 'summary') {
+        if (state.summaryFinal) {
+          void deleteGameRecord();
+          set({
+            screen: 'menu',
+            overlay: null,
+            summary: null,
+            summaryFinal: false,
+            nearby: null,
+            dialogue: null,
+            saveExists: false,
+            saveLabel: '',
+          });
+        } else {
+          set({ overlay: null, summary: null, nearby: null, cycleTime: 0 });
+        }
+        return;
+      }
+      if (state.overlay === 'settings' || state.overlay === 'controls') {
+        set({ overlay: state.screen === 'menu' ? null : 'pause' });
+        return;
+      }
+      if (state.overlay === 'pause') {
+        set({ overlay: null });
+        return;
+      }
+      set({
+        overlay: null,
+        dialogue: null,
+        selectedPlotId: null,
+        nearby: null,
+      });
+    },
+
+    togglePause: () => {
+      const state = get();
+      if (state.screen !== 'game') return;
+      if (state.overlay === 'summary') return;
+      if (state.overlay === 'pause') {
+        set({ overlay: null });
+        return;
+      }
+      if (state.overlay !== null) {
+        get().closeOverlay();
+        return;
+      }
+      set({ overlay: 'pause' });
+      persist();
+    },
+
+    inspectPlot: (plotId) => {
+      const state = get();
+      if (state.screen !== 'game' || !state.plots[plotId]) return;
+      sfx('click');
+      set({ selectedPlotId: plotId, overlay: 'plot' });
+    },
+
+    advanceDialogue: () => {
+      const dialogue = get().dialogue;
+      if (!dialogue) return;
+      if (dialogue.lineIndex < dialogue.lines.length - 1) {
+        set({
+          dialogue: { ...dialogue, lineIndex: dialogue.lineIndex + 1 },
+        });
+        return;
+      }
+      if (dialogue.choices && dialogue.choices.length > 0) return;
+      set({ overlay: null, dialogue: null, nearby: null });
+    },
+
+    chooseDialogue: (choiceId) => {
+      const state = get();
+      const dialogue = state.dialogue;
+      if (!dialogue) return;
+
+      if (choiceId === 'quest1') {
+        const result = talkToNikita(state.player);
+        if (!result.ok) {
+          fail(result.message);
+          return;
+        }
+        set({
+          player: result.player,
+          dialogue: {
+            speaker: 'Никита',
+            lines: [
+              'Вот письмо деда и задаток — $1 000. Мастерская у площади, ключ под крыльцом.',
+              'Начни с малого. А если решишь остаться — деревня это заметит.',
+            ],
+            lineIndex: 0,
+          },
+        });
+        notify(result.message, 'quest');
+        sfx('quest');
+        persist();
+        return;
+      }
+
+      if (choiceId === 'workshop-restore' || choiceId === 'workshop-sell') {
+        const choice: WorkshopChoice =
+          choiceId === 'workshop-restore' ? 'restore' : 'sell';
+        const result = chooseWorkshop(state.player, choice);
+        if (!result.ok) {
+          fail(result.message);
+          return;
+        }
+        let player = result.player;
+        const deal = maybeFinishFirstDeal(player);
+        player = deal.player;
+        const lines = [result.message];
+        if (deal.message) lines.push(deal.message);
+        if (choice === 'restore') {
+          lines.push('Теперь в мастерской можно бесплатно спать и перекусывать раз в месяц.');
+        } else {
+          lines.push('Мастерская опустела. Зато в кармане стало тяжелее.');
+        }
+        set({
+          player,
+          villageScore: calculateVillageScore(get().plots),
+          dialogue: {
+            speaker: 'Мастерская деда',
+            lines,
+            lineIndex: 0,
+          },
+        });
+        notify(result.message, choice === 'sell' ? 'good' : 'quest');
+        sfx(choice === 'sell' ? 'cash' : 'quest');
+        persist();
+      }
+    },
+
+    buyPlot: (plotId) => {
+      const state = get();
+      const def = PLOT_BY_ID[plotId];
+      const plot = state.plots[plotId];
+      if (!def || !plot) return;
+      if (plot.ownerId) {
+        fail('Этот участок уже занят.');
+        return;
+      }
+      if (state.player.ap < 1) {
+        fail('Нужен 1 AP. Действия ограничены 2 в месяц.');
+        return;
+      }
+      if (state.player.cash < def.price) {
+        fail(`Не хватает денег. Участок стоит ${formatMoney(def.price)}.`);
+        return;
+      }
+      let player: PlayerState = {
+        ...state.player,
+        cash: state.player.cash - def.price,
+        ap: state.player.ap - 1,
+      };
+      const plots: Record<string, PlotState> = {
+        ...state.plots,
+        [plotId]: {
+          ...plot,
+          ownerId: PLAYER_ID,
+        },
+      };
+      set({
+        player,
+        ...withScore(plots),
+        selectedPlotId: plotId,
+        overlay: 'plot',
+      });
+      notify(`Участок №${def.index + 1} куплен за ${formatMoney(def.price)}.`, 'good');
+      sfx('cash');
+      const deal = maybeFinishFirstDeal(player);
+      if (deal.player !== player) {
+        player = deal.player;
+        set({ player });
+      }
+      persist();
+    },
+
+    buildBusiness: (plotId, type) => {
+      const state = get();
+      const def = PLOT_BY_ID[plotId];
+      const plot = state.plots[plotId];
+      const businessDef = BUSINESS_DEFS[type];
+      if (!def || !plot || plot.ownerId !== PLAYER_ID) {
+        fail('Строить можно только на своём участке.');
+        return;
+      }
+      if (plot.business) {
+        fail('На этом участке уже есть бизнес.');
+        return;
+      }
+      if (!canBuildOnPlot(type, def)) {
+        fail(`Для ${businessDef.name.toLowerCase()} нужен участок размера ${businessDef.size} или больше.`);
+        return;
+      }
+      if (state.player.ap < 1) {
+        fail('Нужен 1 AP.');
+        return;
+      }
+      const license = licenseCost(
+        ownedBusinessCount(state.plots),
+        state.player.freeLicense,
+      );
+      const total = businessDef.buildCost + license;
+      if (state.player.cash < total) {
+        fail(`Не хватает денег: стройка и лицензия стоят ${formatMoney(total)}.`);
+        return;
+      }
+      const business = createBusiness(type, state.cycle);
+      business.constructionEndsCycle = state.cycle;
+      const player: PlayerState = {
+        ...state.player,
+        cash: state.player.cash - total,
+        ap: state.player.ap - 1,
+        freeLicense: false,
+      };
+      const plots: Record<string, PlotState> = {
+        ...state.plots,
+        [plotId]: {
+          ...plot,
+          business,
+        },
+      };
+      set({ player, ...withScore(plots), selectedPlotId: plotId });
+      notify(
+        `${businessDef.name}: стройка началась. Объект откроется в следующем месяце.`,
+        'good',
+      );
+      sfx('build');
+      persist();
+    },
+
+    upgradeBusiness: (plotId) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found) {
+        fail('Здесь нечем управлять.');
+        return;
+      }
+      const { business } = found;
+      if (business.constructionEndsCycle !== null) {
+        fail('Сначала дождитесь окончания стройки.');
+        return;
+      }
+      if (business.level >= 3) {
+        fail('Бизнес уже максимального уровня.');
+        return;
+      }
+      if (state.player.ap < 1) {
+        fail('Нужен 1 AP.');
+        return;
+      }
+      const cost = upgradeCost(business.type, business.level);
+      if (state.player.cash < cost) {
+        fail(`Не хватает ${formatMoney(cost)} на улучшение.`);
+        return;
+      }
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        level: (item.level + 1) as 2 | 3,
+      }));
+      if (!plots) return;
+      set({
+        player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
+        ...withScore(plots),
+      });
+      notify(`Улучшение готово. ${BUSINESS_DEFS[business.type].name} теперь уровня ${business.level + 1}.`, 'good');
+      sfx('build');
+      persist();
+    },
+
+    repairBusiness: (plotId) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found) {
+        fail('Здесь нечего ремонтировать.');
+        return;
+      }
+      const { business } = found;
+      if (business.condition >= 100) {
+        fail('Бизнес и так в идеальном состоянии.');
+        return;
+      }
+      if (state.player.ap < 1) {
+        fail('Нужен 1 AP.');
+        return;
+      }
+      const cost = repairCost(
+        business.type,
+        business.condition,
+        state.player.repairDiscount,
+      );
+      if (state.player.cash < cost) {
+        fail(`Не хватает ${formatMoney(cost)} на ремонт.`);
+        return;
+      }
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        condition: 100,
+      }));
+      if (!plots) return;
+      set({
+        player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
+        ...withScore(plots),
+      });
+      notify(`Ремонт завершён за ${formatMoney(cost)}. Состояние 100%.`, 'good');
+      sfx('build');
+      persist();
+    },
+
+    toggleEmployee: (plotId) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found) return;
+      const hired = !found.business.employee;
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        employee: hired,
+      }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      notify(
+        hired
+          ? 'Сотрудник нанят. Теперь бизнес работает на полную мощность.'
+          : 'Сотрудник уволен. Бизнес будет работать вдвое слабее.',
+        'info',
+      );
+      sfx('click');
+      persist();
+    },
+
+    toggleOpen: (plotId) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found) return;
+      const { business } = found;
+      if (business.constructionEndsCycle !== null) {
+        fail('Стройка ещё не завершена.');
+        return;
+      }
+      if (!business.open && business.condition <= 25) {
+        fail('Состояние слишком низкое. Сначала отремонтируйте бизнес.');
+        return;
+      }
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        open: !item.open,
+      }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      notify(business.open ? 'Бизнес закрыт до следующего открытия.' : 'Бизнес открыт.', 'info');
+      sfx('click');
+      persist();
+    },
+
+    changePrice: (plotId, level) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found) return;
+      if (found.business.priceChangedCycle === state.cycle) {
+        fail('Цену можно менять только раз в месяц.');
+        return;
+      }
+      if (found.business.priceLevel === level) return;
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        priceLevel: level,
+        priceChangedCycle: state.cycle,
+      }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      const label = level === 'low' ? 'низкая' : level === 'high' ? 'высокая' : 'обычная';
+      notify(`Цена изменена: ${label}.`, 'info');
+      sfx('click');
+      persist();
+    },
+
+    sellToBank: (plotId) => {
+      const state = get();
+      const plot = state.plots[plotId];
+      const def = PLOT_BY_ID[plotId];
+      if (!plot || !def || plot.ownerId !== PLAYER_ID) {
+        fail('Продать банку можно только своё имущество.');
+        return;
+      }
+      const value = Math.round(propertyValue(def, plot.business) * 0.7);
+      const plots: Record<string, PlotState> = {
+        ...state.plots,
+        [plotId]: {
+          id: plotId,
+          ownerId: null,
+          business: null,
+          listedPrice: null,
+        },
+      };
+      set({
+        player: { ...state.player, cash: state.player.cash + value },
+        ...withScore(plots),
+        overlay: null,
+        selectedPlotId: null,
+        nearby: null,
+      });
+      notify(`Имущество продано банку за ${formatMoney(value)} (70% стоимости).`, 'good');
+      sfx('cash');
+      persist();
+    },
+
+    workAtBusiness: (plotId) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found) return;
+      if (found.business.constructionEndsCycle !== null || !found.business.open) {
+        fail('Смена доступна только в открытом бизнесе.');
+        return;
+      }
+      if (state.player.workedCycle === state.cycle) {
+        fail('Вы уже отработали смену в этом месяце.');
+        return;
+      }
+      if (state.player.ap < 1) {
+        fail('Нужен 1 AP.');
+        return;
+      }
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        shiftBonus: true,
+      }));
+      if (!plots) return;
+      set({
+        player: {
+          ...state.player,
+          cash: state.player.cash + 150,
+          ap: state.player.ap - 1,
+          workedCycle: state.cycle,
+        },
+        ...withScore(plots),
+      });
+      notify('Смена отработана: +$150 и +10% к выручке бизнеса в этом месяце.', 'good');
+      sfx('cash');
+      persist();
+    },
+
+    takeNpcJob: () => {
+      const state = get();
+      if (ownedBusinessCount(state.plots) > 0) {
+        fail('Подработка у NPC доступна только без своего бизнеса.');
+        return;
+      }
+      if (state.player.workedCycle === state.cycle) {
+        fail('Вы уже работали в этом месяце.');
+        return;
+      }
+      if (state.player.ap < 1) {
+        fail('Нужен 1 AP.');
+        return;
+      }
+      set({
+        player: {
+          ...state.player,
+          cash: state.player.cash + 80,
+          ap: state.player.ap - 1,
+          workedCycle: state.cycle,
+        },
+      });
+      notify('Подработка у NPC: +$80.', 'good');
+      sfx('cash');
+      persist();
+    },
+
+    eatNpc: (meal) => {
+      const state = get();
+      const price = meal === 'snack' ? NPC_SNACK_PRICE : NPC_MEAL_PRICE;
+      const gain = meal === 'snack' ? NPC_SNACK_HUNGER : NPC_MEAL_HUNGER;
+      if (state.player.hunger >= 100) {
+        fail('Вы уже сыты.');
+        return;
+      }
+      if (state.player.cash < price) {
+        fail(`Не хватает ${formatMoney(price)}.`);
+        return;
+      }
+      set({
+        player: {
+          ...state.player,
+          cash: state.player.cash - price,
+          hunger: clamp(state.player.hunger + gain, 0, 100),
+        },
+      });
+      notify(`${meal === 'snack' ? 'Перекус' : 'Обед'} в кафе «Ключ»: ${formatMoney(price)}, голод +${gain}.`, 'good');
+      sfx('eat');
+      persist();
+    },
+
+    eatAtCafe: (plotId, meal) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found || found.business.type !== 'cafe') {
+        fail('Это не ваша кофейня.');
+        return;
+      }
+      if (found.business.constructionEndsCycle !== null || !found.business.open) {
+        fail('Кофейня закрыта.');
+        return;
+      }
+      if (state.player.hunger >= 100) {
+        fail('Вы уже сыты.');
+        return;
+      }
+      const fullPrice = playerMealPrice(found.business.priceLevel);
+      const price = meal === 'snack' ? Math.max(5, Math.round(fullPrice / 2)) : fullPrice;
+      const gain = meal === 'snack' ? 50 : 100;
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        pendingRevenue: item.pendingRevenue + price,
+      }));
+      if (!plots) return;
+      set({
+        player: {
+          ...state.player,
+          hunger: clamp(state.player.hunger + gain, 0, 100),
+        },
+        ...withScore(plots),
+      });
+      notify(
+        `${meal === 'snack' ? 'Перекус' : 'Обед'} в своей кофейне: ${formatMoney(price)} зачтено в выручку.`,
+        'good',
+      );
+      sfx('eat');
+      persist();
+    },
+
+    eatWorkshopSnack: () => {
+      const state = get();
+      if (state.player.questFlags.workshop !== 'restore') {
+        fail('В мастерской нечем перекусить.');
+        return;
+      }
+      if (!workshopFoodAvailable(state.player, state.cycle)) {
+        fail('Чай с бутербродом уже был в этом месяце.');
+        return;
+      }
+      if (state.player.hunger >= 100) {
+        fail('Вы уже сыты.');
+        return;
+      }
+      if (state.player.cash < WORKSHOP_SNACK_PRICE) {
+        fail('Не хватает $10.');
+        return;
+      }
+      const player = markWorkshopSnack(
+        {
+          ...state.player,
+          cash: state.player.cash - WORKSHOP_SNACK_PRICE,
+          hunger: clamp(state.player.hunger + WORKSHOP_SNACK_HUNGER, 0, 100),
+        },
+        state.cycle,
+      );
+      set({ player });
+      notify('Чай с бутербродом: $10, голод +30. Раз в месяц.', 'good');
+      sfx('eat');
+      persist();
+    },
+
+    sleepNpcHotel: () => {
+      const state = get();
+      if (state.player.cash < NPC_HOTEL_PRICE) {
+        fail('Не хватает $60 на ночь в отеле.');
+        return;
+      }
+      set({
+        player: { ...state.player, cash: state.player.cash - NPC_HOTEL_PRICE },
+      });
+      sfx('sleep');
+      get().finishMonth(true, 100);
+    },
+
+    sleepAtHotel: (plotId) => {
+      const state = get();
+      const found = findPlayerBusiness(plotId);
+      if (!found || found.business.type !== 'hotel') {
+        fail('Это не ваш отель.');
+        return;
+      }
+      if (found.business.constructionEndsCycle !== null || !found.business.open) {
+        fail('Отель закрыт.');
+        return;
+      }
+      const price = playerSleepPrice(found.business.priceLevel);
+      const plots = updateBusiness(plotId, (item) => ({
+        ...item,
+        pendingRevenue: item.pendingRevenue + price,
+      }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      notify(`Ночь в своём отеле: ${formatMoney(price)} зачтено в выручку.`, 'good');
+      sfx('sleep');
+      get().finishMonth(true, 100);
+    },
+
+    sleepWorkshop: () => {
+      const state = get();
+      if (state.player.questFlags.workshop !== 'restore') {
+        fail('В мастерской негде спать.');
+        return;
+      }
+      const energy = clamp(state.player.energy + 60, 0, 100);
+      notify('Сон в мастерской: энергия +60. Месяц завершён.', 'good');
+      sfx('sleep');
+      get().finishMonth(true, energy);
+    },
+
+    healAtClinic: () => {
+      const state = get();
+      if (state.player.health >= 100) {
+        fail('Здоровье уже полное.');
+        return;
+      }
+      if (state.player.cash < CLINIC_PRICE) {
+        fail('Не хватает $50 на лечение.');
+        return;
+      }
+      set({
+        player: {
+          ...state.player,
+          cash: state.player.cash - CLINIC_PRICE,
+          health: clamp(state.player.health + CLINIC_HEAL, 0, 100),
+        },
+      });
+      notify(`Лечение в клинике: −$50, здоровье +${CLINIC_HEAL}.`, 'good');
+      sfx('cash');
+      persist();
+    },
+
+    finishMonth: (slept, sleepEnergy) => {
+      const state = get();
+      if (state.overlay === 'summary') return;
+      const result = endMonth({
+        cycle: state.cycle,
+        player: state.player,
+        plots: state.plots,
+        villageScore: state.villageScore,
+        slept,
+        sleepEnergy,
+      });
+      const final = state.cycle >= state.maxCycles;
+      set({
+        cycle: final ? state.cycle : state.cycle + 1,
+        cycleTime: 0,
+        player: result.player,
+        plots: result.plots,
+        villageScore: result.villageScore,
+        summary: result.summary,
+        summaryFinal: final,
+        overlay: 'summary',
+        dialogue: null,
+        nearby: null,
+        selectedPlotId: null,
+      });
+      resetRuntime();
+      sfx('month');
+      persist();
+    },
+
+    wakeUp: () => {
+      const state = get();
+      if (state.deathMode === 'hard') {
+        fail('В хардкорном режиме выбора нет — только начать заново.');
+        return;
+      }
+      const player: PlayerState = {
+        ...state.player,
+        cash: 0,
+        health: 50,
+        hunger: 50,
+        energy: 50,
+        x: CLINIC_POSITION.x,
+        z: CLINIC_POSITION.z + 7,
+        yaw: Math.PI,
+        deaths: state.player.deaths + 1,
+      };
+      resetRuntime();
+      set({
+        screen: 'game',
+        player,
+        overlay: null,
+        dialogue: null,
+        nearby: null,
+        selectedPlotId: null,
+      });
+      notify('Вы очнулись в клинике. Деньги потеряны, недвижимость сохранена.', 'bad');
+      persist();
+    },
+
+    restartAfterDeath: (confirmation) => {
+      if (confirmation.trim().toUpperCase() !== 'ПОТЕРЯТЬ') {
+        fail('Введите слово ПОТЕРЯТЬ, чтобы подтвердить полный вайп.');
+        return;
+      }
+      const state = get();
+      const player = makePlayer({
+        name: state.player.name,
+        character: state.player.character,
+        deathMode: state.deathMode,
+        years: state.durationYears,
+      });
+      player.deaths = state.player.deaths + 1;
+      resetRuntime();
+      set({
+        screen: 'game',
+        player,
+        plots: makeEmptyPlots(),
+        villageScore: 0,
+        overlay: null,
+        dialogue: null,
+        nearby: null,
+        selectedPlotId: null,
+      });
+      notify('Полный вайп. Деревня ждёт нового начала.', 'bad');
+      sfx('death');
+      persist();
+    },
+
+    triggerDeath: () => {
+      const state = get();
+      if (state.screen === 'death') return;
+      set({
+        screen: 'death',
+        overlay: null,
+        dialogue: null,
+        nearby: null,
+        selectedPlotId: null,
+        player: { ...state.player, health: 0 },
+      });
+      sfx('death');
+    },
+  };
+});
+
+export function computeCurrentNearby(): Nearby | null {
+  const state = useGame.getState();
+  return computeNearby({
+    x: state.player.x,
+    z: state.player.z,
+    plots: state.plots,
+    questStage: state.player.questStage,
+    workshopChoice: state.player.questFlags.workshop,
+  });
+}
+
+export function npcPosition(id: string): { x: number; z: number } | null {
+  const npc = NPCS.find((item) => item.id === id);
+  return npc ? { x: npc.x, z: npc.z } : null;
+}
+
+export { WORKSHOP_POSITION };

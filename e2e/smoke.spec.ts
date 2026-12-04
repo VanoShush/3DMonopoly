@@ -1,0 +1,302 @@
+import { expect, test, type Page } from '@playwright/test';
+
+declare global {
+  interface Window {
+    __VALLEY_GAME__?: { getState: () => any };
+  }
+}
+
+interface GameState {
+  screen: string;
+  overlay: string | null;
+  cycle: number;
+  cash: number;
+  ap: number;
+  x: number;
+  z: number;
+  hunger: number;
+  energy: number;
+  health: number;
+  deaths: number;
+  questStage: number;
+  ownedPlots: number;
+  cafeLevel: number | null;
+  cafeEmployee: boolean;
+  cafeCondition: number | null;
+  summaryNet: number | null;
+}
+
+async function resetStorage(page: Page) {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    localStorage.clear();
+    await new Promise<void>((resolve) => {
+      const request = indexedDB.deleteDatabase('valley-of-tycoons');
+      request.onsuccess = () => resolve();
+      request.onerror = () => resolve();
+      request.onblocked = () => resolve();
+    });
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Новая игра' })).toBeVisible();
+}
+
+async function startNewGame(page: Page, name = 'Тестер', hardcore = false) {
+  await page.getByRole('button', { name: 'Новая игра' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новая игра' });
+  await expect(dialog).toBeVisible();
+  await page.getByLabel('Имя персонажа').fill(name);
+  if (hardcore) {
+    await dialog.getByRole('button', { name: /Хардкор/ }).click();
+  }
+  await page.getByRole('button', { name: 'Приехать в деревню' }).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await expect(page.locator('.game-canvas-element')).toBeVisible();
+}
+
+async function readState(page: Page): Promise<GameState> {
+  return page.evaluate(() => {
+    const state = window.__VALLEY_GAME__!.getState();
+    const cafe = state.plots.p0?.business;
+    return {
+      screen: state.screen,
+      overlay: state.overlay,
+      cycle: state.cycle,
+      cash: state.player.cash,
+      ap: state.player.ap,
+      x: state.player.x,
+      z: state.player.z,
+      hunger: state.player.hunger,
+      energy: state.player.energy,
+      health: state.player.health,
+      deaths: state.player.deaths,
+      questStage: state.player.questStage,
+      ownedPlots: Object.values(state.plots).filter(
+        (plot: { ownerId: string | null }) => plot.ownerId === state.player.id,
+      ).length,
+      cafeLevel: cafe?.type === 'cafe' ? cafe.level : null,
+      cafeEmployee: Boolean(cafe?.employee),
+      cafeCondition: cafe?.condition ?? null,
+      summaryNet: state.summary?.net ?? null,
+    };
+  });
+}
+
+async function openNearby(page: Page, kind: string) {
+  await page.evaluate((nearbyKind) => {
+    const state = window.__VALLEY_GAME__!.getState();
+    state.closeOverlay();
+    state.setNearby({ kind: nearbyKind });
+    state.interact();
+  }, kind);
+  await expect(page.locator('.overlay-panel')).toBeVisible();
+}
+
+async function openNpc(page: Page, kind: string) {
+  await openNearby(page, kind);
+  await expect(page.locator('.dialogue-panel')).toBeVisible();
+}
+
+async function clickNextUntilChoice(page: Page, choicePattern: RegExp) {
+  const choice = page.getByRole('button', { name: choicePattern });
+  for (let step = 0; step < 12; step += 1) {
+    if (await choice.isVisible().catch(() => false)) {
+      await choice.click();
+      return;
+    }
+    const next = page.getByRole('button', { name: /Далее/ });
+    if (!(await next.isVisible().catch(() => false))) break;
+    await next.click();
+  }
+  throw new Error(`Choice ${choicePattern} was not found in dialogue`);
+}
+
+async function closeDialogue(page: Page) {
+  const close = page.getByRole('button', { name: 'Закрыть разговор' });
+  if (await close.isVisible().catch(() => false)) {
+    await close.click();
+  }
+}
+
+test.describe('Долина Магнатов — вертикальный срез', () => {
+  let browserErrors: string[] = [];
+
+  test.beforeEach(({ page }) => {
+    browserErrors = [];
+    page.on('pageerror', (error) => browserErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') browserErrors.push(message.text());
+    });
+  });
+
+  test.afterEach(() => {
+    expect(browserErrors, 'Ошибки в консоли браузера').toEqual([]);
+  });
+
+  test('проходит путь: квесты, участок, кофейня, месяц и продолжение сохранения', async ({
+    page,
+  }) => {
+    await resetStorage(page);
+    await startNewGame(page);
+
+    let state = await readState(page);
+    expect(state.cash).toBe(1500);
+    expect(state.ap).toBe(2);
+    expect(state.cycle).toBe(1);
+    expect(state.questStage).toBe(0);
+
+    const beforeWalk = await readState(page);
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(600);
+    await page.keyboard.up('KeyW');
+    const afterWalk = await readState(page);
+    expect(
+      Math.hypot(afterWalk.x - beforeWalk.x, afterWalk.z - beforeWalk.z),
+    ).toBeGreaterThan(0.1);
+
+    await openNpc(page, 'nikita');
+    await clickNextUntilChoice(page, /Взять письмо и задаток/);
+    await closeDialogue(page);
+
+    state = await readState(page);
+    expect(state.cash).toBe(2500);
+    expect(state.questStage).toBe(1);
+
+    await openNpc(page, 'workshop');
+    await clickNextUntilChoice(page, /Продать материалы/);
+    await closeDialogue(page);
+
+    state = await readState(page);
+    expect(state.cash).toBe(3300);
+    expect(state.questStage).toBe(2);
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().inspectPlot('p0');
+    });
+    await expect(page.getByRole('heading', { name: 'Участок №1' })).toBeVisible();
+    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
+
+    state = await readState(page);
+    expect(state.ownedPlots).toBe(1);
+    expect(state.questStage).toBe(3);
+    expect(state.cash).toBe(3500);
+
+    await page.getByRole('button', { name: 'Строить · $2 000' }).click();
+    await expect(page.getByRole('heading', { name: 'Стройка идёт' })).toBeVisible();
+
+    state = await readState(page);
+    expect(state.cafeLevel).toBe(1);
+    expect(state.cash).toBe(1500);
+    expect(state.ap).toBe(0);
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      const current = store.getState();
+      store.setState({
+        player: { ...current.player, hunger: 40, energy: 40 },
+      });
+    });
+    await openNearby(page, 'npc_cafe');
+    await page.getByRole('button', { name: /Обед/ }).click();
+    await page.getByRole('button', { name: 'Закрыть' }).click();
+
+    state = await readState(page);
+    expect(state.hunger).toBe(100);
+    expect(state.cash).toBe(1460);
+
+    await openNearby(page, 'npc_hotel');
+    await page.getByRole('button', { name: /Снять комнату и лечь спать/ }).click();
+    await expect(page.getByRole('dialog', { name: /Итоги месяца 1/ })).toBeVisible();
+
+    state = await readState(page);
+    expect(state.cycle).toBe(2);
+    expect(state.ap).toBe(2);
+    expect(state.energy).toBe(100);
+    expect(state.summaryNet).toBe(175);
+    expect(state.cash).toBe(1575);
+
+    await page.getByRole('button', { name: 'Продолжить' }).click();
+    await expect(page.locator('.hud')).toBeVisible();
+    await page.getByRole('button', { name: /Пауза/ }).click();
+    await expect(page.locator('.pause-actions')).toBeVisible();
+    await page.getByRole('button', { name: 'Сохранить сейчас' }).click();
+
+    const saved = await page.evaluate(() => {
+      const raw = localStorage.getItem('valley-of-tycoons-save-v1');
+      if (!raw) return null;
+      const record = JSON.parse(raw);
+      return {
+        cycle: record.snapshot.cycle,
+        cash: record.snapshot.player.cash,
+        questStage: record.snapshot.player.questStage,
+        business: record.snapshot.plots.p0.business?.type,
+      };
+    });
+    expect(saved).toEqual({
+      cycle: 2,
+      cash: 1575,
+      questStage: 3,
+      business: 'cafe',
+    });
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toBeVisible();
+    await page.getByRole('button', { name: /Продолжить/ }).click();
+    await expect(page.locator('.hud')).toBeVisible();
+
+    state = await readState(page);
+    expect(state.cycle).toBe(2);
+    expect(state.cash).toBe(1575);
+    expect(state.questStage).toBe(3);
+    expect(state.cafeLevel).toBe(1);
+    expect(state.cafeEmployee).toBe(false);
+    expect(state.cafeCondition).toBe(98);
+  });
+
+  test('мягкая смерть: пробуждение в клинике сохраняет недвижимость', async ({
+    page,
+  }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Мягкий');
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().triggerDeath();
+    });
+    await expect(
+      page.getByRole('dialog', { name: 'Смерть персонажа' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /Очнуться в клинике/ }).click();
+    await expect(page.locator('.hud')).toBeVisible();
+
+    const state = await readState(page);
+    expect(state.screen).toBe('game');
+    expect(state.cash).toBe(0);
+    expect(state.health).toBe(50);
+    expect(state.deaths).toBe(1);
+  });
+
+  test('хардкор: полный вайп после ввода ПОТЕРЯТЬ', async ({ page }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Хардкор', true);
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().triggerDeath();
+    });
+    await expect(
+      page.getByRole('dialog', { name: 'Смерть персонажа' }),
+    ).toBeVisible();
+    await expect(page.getByText('Хардкорный режим: смерть окончательна.')).toBeVisible();
+
+    await page.getByLabel('Слово подтверждения').fill('потерять');
+    await page.getByRole('button', { name: 'Стереть партию' }).click();
+    await expect(page.locator('.hud')).toBeVisible();
+
+    const state = await readState(page);
+    expect(state.screen).toBe('game');
+    expect(state.cash).toBe(1500);
+    expect(state.ownedPlots).toBe(0);
+    expect(state.questStage).toBe(0);
+    expect(state.deaths).toBe(1);
+  });
+});

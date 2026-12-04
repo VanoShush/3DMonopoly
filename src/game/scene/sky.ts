@@ -1,0 +1,175 @@
+import {
+  BackSide,
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  Fog,
+  Mesh,
+  MeshBasicMaterial,
+  Points,
+  PointsMaterial,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from 'three';
+
+const NIGHT_TOP = new Color(0x071326);
+const NIGHT_HORIZON = new Color(0x172642);
+const DAY_TOP = new Color(0x4a86c8);
+const DAY_HORIZON = new Color(0xd3e9f5);
+const SUNSET = new Color(0xe99a5f);
+
+export function sunAltitude(t: number): number {
+  return Math.sin((t + 0.08) * Math.PI * 2);
+}
+
+export function daylight(t: number): number {
+  const altitude = sunAltitude(t);
+  return Math.max(0, Math.min(1, (altitude + 0.08) / 0.33));
+}
+
+function sunDirection(t: number): Vector3 {
+  const angle = (t + 0.08) * Math.PI * 2;
+  return new Vector3(
+    Math.cos(angle),
+    Math.sin(angle),
+    0.34,
+  ).normalize();
+}
+
+export class Sky {
+  private readonly dome: Mesh;
+  private readonly stars: Points;
+  private readonly sun: Mesh;
+  private readonly material: ShaderMaterial;
+  private readonly sunMaterial: MeshBasicMaterial;
+
+  constructor(scene: Scene) {
+    this.material = new ShaderMaterial({
+      side: BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: DAY_TOP.clone() },
+        horizonColor: { value: DAY_HORIZON.clone() },
+        sunColor: { value: SUNSET.clone() },
+        sunDir: { value: sunDirection(0) },
+      },
+      vertexShader: `
+        varying vec3 vWorldPosition;
+        void main() {
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          vWorldPosition = worldPosition.xyz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 horizonColor;
+        uniform vec3 sunColor;
+        uniform vec3 sunDir;
+        varying vec3 vWorldPosition;
+        void main() {
+          vec3 dir = normalize(vWorldPosition);
+          float h = smoothstep(-0.12, 0.6, dir.y);
+          vec3 color = mix(horizonColor, topColor, h);
+          float glow = pow(max(dot(dir, normalize(sunDir)), 0.0), 18.0);
+          float haze = pow(max(dot(dir, normalize(sunDir)), 0.0), 4.0);
+          color += sunColor * (glow * 0.7 + haze * 0.08);
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `,
+    });
+
+    this.dome = new Mesh(new SphereGeometry(360, 32, 18), this.material);
+    this.dome.frustumCulled = false;
+    scene.add(this.dome);
+
+    const starPositions: number[] = [];
+    for (let i = 0; i < 700; i += 1) {
+      const u = Math.random();
+      const v = Math.random();
+      const theta = u * Math.PI * 2;
+      const phi = Math.acos(2 * v - 1);
+      const radius = 330;
+      const y = Math.sin(phi) * Math.cos(theta);
+      if (y < -0.04) continue;
+      starPositions.push(
+        Math.cos(theta) * Math.cos(phi) * radius,
+        Math.abs(y) * radius,
+        Math.sin(theta) * Math.cos(phi) * radius,
+      );
+    }
+    const starGeometry = new BufferGeometry();
+    starGeometry.setAttribute(
+      'position',
+      new Float32BufferAttribute(starPositions, 3),
+    );
+    const starMaterial = new PointsMaterial({
+      color: 0xfff3cf,
+      size: 1.25,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    this.stars = new Points(starGeometry, starMaterial);
+    this.stars.frustumCulled = false;
+    scene.add(this.stars);
+
+    this.sunMaterial = new MeshBasicMaterial({
+      color: 0xffe6a7,
+      transparent: true,
+      opacity: 0.8,
+      fog: false,
+    });
+    this.sun = new Mesh(new SphereGeometry(8, 16, 12), this.sunMaterial);
+    this.sun.frustumCulled = false;
+    scene.add(this.sun);
+
+    scene.fog = new Fog(DAY_HORIZON.getHex(), 55, 260);
+  }
+
+  update(t: number, scene: Scene): void {
+    const altitude = sunAltitude(t);
+    const day = daylight(t);
+    const sunset = Math.max(
+      0,
+      Math.min(1, 1 - Math.abs(altitude) / 0.24),
+    ) * Math.max(0, Math.min(1, (altitude + 0.35) / 0.6));
+
+    const top = NIGHT_TOP.clone().lerp(DAY_TOP, day);
+    const horizon = NIGHT_HORIZON.clone()
+      .lerp(DAY_HORIZON, day)
+      .lerp(SUNSET, sunset * 0.55);
+    this.material.uniforms.topColor.value.copy(top);
+    this.material.uniforms.horizonColor.value.copy(horizon);
+    this.material.uniforms.sunDir.value.copy(sunDirection(t));
+
+    const fog = scene.fog;
+    if (fog instanceof Fog) {
+      fog.color.copy(horizon).multiplyScalar(0.94);
+    }
+
+    (this.stars.material as PointsMaterial).opacity =
+      Math.max(0, 1 - day * 1.8) * 0.85;
+
+    const direction = sunDirection(t);
+    this.sun.position.copy(direction).multiplyScalar(320);
+    this.sun.position.y = Math.max(-30, this.sun.position.y);
+    this.sunMaterial.opacity = altitude > -0.12 ? 0.9 : 0;
+    this.sun.scale.setScalar(0.9 + Math.max(0, altitude) * 0.7);
+
+    this.dome.position.set(0, 0, 0);
+    this.stars.position.set(0, 0, 0);
+  }
+
+  dispose(): void {
+    this.dome.geometry.dispose();
+    this.material.dispose();
+    this.sun.geometry.dispose();
+    this.sunMaterial.dispose();
+    this.stars.geometry.dispose();
+    (this.stars.material as PointsMaterial).dispose();
+  }
+}

@@ -1,0 +1,209 @@
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { chromium } from '@playwright/test';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
+const OUT_DIR = path.join(ROOT, 'docs', 'screenshots');
+
+async function serverReady() {
+  try {
+    const response = await fetch(BASE_URL);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForServer() {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    if (await serverReady()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return false;
+}
+
+async function gameState(page) {
+  return page.evaluate(() => window.__VALLEY_GAME__.getState());
+}
+
+async function clearToasts(page) {
+  await page.evaluate(() => window.__VALLEY_GAME__.setState({ toasts: [] }));
+}
+
+async function shot(page, name) {
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: path.join(OUT_DIR, `${name}.png`) });
+  console.log(`  ✓ ${name}.png`);
+}
+
+let server = null;
+
+try {
+  await mkdir(OUT_DIR, { recursive: true });
+
+  if (!(await serverReady())) {
+    console.log('Запускаю dev-сервер…');
+    const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+    server = spawn(
+      process.execPath,
+      [viteBin, '--host', '127.0.0.1', '--port', '5173'],
+      { cwd: ROOT, stdio: 'ignore' },
+    );
+    if (!(await waitForServer())) {
+      throw new Error(`Dev-сервер не поднялся на ${BASE_URL}`);
+    }
+  }
+
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+  });
+
+  await page.goto(BASE_URL);
+  await page.evaluate(async () => {
+    localStorage.clear();
+    await new Promise((resolve) => {
+      const request = indexedDB.deleteDatabase('valley-of-tycoons');
+      request.onsuccess = () => resolve();
+      request.onerror = () => resolve();
+      request.onblocked = () => resolve();
+    });
+  });
+  await page.reload();
+  await page.waitForSelector('.menu-screen');
+  await shot(page, '01-main-menu');
+
+  await page.getByRole('button', { name: 'Новая игра' }).click();
+  await page.getByLabel('Имя персонажа').fill('Иван');
+  await page.getByRole('button', { name: 'Приехать в деревню' }).click();
+  await page.waitForSelector('.hud');
+  await page.waitForTimeout(1200);
+  await shot(page, '02-village-hud');
+
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().closeOverlay();
+    window.__VALLEY_GAME__.getState().setNearby({ kind: 'nikita' });
+    window.__VALLEY_GAME__.getState().interact();
+    let guard = 0;
+    while (guard < 20) {
+      const state = window.__VALLEY_GAME__.getState();
+      if (
+        !state.dialogue ||
+        state.dialogue.lineIndex >= state.dialogue.lines.length - 1
+      ) {
+        break;
+      }
+      state.advanceDialogue();
+      guard += 1;
+    }
+  });
+  await page.waitForSelector('.dialogue-panel');
+  await clearToasts(page);
+  await shot(page, '03-nikita-dialogue');
+
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().chooseDialogue('quest1');
+    window.__VALLEY_GAME__.getState().closeOverlay();
+    window.__VALLEY_GAME__.getState().setNearby({ kind: 'workshop' });
+    window.__VALLEY_GAME__.getState().interact();
+    let guard = 0;
+    while (guard < 20) {
+      const state = window.__VALLEY_GAME__.getState();
+      if (
+        !state.dialogue ||
+        state.dialogue.lineIndex >= state.dialogue.lines.length - 1
+      ) {
+        break;
+      }
+      state.advanceDialogue();
+      guard += 1;
+    }
+  });
+  await page.waitForSelector('.dialogue-panel');
+  await clearToasts(page);
+  await shot(page, '04-workshop-choice');
+
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().chooseDialogue('workshop-restore');
+    window.__VALLEY_GAME__.getState().closeOverlay();
+    window.__VALLEY_GAME__.getState().inspectPlot('p0');
+  });
+  await page.waitForSelector('.buy-layout');
+  await clearToasts(page);
+  await shot(page, '05-plot-purchase');
+
+  await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+  await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
+  await page.waitForSelector('.build-grid');
+  await clearToasts(page);
+  await shot(page, '06-build-options');
+
+  await page.getByRole('button', { name: 'Строить · $2 000' }).click();
+  await page.waitForTimeout(400);
+
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().finishMonth(true, 100);
+  });
+  await page.waitForSelector('.summary-panel');
+  await clearToasts(page);
+  await shot(page, '07-month-summary');
+
+  await page.getByRole('button', { name: 'Продолжить' }).click();
+  await page.waitForSelector('.hud');
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().inspectPlot('p0');
+  });
+  await page.waitForSelector('.business-panel');
+  await clearToasts(page);
+  await shot(page, '08-business-panel');
+
+  await page.evaluate(() => {
+    const state = window.__VALLEY_GAME__.getState();
+    state.closeOverlay();
+    state.openOverlay('map');
+  });
+  await page.waitForSelector('.map-layout');
+  await clearToasts(page);
+  await shot(page, '09-map');
+
+  await page.evaluate(() => {
+    const state = window.__VALLEY_GAME__.getState();
+    state.closeOverlay();
+    state.openOverlay('journal');
+  });
+  await page.waitForSelector('.journal-list');
+  await clearToasts(page);
+  await shot(page, '10-journal');
+
+  await page.evaluate(() => {
+    const state = window.__VALLEY_GAME__.getState();
+    state.closeOverlay();
+    state.openOverlay('leaders');
+  });
+  await page.waitForSelector('.leader-row');
+  await clearToasts(page);
+  await shot(page, '11-leaderboard');
+
+  await page.evaluate(() => {
+    const state = window.__VALLEY_GAME__.getState();
+    state.closeOverlay();
+    state.triggerDeath();
+  });
+  await page.waitForSelector('.death-screen');
+  await clearToasts(page);
+  await shot(page, '12-death');
+
+  const state = await gameState(page);
+  console.log(
+    `Готово. Снимков: 12 · цикл ${state.cycle} · наличные $${state.player.cash}`,
+  );
+  await browser.close();
+} finally {
+  if (server) {
+    server.kill();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}

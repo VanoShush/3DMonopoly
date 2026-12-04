@@ -1,0 +1,397 @@
+import {
+  ACESFilmicToneMapping,
+  Clock,
+  Object3D,
+  PCFSoftShadowMap,
+  PerspectiveCamera,
+  Scene,
+  WebGLRenderer,
+  type Material,
+  type Mesh,
+  type Points,
+  type Texture,
+} from 'three';
+import { CYCLE_SECONDS } from '../data/balance';
+import { NPCS } from '../data/npcs';
+import { WORKSHOP_POSITION } from '../data/plots';
+import type { PlotState } from '../data/types';
+import { computeNearby } from '../systems/interaction';
+import { playSound } from '../systems/audio';
+import { useGame } from '../store/gameStore';
+import { CharacterRig } from './player/CharacterRig';
+import { PlayerController } from './player/PlayerController';
+import { ThirdPersonCamera } from './player/ThirdPersonCamera';
+import { PlotBuildings } from './scene/buildings';
+import { Lighting } from './scene/lighting';
+import { PlotSigns } from './scene/signs';
+import { Sky } from './scene/sky';
+import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
+import { BOUNDS, createTerrain } from './scene/terrain';
+import { createVillage } from './scene/village';
+import type { Collider } from './worldTypes';
+
+interface NpcView {
+  rig: CharacterRig;
+  nameTag: CanvasSprite;
+}
+
+export class Game {
+  private readonly container: HTMLElement;
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera: PerspectiveCamera;
+  private readonly clock = new Clock();
+  private readonly sky: Sky;
+  private readonly lighting: Lighting;
+  private readonly terrain = createTerrain();
+  private readonly village = createVillage();
+  private readonly buildings = new PlotBuildings();
+  private readonly signs = new PlotSigns();
+  private readonly playerRig: CharacterRig;
+  private readonly controller: PlayerController;
+  private readonly cameraController: ThirdPersonCamera;
+  private readonly staticColliders: Collider[];
+  private dynamicColliders: Collider[] = [];
+  private readonly blockers: Object3D[] = [];
+  private readonly npcViews: NpcView[] = [];
+  private readonly nikitaMarker: CanvasSprite;
+  private readonly workshopMarker: CanvasSprite;
+  private readonly keys = new Set<string>();
+  private unsubscribe: (() => void) | null = null;
+  private raf = 0;
+  private elapsed = 0;
+  private nearbyTimer = 0;
+  private lastPlots: Record<string, PlotState> | null = null;
+  private lastStage = -1;
+  private lastWorkshop = '';
+  private lastScreen = 'game';
+  private disposed = false;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    const state = useGame.getState();
+
+    this.renderer = new WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.domElement.className = 'game-canvas-element';
+    container.appendChild(this.renderer.domElement);
+
+    this.camera = new PerspectiveCamera(
+      55,
+      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+      0.1,
+      460,
+    );
+
+    this.sky = new Sky(this.scene);
+    this.lighting = new Lighting(this.scene);
+
+    this.scene.add(this.terrain.group);
+    this.scene.add(this.village.group);
+    this.scene.add(this.buildings.root);
+    this.scene.add(this.signs.group);
+
+    this.staticColliders = [...this.terrain.colliders, ...this.village.colliders];
+    this.blockers.push(this.village.group, this.buildings.root);
+
+    this.controller = new PlayerController(
+      state.player.x,
+      state.player.z,
+      state.player.yaw,
+      BOUNDS,
+    );
+    this.cameraController = new ThirdPersonCamera(
+      this.camera,
+      this.renderer.domElement,
+      state.player.yaw - Math.PI,
+    );
+
+    this.playerRig = new CharacterRig({
+      character: state.player.character,
+      shirt: state.player.character === 'female' ? 0xa95442 : 0x3f6d74,
+      hair: state.player.character === 'female' ? 0x4a2e20 : 0x33251c,
+    });
+    this.playerRig.root.position.copy(this.controller.position);
+    this.playerRig.root.rotation.y = this.controller.yaw;
+    this.scene.add(this.playerRig.root);
+
+    for (const npc of NPCS) {
+      const rig = new CharacterRig({
+        character: npc.character,
+        shirt: npc.shirt,
+        hair: npc.hair,
+      });
+      rig.root.position.set(npc.x, 0, npc.z);
+      rig.root.rotation.y = npc.yaw;
+      this.scene.add(rig.root);
+      const nameTag = makeNameTag(npc.name);
+      nameTag.sprite.position.set(npc.x, 2.35, npc.z);
+      this.scene.add(nameTag.sprite);
+      this.npcViews.push({ rig, nameTag });
+    }
+
+    this.nikitaMarker = makeMarker();
+    this.nikitaMarker.sprite.position.set(-9, 3.15, -76);
+    this.scene.add(this.nikitaMarker.sprite);
+    this.workshopMarker = makeMarker();
+    this.workshopMarker.sprite.position.set(
+      WORKSHOP_POSITION.x,
+      9.2,
+      WORKSHOP_POSITION.z,
+    );
+    this.scene.add(this.workshopMarker.sprite);
+
+    this.buildings.update(state.plots);
+    this.signs.update(state.plots);
+    this.dynamicColliders = this.buildings.getColliders();
+    this.lastPlots = state.plots;
+    this.lastStage = state.player.questStage;
+    this.lastWorkshop = state.player.questFlags.workshop ?? '';
+    this.lastScreen = state.screen;
+
+    this.updateMarkers(state.player.questStage, state.player.questFlags.workshop);
+    this.updateSky(state.cycleTime / CYCLE_SECONDS);
+    this.cameraController.update(0.016, this.controller.position, this.blockers);
+
+    this.unsubscribe = useGame.subscribe((next, previous) => {
+      if (next.plots !== this.lastPlots) {
+        this.lastPlots = next.plots;
+        this.buildings.update(next.plots);
+        this.signs.update(next.plots);
+        this.dynamicColliders = this.buildings.getColliders();
+      }
+      if (
+        next.player.questStage !== this.lastStage ||
+        (next.player.questFlags.workshop ?? '') !== this.lastWorkshop
+      ) {
+        this.lastStage = next.player.questStage;
+        this.lastWorkshop = next.player.questFlags.workshop ?? '';
+        this.updateMarkers(next.player.questStage, next.player.questFlags.workshop);
+      }
+      if (next.overlay !== previous.overlay || next.screen !== previous.screen) {
+        this.keys.clear();
+      }
+      if (next.screen === 'death' && previous.screen !== 'death') {
+        this.playerRig.setLie(true);
+      }
+      if (next.screen === 'game' && previous.screen === 'death') {
+        this.playerRig.setLie(false);
+        this.snapToStore();
+      }
+      if (next.screen !== this.lastScreen) {
+        this.lastScreen = next.screen;
+      }
+    });
+
+    window.addEventListener('resize', this.onResize);
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+    this.playerRig.setLie(state.screen === 'death');
+
+    this.clock.start();
+    this.loop();
+  }
+
+  private loop = (): void => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.update(dt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private update(dt: number): void {
+    this.elapsed += dt;
+    const state = useGame.getState();
+    const active = state.screen === 'game' && state.overlay === null;
+    this.cameraController.setEnabled(active);
+    this.cameraController.setSensitivity(state.settings.sensitivity);
+
+    const forward =
+      (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
+    const strafe =
+      (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
+    const wantsRun = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const input = active
+      ? { forward, strafe, run: wantsRun }
+      : { forward: 0, strafe: 0, run: false };
+
+    const colliders = [...this.staticColliders, ...this.dynamicColliders];
+    const result = this.controller.update(
+      dt,
+      input,
+      this.cameraController.yaw,
+      colliders,
+      { hunger: state.player.hunger, energy: state.player.energy },
+    );
+
+    if (active) {
+      useGame.getState().advance(dt, {
+        moving: result.moving,
+        running: result.running,
+        x: this.controller.position.x,
+        z: this.controller.position.z,
+        yaw: this.controller.yaw,
+      });
+      if (result.stepped) {
+        playSound('step', state.settings.volume * 0.55);
+      }
+    }
+
+    const after = useGame.getState();
+    if (after.screen === 'death') {
+      this.playerRig.setLie(true);
+    } else {
+      this.playerRig.setLie(false);
+    }
+
+    this.playerRig.root.position.copy(this.controller.position);
+    this.playerRig.root.rotation.y = this.controller.yaw;
+    this.playerRig.update(
+      dt,
+      after.screen === 'game' ? result.speed : 0,
+      after.screen === 'game' && result.running,
+    );
+
+    for (const npc of this.npcViews) {
+      npc.rig.update(dt, 0, false);
+    }
+
+    this.cameraController.update(dt, this.controller.position, this.blockers);
+    this.updateSky(after.cycleTime / CYCLE_SECONDS);
+
+    const bob = Math.sin(this.elapsed * 2.4) * 0.13;
+    this.nikitaMarker.sprite.position.y = 3.15 + bob;
+    this.workshopMarker.sprite.position.y = 9.2 + bob;
+
+    this.nearbyTimer += dt;
+    if (this.nearbyTimer >= 0.18) {
+      this.nearbyTimer = 0;
+      if (after.screen === 'game' && after.overlay === null) {
+        useGame.getState().setNearby(
+          computeNearby({
+            x: this.controller.position.x,
+            z: this.controller.position.z,
+            plots: after.plots,
+            questStage: after.player.questStage,
+            workshopChoice: after.player.questFlags.workshop,
+          }),
+        );
+      }
+    }
+  }
+
+  private updateSky(t: number): void {
+    this.sky.update(t, this.scene);
+    this.lighting.update(t);
+  }
+
+  private updateMarkers(stage: number, workshop: string | undefined): void {
+    this.nikitaMarker.sprite.visible = stage === 0;
+    this.workshopMarker.sprite.visible = stage === 1 && workshop === undefined;
+  }
+
+  private snapToStore(): void {
+    const player = useGame.getState().player;
+    this.controller.teleport(player.x, player.z, player.yaw);
+    this.cameraController.yaw = player.yaw - Math.PI;
+    this.playerRig.root.position.copy(this.controller.position);
+    this.playerRig.root.rotation.y = this.controller.yaw;
+  }
+
+  private onResize = (): void => {
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+  };
+
+  private onKeyDown = (event: KeyboardEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    this.keys.add(event.code);
+  };
+
+  private onKeyUp = (event: KeyboardEvent): void => {
+    this.keys.delete(event.code);
+  };
+
+  private onBlur = (): void => {
+    this.keys.clear();
+  };
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.unsubscribe?.();
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    this.cameraController.dispose();
+    this.buildings.dispose();
+    this.signs.dispose();
+    this.playerRig.dispose();
+    for (const npc of this.npcViews) {
+      npc.rig.dispose();
+      npc.nameTag.dispose();
+      this.scene.remove(npc.nameTag.sprite);
+    }
+    this.nikitaMarker.dispose();
+    this.workshopMarker.dispose();
+    this.scene.remove(this.nikitaMarker.sprite);
+    this.scene.remove(this.workshopMarker.sprite);
+    this.sky.dispose();
+    this.lighting.dispose();
+    this.disposeSceneResources();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+
+  private disposeSceneResources(): void {
+    this.scene.traverse((object) => {
+      const mesh = object as Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const material = (object as Mesh).material as
+        | Material
+        | Material[]
+        | undefined;
+      if (!material) return;
+      const materials = Array.isArray(material) ? material : [material];
+      for (const item of materials) {
+        const map = (item as Material & { map?: Texture }).map;
+        if (map) map.dispose();
+        item.dispose();
+      }
+    });
+    const stars = this.scene.children.find(
+      (child) => (child as Points).isPoints,
+    ) as Points | undefined;
+    if (stars) {
+      stars.geometry.dispose();
+      const material = stars.material as Material;
+      material.dispose();
+    }
+  }
+}

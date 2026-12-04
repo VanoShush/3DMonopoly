@@ -1,0 +1,137 @@
+import { useEffect } from 'react';
+import { resumeAudio } from './systems/audio';
+import { useGame } from './store/gameStore';
+import { GameView } from './ui/GameView';
+import { MainMenu } from './ui/MainMenu';
+import { OverlayRouter } from './ui/OverlayRouter';
+import { Toasts } from './ui/Toasts';
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null;
+  if (!element) return false;
+  return (
+    element.tagName === 'INPUT' ||
+    element.tagName === 'TEXTAREA' ||
+    element.tagName === 'SELECT' ||
+    element.isContentEditable
+  );
+}
+
+export default function App() {
+  const screen = useGame((state) => state.screen);
+
+  useEffect(() => {
+    void useGame.getState().refreshSaveInfo();
+    const onFirstPointer = () => resumeAudio();
+    document.addEventListener('pointerdown', onFirstPointer, { once: true });
+
+    const saveIfNeeded = () => {
+      const state = useGame.getState();
+      if (state.screen === 'game') void state.saveNow();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') saveIfNeeded();
+    };
+    window.addEventListener('beforeunload', saveIfNeeded);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      document.removeEventListener('pointerdown', onFirstPointer);
+      window.removeEventListener('beforeunload', saveIfNeeded);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isTypingTarget(event.target)) return;
+      const state = useGame.getState();
+
+      if (event.code === 'Escape') {
+        if (state.screen === 'death') return;
+        if (state.overlay === 'summary') return;
+        event.preventDefault();
+        if (state.overlay) state.closeOverlay();
+        else if (state.screen === 'game') state.togglePause();
+        return;
+      }
+
+      if (state.screen !== 'game') return;
+
+      if (event.code === 'Tab') {
+        event.preventDefault();
+        if (state.overlay === 'map') state.closeOverlay();
+        else if (state.overlay === null) state.openOverlay('map');
+        return;
+      }
+
+      if (state.overlay === 'dialogue') {
+        if (
+          event.code === 'KeyE' ||
+          event.code === 'Space' ||
+          event.code === 'Enter'
+        ) {
+          event.preventDefault();
+          state.advanceDialogue();
+          return;
+        }
+        if (/^Digit[1-9]$/.test(event.code)) {
+          const index = Number(event.code.slice(-1)) - 1;
+          const choice = state.dialogue?.choices?.[index];
+          if (choice && !choice.disabled) {
+            event.preventDefault();
+            state.chooseDialogue(choice.id);
+          }
+          return;
+        }
+      }
+
+      if (state.overlay !== null) return;
+
+      switch (event.code) {
+        case 'KeyE':
+          event.preventDefault();
+          state.interact();
+          break;
+        case 'KeyJ':
+          event.preventDefault();
+          state.openOverlay('journal');
+          break;
+        case 'KeyL':
+          event.preventDefault();
+          state.openOverlay('leaders');
+          break;
+        case 'KeyB': {
+          event.preventDefault();
+          if (state.nearby?.kind === 'plot' && state.nearby.plotId) {
+            const plot = state.plots[state.nearby.plotId];
+            if (plot?.ownerId === state.player.id) {
+              state.openOverlay('plot');
+            } else {
+              state.notify('Стройка доступна только на своём участке.', 'bad');
+            }
+          } else {
+            state.notify('Подойдите к своему участку.', 'info');
+          }
+          break;
+        }
+        case 'Space':
+          event.preventDefault();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return (
+    <div className={`app-shell app-shell--${screen}`}>
+      {screen === 'menu' ? <MainMenu /> : <GameView />}
+      <OverlayRouter />
+      <Toasts />
+    </div>
+  );
+}
