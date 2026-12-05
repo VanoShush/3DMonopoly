@@ -34,7 +34,7 @@ function riverMesh(): Mesh {
     }
     if (i < steps) {
       const base = i * 2;
-      indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+      indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
   }
   const geometry = new BufferGeometry();
@@ -53,6 +53,7 @@ function riverMesh(): Mesh {
       depthWrite: false,
     }),
   );
+  mesh.name = 'river-water';
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -76,6 +77,7 @@ export function createWater(): WorldPart {
   lake.rotation.x = -Math.PI / 2;
   lake.scale.set(LAKE.rx, LAKE.rz, 1);
   lake.position.set(LAKE.x, WATER_LEVEL + 0.005, LAKE.z);
+  lake.name = 'lake-water';
   lake.receiveShadow = true;
   group.add(lake);
 
