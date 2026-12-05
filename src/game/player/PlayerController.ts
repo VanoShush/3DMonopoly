@@ -1,4 +1,10 @@
 import { MathUtils, Vector3 } from 'three';
+import {
+  groundHeightAt,
+  isDeepWaterAt,
+  isShallowWaterAt,
+  terrainSlopeAt,
+} from '../world/heightfield';
 import type { Collider } from '../worldTypes';
 
 export interface PlayerInput {
@@ -17,11 +23,19 @@ export interface MoveResult {
   running: boolean;
   speed: number;
   stepped: boolean;
+  jumped: boolean;
+  landed: boolean;
+  grounded: boolean;
+  shallowWater: boolean;
 }
 
 const RADIUS = 0.38;
 const WALK_SPEED = 4;
 const RUN_SPEED = 7;
+const GRAVITY = 24;
+const JUMP_SPEED = 7.4;
+const MAX_STEP = 0.55;
+const MAX_SLOPE = 1.6;
 
 export class PlayerController {
   readonly position = new Vector3();
@@ -30,6 +44,10 @@ export class PlayerController {
   private moving = false;
   private running = false;
   private stepDistance = 0;
+  private verticalSpeed = 0;
+  private grounded = true;
+  private jumpQueued = false;
+  private shallow = false;
 
   constructor(
     x: number,
@@ -42,12 +60,18 @@ export class PlayerController {
       maxZ: number;
     },
   ) {
-    this.position.set(x, 0, z);
+    this.position.set(x, groundHeightAt(x, z), z);
     this.yaw = yaw;
   }
 
+  jump(): void {
+    this.jumpQueued = true;
+  }
+
   teleport(x: number, z: number, yaw?: number): void {
-    this.position.set(x, 0, z);
+    this.position.set(x, groundHeightAt(x, z), z);
+    this.verticalSpeed = 0;
+    this.grounded = true;
     if (yaw !== undefined) this.yaw = yaw;
   }
 
@@ -73,6 +97,8 @@ export class PlayerController {
     let speed = running ? RUN_SPEED : WALK_SPEED;
     if (stats.hunger < 20) speed *= 0.85;
     if (stats.energy < 20) speed *= 0.8;
+    this.shallow = isShallowWaterAt(this.position.x, this.position.z);
+    if (this.shallow) speed *= 0.62;
 
     const moving = wish.lengthSq() > 0.001;
     const targetSpeed = moving ? speed : 0;
@@ -81,6 +107,17 @@ export class PlayerController {
     this.running = running;
 
     let stepped = false;
+    let jumped = false;
+    let landed = false;
+
+    if (this.jumpQueued && this.grounded) {
+      this.verticalSpeed = JUMP_SPEED;
+      this.grounded = false;
+      jumped = true;
+    }
+    this.jumpQueued = false;
+
+    const moveSpeed = this.grounded ? this.speed : this.speed * 0.92;
     if (moving) {
       const targetYaw = Math.atan2(wish.x, wish.z);
       let difference = targetYaw - this.yaw;
@@ -88,27 +125,50 @@ export class PlayerController {
       while (difference < -Math.PI) difference += Math.PI * 2;
       this.yaw += difference * Math.min(1, dt * 14);
 
-      const distance = this.speed * dt;
+      const distance = moveSpeed * dt;
       const nextX = this.position.x + wish.x * distance;
       const nextZ = this.position.z + wish.z * distance;
       const clampedX = MathUtils.clamp(nextX, this.bounds.minX, this.bounds.maxX);
       const clampedZ = MathUtils.clamp(nextZ, this.bounds.minZ, this.bounds.maxZ);
 
-      if (!this.collides(clampedX, this.position.z, colliders)) {
+      if (this.canStandAt(clampedX, this.position.z, colliders)) {
         this.position.x = clampedX;
       }
-      if (!this.collides(this.position.x, clampedZ, colliders)) {
+      if (this.canStandAt(this.position.x, clampedZ, colliders)) {
         this.position.z = clampedZ;
       }
 
-      this.stepDistance += distance;
-      const stride = running ? 1.65 : 1.05;
-      if (this.stepDistance >= stride) {
-        this.stepDistance = 0;
-        stepped = true;
+      if (this.grounded) {
+        this.stepDistance += distance;
+        const stride = running ? 1.65 : 1.05;
+        if (this.stepDistance >= stride) {
+          this.stepDistance = 0;
+          stepped = true;
+        }
       }
     } else {
       this.stepDistance = 0;
+    }
+
+    if (this.grounded) {
+      const ground = groundHeightAt(this.position.x, this.position.z);
+      if (Math.abs(ground - this.position.y) <= MAX_STEP + 0.2) {
+        this.position.y = ground;
+      } else if (ground < this.position.y) {
+        this.grounded = false;
+      }
+    }
+
+    if (!this.grounded) {
+      this.verticalSpeed -= GRAVITY * dt;
+      this.position.y += this.verticalSpeed * dt;
+      const ground = groundHeightAt(this.position.x, this.position.z);
+      if (this.position.y <= ground) {
+        this.position.y = ground;
+        if (!this.grounded && this.verticalSpeed < -1.5) landed = true;
+        this.verticalSpeed = 0;
+        this.grounded = true;
+      }
     }
 
     return {
@@ -116,7 +176,20 @@ export class PlayerController {
       running: this.running,
       speed: this.speed,
       stepped,
+      jumped,
+      landed,
+      grounded: this.grounded,
+      shallowWater: this.shallow,
     };
+  }
+
+  private canStandAt(x: number, z: number, colliders: Collider[]): boolean {
+    if (this.collides(x, z, colliders)) return false;
+    if (isDeepWaterAt(x, z)) return false;
+    if (terrainSlopeAt(x, z) > MAX_SLOPE && this.grounded) return false;
+    if (!this.grounded) return true;
+    const ground = groundHeightAt(x, z);
+    return ground - this.position.y <= MAX_STEP;
   }
 
   private collides(x: number, z: number, colliders: Collider[]): boolean {
@@ -127,6 +200,9 @@ export class PlayerController {
         z + RADIUS > collider.minZ &&
         z - RADIUS < collider.maxZ
       ) {
+        if (collider.top !== undefined && this.position.y >= collider.top - 0.06) {
+          continue;
+        }
         return true;
       }
     }

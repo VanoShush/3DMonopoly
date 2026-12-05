@@ -2,6 +2,7 @@ export type Character = 'male' | 'female';
 export type BusinessType = 'cafe' | 'hotel' | 'shop';
 export type PlotSize = 'S' | 'M' | 'L';
 export type Zone = 'core' | 'expansion' | 'frontier' | 'forest';
+export type District = 'center' | 'river' | 'hill' | 'meadow';
 export type PriceLevel = 'low' | 'normal' | 'high';
 export type DeathMode = 'soft' | 'hard';
 export type Screen = 'menu' | 'game' | 'death';
@@ -86,7 +87,11 @@ export interface PlotDef {
   z: number;
   size: PlotSize;
   zone: Zone;
+  district: District;
   price: number;
+  width: number;
+  depth: number;
+  rotation: number;
 }
 
 export interface PlotState {

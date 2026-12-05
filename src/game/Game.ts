@@ -22,12 +22,18 @@ import { CharacterRig } from './player/CharacterRig';
 import { PlayerController } from './player/PlayerController';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
 import { PlotBuildings } from './scene/buildings';
+import { createBridge } from './scene/bridge';
 import { Lighting } from './scene/lighting';
+import { createMountains } from './scene/mountains';
+import { createNature } from './scene/nature';
+import { createRoads } from './scene/roads';
 import { PlotSigns } from './scene/signs';
 import { Sky } from './scene/sky';
 import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
 import { BOUNDS, createTerrain } from './scene/terrain';
 import { createVillage } from './scene/village';
+import { createWater } from './scene/water';
+import { terrainHeightAt } from './world/heightfield';
 import type { Collider } from './worldTypes';
 
 interface NpcView {
@@ -44,6 +50,11 @@ export class Game {
   private readonly sky: Sky;
   private readonly lighting: Lighting;
   private readonly terrain = createTerrain();
+  private readonly roads = createRoads();
+  private readonly water = createWater();
+  private readonly bridge = createBridge();
+  private readonly mountains = createMountains();
+  private readonly nature = createNature();
   private readonly village = createVillage();
   private readonly buildings = new PlotBuildings();
   private readonly signs = new PlotSigns();
@@ -65,6 +76,10 @@ export class Game {
   private lastStage = -1;
   private lastWorkshop = '';
   private lastScreen = 'game';
+  private nikitaMarkerBaseY = 0;
+  private workshopMarkerBaseY = 0;
+  private lockHint: HTMLDivElement | null = null;
+  private autoLockTimer = 0;
   private disposed = false;
 
   constructor(container: HTMLElement) {
@@ -95,11 +110,21 @@ export class Game {
     this.lighting = new Lighting(this.scene);
 
     this.scene.add(this.terrain.group);
+    this.scene.add(this.roads.group);
+    this.scene.add(this.water.group);
+    this.scene.add(this.bridge.group);
+    this.scene.add(this.mountains.group);
+    this.scene.add(this.nature.group);
     this.scene.add(this.village.group);
     this.scene.add(this.buildings.root);
     this.scene.add(this.signs.group);
 
-    this.staticColliders = [...this.terrain.colliders, ...this.village.colliders];
+    this.staticColliders = [
+      ...this.terrain.colliders,
+      ...this.bridge.colliders,
+      ...this.nature.colliders,
+      ...this.village.colliders,
+    ];
     this.blockers.push(this.village.group, this.buildings.root);
 
     this.controller = new PlayerController(
@@ -113,6 +138,48 @@ export class Game {
       this.renderer.domElement,
       state.player.yaw - Math.PI,
     );
+    this.cameraController.setLockChangeHandler((locked) => {
+      const current = useGame.getState();
+      if (!locked && current.screen === 'game' && current.overlay === null) {
+        current.togglePause();
+      }
+      this.updateLockHint();
+    });
+
+    this.lockHint = document.createElement('div');
+    this.lockHint.className = 'lock-hint';
+    this.lockHint.innerHTML =
+      '<b>Кликните, чтобы играть</b><span>Мышь — обзор · Space — прыжок · Esc — пауза</span>';
+    this.container.appendChild(this.lockHint);
+    this.updateLockHint();
+
+    if (import.meta.env.DEV) {
+      (
+        window as Window & {
+          __VALLEY_SCENE__?: {
+            getY: () => number;
+            getPosition: () => { x: number; y: number; z: number };
+            isLocked: () => boolean;
+            teleport: (x: number, z: number, yaw?: number) => void;
+            jump: () => void;
+          };
+        }
+      ).__VALLEY_SCENE__ = {
+        getY: () => this.controller.position.y,
+        getPosition: () => ({
+          x: this.controller.position.x,
+          y: this.controller.position.y,
+          z: this.controller.position.z,
+        }),
+        isLocked: () => this.cameraController.isLocked(),
+        teleport: (x, z, yaw) => {
+          this.controller.teleport(x, z, yaw);
+          this.cameraController.yaw = this.controller.yaw - Math.PI;
+          this.playerRig.root.position.copy(this.controller.position);
+        },
+        jump: () => this.controller.jump(),
+      };
+    }
 
     this.playerRig = new CharacterRig({
       character: state.player.character,
@@ -129,22 +196,33 @@ export class Game {
         shirt: npc.shirt,
         hair: npc.hair,
       });
-      rig.root.position.set(npc.x, 0, npc.z);
+      const npcY = terrainHeightAt(npc.x, npc.z);
+      rig.root.position.set(npc.x, npcY, npc.z);
       rig.root.rotation.y = npc.yaw;
       this.scene.add(rig.root);
       const nameTag = makeNameTag(npc.name);
-      nameTag.sprite.position.set(npc.x, 2.35, npc.z);
+      nameTag.sprite.position.set(npc.x, npcY + 2.35, npc.z);
       this.scene.add(nameTag.sprite);
       this.npcViews.push({ rig, nameTag });
     }
 
+    const nikita = NPCS.find((npc) => npc.id === 'nikita');
+    const nikitaX = nikita?.x ?? 0;
+    const nikitaZ = nikita?.z ?? 0;
+    this.nikitaMarkerBaseY = terrainHeightAt(nikitaX, nikitaZ) + 3.15;
     this.nikitaMarker = makeMarker();
-    this.nikitaMarker.sprite.position.set(-9, 3.15, -76);
+    this.nikitaMarker.sprite.position.set(
+      nikitaX,
+      this.nikitaMarkerBaseY,
+      nikitaZ,
+    );
     this.scene.add(this.nikitaMarker.sprite);
+    this.workshopMarkerBaseY =
+      terrainHeightAt(WORKSHOP_POSITION.x, WORKSHOP_POSITION.z) + 9.2;
     this.workshopMarker = makeMarker();
     this.workshopMarker.sprite.position.set(
       WORKSHOP_POSITION.x,
-      9.2,
+      this.workshopMarkerBaseY,
       WORKSHOP_POSITION.z,
     );
     this.scene.add(this.workshopMarker.sprite);
@@ -195,7 +273,10 @@ export class Game {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    document.addEventListener('valley:request-lock', this.onRequestLock);
+    document.addEventListener('valley:release-lock', this.onReleaseLock);
     this.playerRig.setLie(state.screen === 'death');
+    this.autoLockTimer = window.setTimeout(this.onRequestLock, 220);
 
     this.clock.start();
     this.loop();
@@ -215,6 +296,7 @@ export class Game {
     const active = state.screen === 'game' && state.overlay === null;
     this.cameraController.setEnabled(active);
     this.cameraController.setSensitivity(state.settings.sensitivity);
+    this.updateLockHint();
 
     const forward =
       (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
@@ -245,6 +327,12 @@ export class Game {
       if (result.stepped) {
         playSound('step', state.settings.volume * 0.55);
       }
+      if (result.jumped) {
+        playSound('jump', state.settings.volume * 0.7);
+      }
+      if (result.landed) {
+        playSound('land', state.settings.volume * 0.8);
+      }
     }
 
     const after = useGame.getState();
@@ -267,11 +355,12 @@ export class Game {
     }
 
     this.cameraController.update(dt, this.controller.position, this.blockers);
+    this.nature.update?.(dt);
     this.updateSky(after.cycleTime / CYCLE_SECONDS);
 
     const bob = Math.sin(this.elapsed * 2.4) * 0.13;
-    this.nikitaMarker.sprite.position.y = 3.15 + bob;
-    this.workshopMarker.sprite.position.y = 9.2 + bob;
+    this.nikitaMarker.sprite.position.y = this.nikitaMarkerBaseY + bob;
+    this.workshopMarker.sprite.position.y = this.workshopMarkerBaseY + bob;
 
     this.nearbyTimer += dt;
     if (this.nearbyTimer >= 0.18) {
@@ -327,6 +416,14 @@ export class Game {
     ) {
       return;
     }
+    if (event.code === 'Space') {
+      const state = useGame.getState();
+      if (state.screen === 'game' && state.overlay === null) {
+        event.preventDefault();
+        if (!event.repeat) this.controller.jump();
+      }
+      return;
+    }
     this.keys.add(event.code);
   };
 
@@ -338,16 +435,51 @@ export class Game {
     this.keys.clear();
   };
 
+  private onRequestLock = (): void => {
+    const state = useGame.getState();
+    if (state.screen === 'game' && state.overlay === null) {
+      this.cameraController.requestLock();
+    }
+  };
+
+  private onReleaseLock = (): void => {
+    const state = useGame.getState();
+    if (state.screen !== 'game' || state.overlay !== null) return;
+    if (this.cameraController.isLocked()) {
+      this.cameraController.releaseLock();
+      return;
+    }
+    state.togglePause();
+  };
+
+  private updateLockHint(): void {
+    if (!this.lockHint) return;
+    const state = useGame.getState();
+    const active = state.screen === 'game' && state.overlay === null;
+    this.lockHint.classList.toggle(
+      'lock-hint--visible',
+      active &&
+        this.cameraController.canLock() &&
+        !this.cameraController.isLocked(),
+    );
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    window.clearTimeout(this.autoLockTimer);
     this.unsubscribe?.();
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('valley:request-lock', this.onRequestLock);
+    document.removeEventListener('valley:release-lock', this.onReleaseLock);
+    this.cameraController.releaseLock();
     this.cameraController.dispose();
+    this.lockHint?.remove();
+    this.lockHint = null;
     this.buildings.dispose();
     this.signs.dispose();
     this.playerRig.dispose();

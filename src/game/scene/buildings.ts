@@ -11,8 +11,9 @@ import {
   type Texture,
 } from 'three';
 import { BUSINESS_DEFS } from '../../data/balance';
-import { PLOT_BY_ID, PLOT_DEFS } from '../../data/plots';
+import { PLOT_BY_ID, PLOT_DEFS, plotLocalToWorld } from '../../data/plots';
 import type { BusinessState, BusinessType, PlotDef, PlotState } from '../../data/types';
+import { terrainHeightAt } from '../world/heightfield';
 import { boxCollider, type Collider } from '../worldTypes';
 import { makeFacadeSign } from './text';
 
@@ -267,20 +268,35 @@ function constructionModel(): Group {
   return group;
 }
 
+function rotatedCollider(
+  plot: PlotDef,
+  width: number,
+  depth: number,
+): Collider {
+  const cos = Math.abs(Math.cos(plot.rotation));
+  const sin = Math.abs(Math.sin(plot.rotation));
+  const halfX = (width / 2) * cos + (depth / 2) * sin;
+  const halfZ = (width / 2) * sin + (depth / 2) * cos;
+  return boxCollider(plot.x, plot.z, halfX * 2, halfZ * 2);
+}
+
 function addOwnedStakes(group: Group, plot: PlotDef): void {
   const material = makeMaterial(0xb4714f);
-  for (const [x, z] of [
-    [-9.4, -9.4],
-    [9.4, -9.4],
-    [-9.4, 9.4],
-    [9.4, 9.4],
+  const y = terrainHeightAt(plot.x, plot.z) + 0.02;
+  const half = plot.width / 2 - 0.8;
+  for (const [localX, localZ] of [
+    [-half, -half],
+    [half, -half],
+    [-half, half],
+    [half, half],
   ]) {
+    const point = plotLocalToWorld(plot, localX, localZ);
     const stake = new Mesh(new BoxGeometry(0.16, 1.2, 0.16), material);
-    stake.position.set(plot.x + x, 0.6, plot.z + z);
+    stake.position.set(point.x, y + 0.6, point.z);
     stake.castShadow = true;
     group.add(stake);
     const cap = new Mesh(new SphereGeometry(0.14, 5, 4), material);
-    cap.position.set(plot.x + x, 1.24, plot.z + z);
+    cap.position.set(point.x, y + 1.24, point.z);
     group.add(cap);
   }
 }
@@ -311,25 +327,34 @@ export class PlotBuildings {
     this.root.add(this.pads, this.dynamic);
 
     for (const plot of PLOT_DEFS) {
+      const ground = terrainHeightAt(plot.x, plot.z) + 0.02;
+      const plotGroup = new Group();
+      plotGroup.position.set(plot.x, ground, plot.z);
+      plotGroup.rotation.y = plot.rotation;
+
       const pad = new Mesh(
-        new PlaneGeometry(19.4, 19.4),
+        new PlaneGeometry(plot.width - 0.7, plot.depth - 0.7),
         makeMaterial(plot.index % 2 === 0 ? 0x94ab6d : 0x8ba466, 0, 1),
       );
       pad.rotation.x = -Math.PI / 2;
-      pad.position.set(plot.x, 0.045, plot.z);
+      pad.position.y = 0.025;
       pad.receiveShadow = true;
-      this.pads.add(pad);
+      plotGroup.add(pad);
+
       const edgeMaterial = makeMaterial(0x7b805c, 0, 1);
+      const edgeX = plot.width / 2 - 0.1;
+      const edgeZ = plot.depth / 2 - 0.1;
       for (const [x, z, w, d] of [
-        [0, -9.7, 19.4, 0.22],
-        [0, 9.7, 19.4, 0.22],
-        [-9.7, 0, 0.22, 19.4],
-        [9.7, 0, 0.22, 19.4],
+        [0, -edgeZ, plot.width - 0.1, 0.22],
+        [0, edgeZ, plot.width - 0.1, 0.22],
+        [-edgeX, 0, 0.22, plot.depth - 0.1],
+        [edgeX, 0, 0.22, plot.depth - 0.1],
       ] as Array<[number, number, number, number]>) {
-        const edge = new Mesh(new BoxGeometry(w, 0.05, d), edgeMaterial);
-        edge.position.set(plot.x + x, 0.05, plot.z + z);
-        this.pads.add(edge);
+        const edge = new Mesh(new BoxGeometry(w, 0.06, d), edgeMaterial);
+        edge.position.set(x, 0.03, z);
+        plotGroup.add(edge);
       }
+      this.pads.add(plotGroup);
     }
   }
 
@@ -348,14 +373,18 @@ export class PlotBuildings {
         const group = state.business.constructionEndsCycle !== null
           ? constructionModel()
           : businessModel(state.business.type, state.business);
-        group.position.set(plot.x, 0, plot.z);
+        group.position.set(
+          plot.x,
+          terrainHeightAt(plot.x, plot.z) + 0.02,
+          plot.z,
+        );
+        group.rotation.y = plot.rotation;
         this.dynamic.add(group);
         const w = state.business.type === 'hotel' ? 11 : state.business.type === 'shop' ? 8.6 : 7.2;
         const d = state.business.type === 'hotel' ? 7 : state.business.type === 'shop' ? 5.6 : 4.8;
         this.colliders.push(
-          boxCollider(
-            plot.x,
-            plot.z,
+          rotatedCollider(
+            plot,
             state.business.constructionEndsCycle !== null ? 11 : w,
             state.business.constructionEndsCycle !== null ? 11 : d,
           ),

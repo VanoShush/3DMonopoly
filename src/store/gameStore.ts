@@ -36,6 +36,8 @@ import {
   SPAWN_POSITION,
   WORKSHOP_POSITION,
 } from '../data/plots';
+import { WATER_LEVEL, WORLD_BOUNDS } from '../data/world';
+import { isDeepWaterAt, terrainHeightAt } from '../game/world/heightfield';
 import { MARINA_LINES, NIKITA_LINES, WORKSHOP_LINES } from '../data/quests';
 import type {
   BusinessState,
@@ -196,9 +198,24 @@ function hydratePlots(raw: Record<string, PlotState>): Record<string, PlotState>
 
 function hydratePlayer(raw: PlayerState): PlayerState {
   const base = makeEmptyPlayer();
+  const x = Number(raw.x);
+  const z = Number(raw.z);
+  const inside =
+    Number.isFinite(x) &&
+    Number.isFinite(z) &&
+    x > WORLD_BOUNDS.minX + 2 &&
+    x < WORLD_BOUNDS.maxX - 2 &&
+    z > WORLD_BOUNDS.minZ + 2 &&
+    z < WORLD_BOUNDS.maxZ - 2;
+  const blocked =
+    !inside ||
+    isDeepWaterAt(x, z) ||
+    terrainHeightAt(x, z) < WATER_LEVEL + 0.2;
   return {
     ...base,
     ...raw,
+    x: blocked ? SPAWN_POSITION.x : x,
+    z: blocked ? SPAWN_POSITION.z : z,
     questFlags: raw.questFlags ?? {},
     workedCycle: raw.workedCycle ?? null,
     freeLicense: Boolean(raw.freeLicense),

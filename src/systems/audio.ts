@@ -7,6 +7,8 @@ export type SoundName =
   | 'sleep'
   | 'error'
   | 'step'
+  | 'jump'
+  | 'land'
   | 'death'
   | 'month';
 
@@ -90,6 +92,12 @@ export function playSound(name: SoundName, volume = 0.5): void {
       break;
     case 'step':
       tone(ctx, { frequency: 95, endFrequency: 70, duration: 0.045, type: 'sine', gain: 0.025 }, v);
+      break;
+    case 'jump':
+      tone(ctx, { frequency: 260, endFrequency: 430, duration: 0.12, type: 'triangle', gain: 0.035 }, v);
+      break;
+    case 'land':
+      tone(ctx, { frequency: 120, endFrequency: 65, duration: 0.11, type: 'sine', gain: 0.04 }, v);
       break;
     case 'death':
       tone(ctx, { frequency: 300, endFrequency: 80, duration: 0.9, type: 'sine', gain: 0.06 }, v);

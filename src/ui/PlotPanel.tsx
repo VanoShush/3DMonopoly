@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BUSINESS_LIST } from '../data/balance';
 import { canBuildOnPlot } from '../data/businesses';
-import { PLOT_BY_ID } from '../data/plots';
+import { DISTRICT_LABELS, PLOT_BY_ID } from '../data/plots';
 import { useGame } from '../store/gameStore';
 import { formatMoney } from '../utils/format';
 import { BuildPanel } from './BuildPanel';
@@ -52,7 +52,7 @@ export function PlotPanel() {
   return (
     <Overlay
       title={`Участок №${def.index + 1}`}
-      subtitle={`Размер ${def.size} · ${def.zone === 'core' ? 'центр деревни' : def.zone} · ${formatMoney(def.price)}`}
+      subtitle={`Размер ${def.size} · ${DISTRICT_LABELS[def.district]} · ${formatMoney(def.price)}`}
       wide
       footer={footer}
     >
@@ -66,11 +66,13 @@ export function PlotPanel() {
             </div>
             <div className="plot-preview__label">
               <span>{def.size}</span>
-              <small>20 × 20 м</small>
+              <small>
+                {def.width} × {def.depth} м
+              </small>
             </div>
           </div>
           <div className="buy-copy">
-            <h3>Свободная земля в центре</h3>
+            <h3>Свободная земля · {DISTRICT_LABELS[def.district]}</h3>
             <p>
               Купите участок, чтобы построить свой первый бизнес. Деревня
               выдаст лицензию на стройку, но её стоимость зависит от числа

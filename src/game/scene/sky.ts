@@ -127,7 +127,7 @@ export class Sky {
     this.sun.frustumCulled = false;
     scene.add(this.sun);
 
-    scene.fog = new Fog(DAY_HORIZON.getHex(), 55, 260);
+    scene.fog = new Fog(DAY_HORIZON.getHex(), 70, 340);
   }
 
   update(t: number, scene: Scene): void {

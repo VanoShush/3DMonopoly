@@ -3,6 +3,11 @@ import { expect, test, type Page } from '@playwright/test';
 declare global {
   interface Window {
     __VALLEY_GAME__?: { getState: () => any };
+    __VALLEY_SCENE__?: {
+      getPosition: () => { x: number; y: number; z: number };
+      teleport: (x: number, z: number, yaw?: number) => void;
+      jump: () => void;
+    };
   }
 }
 
@@ -252,6 +257,52 @@ test.describe('Долина Магнатов — вертикальный сре
     expect(state.cafeLevel).toBe(1);
     expect(state.cafeEmployee).toBe(false);
     expect(state.cafeCondition).toBe(98);
+  });
+
+  test('клик захватывает мышь, Esc освобождает её и ставит паузу', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false });
+    });
+    await resetStorage(page);
+    await startNewGame(page);
+
+    await page.locator('.game-canvas-element').click({
+      position: { x: 700, y: 460 },
+    });
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.pointerLockElement)))
+      .toBe(true);
+
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.pointerLockElement)))
+      .toBe(false);
+    await expect(page.locator('.pause-actions')).toBeVisible();
+  });
+
+  test('прыжок поднимает игрока и возвращает на землю', async ({ page }) => {
+    await resetStorage(page);
+    await startNewGame(page);
+
+    const start = await page.evaluate(() =>
+      window.__VALLEY_SCENE__!.getPosition(),
+    );
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(200);
+    const airborne = await page.evaluate(() =>
+      window.__VALLEY_SCENE__!.getPosition(),
+    );
+    expect(airborne.y).toBeGreaterThan(start.y + 0.4);
+
+    await page.waitForTimeout(1000);
+    const landed = await page.evaluate(() =>
+      window.__VALLEY_SCENE__!.getPosition(),
+    );
+    expect(Math.abs(landed.y - start.y)).toBeLessThan(0.05);
+    expect(landed.x).toBeCloseTo(start.x, 3);
+    expect(landed.z).toBeCloseTo(start.z, 3);
   });
 
   test('мягкая смерть: пробуждение в клинике сохраняет недвижимость', async ({

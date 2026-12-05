@@ -369,6 +369,48 @@ input[type='range'] {
   outline: none;
 }
 
+.lock-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 182px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 20px;
+  border: 1px solid rgba(235, 213, 166, 0.42);
+  border-radius: 14px;
+  background: rgba(18, 33, 27, 0.82);
+  color: #f3e7cb;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition: opacity 220ms ease, transform 220ms ease;
+  backdrop-filter: blur(6px);
+}
+
+.lock-hint--visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.lock-hint b {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.lock-hint span {
+  font-size: 11px;
+  color: rgba(243, 231, 203, 0.68);
+}
+
+.game-view:has(.lock-hint--visible) .game-canvas-element {
+  cursor: pointer;
+}
+
 .hud {
   position: absolute;
   inset: 0;
@@ -3634,18 +3676,26 @@ input[type='range'] {
   outline: none;
 }
 
-.map-plot rect {
+.map-plot polygon {
   transition: filter 140ms ease, stroke 140ms ease;
 }
 
-.map-plot:hover rect {
+.map-plot:hover polygon {
   filter: brightness(1.16);
   stroke: rgba(250, 230, 183, 0.9) !important;
 }
 
-.map-plot:focus rect {
+.map-plot:focus polygon {
   stroke: #f7e0a6 !important;
   stroke-width: 2.5 !important;
+}
+
+.map-districts text {
+  fill: rgba(243, 232, 203, 0.38);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
 }
 
 .map-quest-ping {

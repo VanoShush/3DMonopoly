@@ -6,8 +6,9 @@ import {
   Sprite,
 } from 'three';
 import { BUSINESS_DEFS } from '../../data/balance';
-import { PLOT_DEFS } from '../../data/plots';
+import { DISTRICT_LABELS, PLOT_DEFS, plotLocalToWorld } from '../../data/plots';
 import type { PlotState } from '../../data/types';
+import { terrainHeightAt } from '../world/heightfield';
 import { formatMoney } from '../../utils/format';
 import { CanvasSprite, roundedRect } from './text';
 
@@ -23,13 +24,19 @@ export class PlotSigns {
     });
 
     for (const plot of PLOT_DEFS) {
-      const x = plot.x + 9.8;
-      const z = plot.z + 7.1;
+      const point = plotLocalToWorld(
+        plot,
+        plot.width / 2 + 0.9,
+        plot.depth / 2 - 1.1,
+      );
+      const ground = terrainHeightAt(point.x, point.z);
+      const x = point.x;
+      const z = point.z;
       const pole = new Mesh(
         new CylinderGeometry(0.075, 0.1, 2.2, 6),
         poleMaterial,
       );
-      pole.position.set(x, 1.1, z);
+      pole.position.set(x, ground + 1.1, z);
       pole.castShadow = true;
       this.group.add(pole);
 
@@ -42,8 +49,12 @@ export class PlotSigns {
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.fillStyle = '#eadfc6';
-        ctx.font = '600 34px Rubik, sans-serif';
-        ctx.fillText(`УЧАСТОК №${plot.index + 1} · ${plot.size}`, width / 2, 72);
+        ctx.font = '600 30px Rubik, sans-serif';
+        ctx.fillText(
+          `№${plot.index + 1} · ${plot.size} · ${DISTRICT_LABELS[plot.district]}`,
+          width / 2,
+          70,
+        );
         ctx.fillStyle = '#d7b97c';
         ctx.font = '700 52px Rubik, sans-serif';
         ctx.fillText('СВОБОДНО', width / 2, 140);
@@ -51,7 +62,7 @@ export class PlotSigns {
         ctx.font = '700 50px Rubik, sans-serif';
         ctx.fillText(formatMoney(plot.price), width / 2, 205);
       });
-      sign.sprite.position.set(x, 2.8, z);
+      sign.sprite.position.set(x, ground + 2.8, z);
       this.group.add(sign.sprite);
       this.sprites.set(plot.id, sign);
     }
@@ -73,8 +84,12 @@ export class PlotSigns {
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.fillStyle = '#eadfc6';
-        ctx.font = '600 32px Rubik, sans-serif';
-        ctx.fillText(`УЧАСТОК №${plot.index + 1} · ${plot.size}`, width / 2, 68);
+        ctx.font = '600 28px Rubik, sans-serif';
+        ctx.fillText(
+          `№${plot.index + 1} · ${plot.size} · ${DISTRICT_LABELS[plot.district]}`,
+          width / 2,
+          66,
+        );
 
         ctx.fillStyle = '#f4ead1';
         ctx.font = '700 48px Rubik, sans-serif';
@@ -91,7 +106,7 @@ export class PlotSigns {
           ctx.fillStyle = '#eadfc6';
           ctx.font = '600 30px Rubik, sans-serif';
           ctx.fillText('ВЫ', width / 2, 224);
-        } else {
+        } else if (own) {
           ctx.fillText('ЗЕМЛЯ КУПЛЕНА', width / 2, 136);
           ctx.fillStyle = '#d7b97c';
           ctx.font = '600 36px Rubik, sans-serif';
@@ -99,6 +114,13 @@ export class PlotSigns {
           ctx.fillStyle = '#eadfc6';
           ctx.font = '600 28px Rubik, sans-serif';
           ctx.fillText(formatMoney(plot.price), width / 2, 228);
+        } else {
+          ctx.fillStyle = '#d7b97c';
+          ctx.font = '700 52px Rubik, sans-serif';
+          ctx.fillText('СВОБОДНО', width / 2, 142);
+          ctx.fillStyle = '#f4ead1';
+          ctx.font = '700 48px Rubik, sans-serif';
+          ctx.fillText(formatMoney(plot.price), width / 2, 214);
         }
       });
     }

@@ -5,27 +5,49 @@ import {
   NPC_CAFE_POSITION,
   NPC_HOTEL_POSITION,
   PLOT_DEFS,
+  SQUARE,
   TOWN_HALL_POSITION,
   WORKSHOP_POSITION,
+  plotCorners,
 } from '../data/plots';
+import {
+  BRIDGE,
+  LAKE,
+  RIVER,
+  ROADS,
+  WORLD_BOUNDS,
+} from '../data/world';
 import { calculateCapital } from '../systems/economy';
 import { useGame } from '../store/gameStore';
 import { formatMoney, plural } from '../utils/format';
 import { Overlay } from './Overlay';
 
-const MAP_MIN_X = -112;
-const MAP_MAX_X = 112;
-const MAP_MIN_Z = -132;
-const MAP_MAX_Z = 92;
+const MAP_MIN_X = WORLD_BOUNDS.minX - 4;
+const MAP_MAX_X = WORLD_BOUNDS.maxX + 4;
+const MAP_MIN_Z = WORLD_BOUNDS.minZ - 4;
+const MAP_MAX_Z = WORLD_BOUNDS.maxZ + 4;
 const MAP_PAD = 24;
 const MAP_SIZE = 700;
 const SCALE_X = (MAP_SIZE - MAP_PAD * 2) / (MAP_MAX_X - MAP_MIN_X);
 const SCALE_Z = (MAP_SIZE - MAP_PAD * 2) / (MAP_MAX_Z - MAP_MIN_Z);
+const SCALE = (SCALE_X + SCALE_Z) / 2;
 
 const mapX = (x: number) => MAP_PAD + (x - MAP_MIN_X) * SCALE_X;
 const mapY = (z: number) => MAP_PAD + (z - MAP_MIN_Z) * SCALE_Z;
 
+function pathFrom(points: Array<[number, number]>): string {
+  return points
+    .map(([x, z], index) => `${index === 0 ? 'M' : 'L'} ${mapX(x)} ${mapY(z)}`)
+    .join(' ');
+}
+
 const BUSINESS_LETTER = { cafe: 'К', shop: 'М', hotel: 'О' } as const;
+
+const ROAD_COLORS: Record<string, { casing: string; fill: string }> = {
+  road: { casing: '#5e594b', fill: '#a9a088' },
+  lane: { casing: '#5d5a4c', fill: '#9a947e' },
+  dirt: { casing: '#5e5844', fill: '#8f8669' },
+};
 
 function BuildingBox({
   x,
@@ -120,62 +142,146 @@ export function MapScreen() {
                 <circle cx="4" cy="5" r="1" fill="rgba(255,255,255,0.06)" />
                 <circle cx="12" cy="11" r="1" fill="rgba(0,0,0,0.08)" />
               </pattern>
+              <clipPath id="map-land-clip">
+                <rect
+                  x={mapX(WORLD_BOUNDS.minX)}
+                  y={mapY(WORLD_BOUNDS.minZ)}
+                  width={(WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * SCALE_X}
+                  height={(WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ) * SCALE_Z}
+                  rx="10"
+                />
+              </clipPath>
             </defs>
 
             <rect x="0" y="0" width={MAP_SIZE} height={MAP_SIZE} rx="18" fill="#172e25" />
             <rect
-              x={mapX(-108)}
-              y={mapY(-128)}
-              width={216 * SCALE_X}
-              height={216 * SCALE_Z}
+              x={mapX(WORLD_BOUNDS.minX)}
+              y={mapY(WORLD_BOUNDS.minZ)}
+              width={(WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * SCALE_X}
+              height={(WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ) * SCALE_Z}
               rx="10"
               fill="url(#map-grass)"
               stroke="rgba(228, 205, 157, 0.35)"
               strokeWidth="2"
             />
 
-            <circle cx={mapX(-153)} cy={mapY(17)} r={31 * SCALE_X} fill="#4d7f92" opacity="0.6" />
-            <text x={mapX(-153)} y={mapY(20)} textAnchor="middle" fontSize={11} fill="#cfe6e3">
-              озеро
-            </text>
-
-            <rect
-              x={mapX(-100)}
-              y={mapY(-69)}
-              width={200 * SCALE_X}
-              height={7 * SCALE_Z}
-              fill="#9a9080"
-            />
-            <rect
-              x={mapX(-4)}
-              y={mapY(-70)}
-              width={8 * SCALE_X}
-              height={152 * SCALE_Z}
-              fill="#9a9080"
-            />
-            {[50, 80].map((z) => (
-              <rect
-                key={z}
-                x={mapX(-92)}
-                y={mapY(z - 3)}
-                width={184 * SCALE_X}
-                height={6 * SCALE_Z}
-                fill="rgba(154, 144, 128, 0.55)"
+            <g clipPath="url(#map-land-clip)">
+              <ellipse
+                cx={mapX(LAKE.x)}
+                cy={mapY(LAKE.z)}
+                rx={LAKE.rx * SCALE_X}
+                ry={LAKE.rz * SCALE_Z}
+                fill="#4b7f92"
+                stroke="#7aa3ad"
+                strokeWidth="1.5"
               />
-            ))}
-            <rect
-              x={mapX(-22)}
-              y={mapY(-112)}
-              width={44 * SCALE_X}
-              height={44 * SCALE_Z}
-              rx="4"
-              fill="#c2b394"
-              stroke="rgba(120, 100, 70, 0.5)"
-              strokeWidth="1"
-            />
-            <text x={mapX(0)} y={mapY(-82)} textAnchor="middle" fontSize={11} fontWeight={600} fill="#4c4334">
-              площадь
-            </text>
+              <path
+                d={pathFrom(RIVER.points)}
+                fill="none"
+                stroke="#7aa3ad"
+                strokeWidth={RIVER.width * SCALE + 2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d={pathFrom(RIVER.points)}
+                fill="none"
+                stroke="#4b7f92"
+                strokeWidth={RIVER.width * SCALE}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              {ROADS.map((road) => {
+                const colors = ROAD_COLORS[road.kind];
+                return (
+                  <g key={road.id}>
+                    <path
+                      d={pathFrom(road.points)}
+                      fill="none"
+                      stroke={colors.casing}
+                      strokeWidth={road.width * SCALE + 2.5}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d={pathFrom(road.points)}
+                      fill="none"
+                      stroke={colors.fill}
+                      strokeWidth={road.width * SCALE}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                );
+              })}
+
+              <g>
+                <rect
+                  x={mapX(BRIDGE.x - BRIDGE.width / 2)}
+                  y={mapY(BRIDGE.z - BRIDGE.depth / 2)}
+                  width={BRIDGE.width * SCALE_X}
+                  height={BRIDGE.depth * SCALE_Z}
+                  rx="2"
+                  fill="#b7a47f"
+                  stroke="#6f5d42"
+                  strokeWidth="1.2"
+                />
+                {[-14, -7, 0, 7, 14].map((offset) => (
+                  <line
+                    key={offset}
+                    x1={mapX(BRIDGE.x + offset)}
+                    y1={mapY(BRIDGE.z - BRIDGE.depth / 2 + 0.6)}
+                    x2={mapX(BRIDGE.x + offset)}
+                    y2={mapY(BRIDGE.z + BRIDGE.depth / 2 - 0.6)}
+                    stroke="rgba(95, 77, 52, 0.5)"
+                    strokeWidth="1"
+                  />
+                ))}
+              </g>
+
+              <rect
+                x={mapX(SQUARE.x - SQUARE.width / 2)}
+                y={mapY(SQUARE.z - SQUARE.depth / 2)}
+                width={SQUARE.width * SCALE_X}
+                height={SQUARE.depth * SCALE_Z}
+                rx="4"
+                fill="#c2b394"
+                stroke="rgba(120, 100, 70, 0.5)"
+                strokeWidth="1"
+              />
+              <text
+                x={mapX(SQUARE.x)}
+                y={mapY(SQUARE.z) + 4}
+                textAnchor="middle"
+                fontSize={11}
+                fontWeight={600}
+                fill="#4c4334"
+                pointerEvents="none"
+              >
+                площадь
+              </text>
+            </g>
+
+            <g className="map-districts" pointerEvents="none">
+              <text x={mapX(0)} y={mapY(-18)} textAnchor="middle">
+                ЦЕНТР
+              </text>
+              <text
+                x={mapX(74)}
+                y={mapY(-36)}
+                textAnchor="middle"
+                transform={`rotate(72 ${mapX(74)} ${mapY(-36)})`}
+              >
+                РЕЧНАЯ УЛИЦА
+              </text>
+              <text x={mapX(-114)} y={mapY(-70)} textAnchor="middle">
+                ХОЛМ
+              </text>
+              <text x={mapX(-6)} y={mapY(88)} textAnchor="middle">
+                ЛУГА
+              </text>
+            </g>
 
             {PLOT_DEFS.map((plotDef) => {
               const plot = plots[plotDef.id];
@@ -190,10 +296,11 @@ export function MapScreen() {
                   ? '#a76546'
                   : '#7e9569';
               const isQuestTarget = questStage === 2 && !plot.ownerId;
-              const x = mapX(plotDef.x - 9.6);
-              const y = mapY(plotDef.z - 9.6);
-              const width = 19.2 * SCALE_X;
-              const height = 19.2 * SCALE_Z;
+              const centerX = mapX(plotDef.x);
+              const centerY = mapY(plotDef.z);
+              const points = plotCorners(plotDef)
+                .map((corner) => `${mapX(corner.x)},${mapY(corner.z)}`)
+                .join(' ');
               return (
                 <g
                   key={plotDef.id}
@@ -209,12 +316,8 @@ export function MapScreen() {
                     }
                   }}
                 >
-                  <rect
-                    x={x}
-                    y={y}
-                    width={width}
-                    height={height}
-                    rx={5}
+                  <polygon
+                    points={points}
                     fill={fill}
                     stroke={
                       isQuestTarget
@@ -225,23 +328,26 @@ export function MapScreen() {
                     }
                     strokeWidth={isQuestTarget || isOwn ? 2 : 1}
                     strokeDasharray={isQuestTarget ? '5 4' : undefined}
+                    strokeLinejoin="round"
                   />
                   <text
-                    x={x + width / 2}
-                    y={y + height / 2 - 4}
+                    x={centerX}
+                    y={centerY - 2}
                     textAnchor="middle"
                     fontSize={11}
                     fontWeight={700}
                     fill="#f7eed9"
+                    pointerEvents="none"
                   >
                     {plotDef.index + 1}
                   </text>
                   <text
-                    x={x + width / 2}
-                    y={y + height / 2 + 10}
+                    x={centerX}
+                    y={centerY + 11}
                     textAnchor="middle"
                     fontSize={9}
                     fill="rgba(247, 238, 217, 0.86)"
+                    pointerEvents="none"
                   >
                     {business
                       ? `${BUSINESS_LETTER[business.type]} · ${business.level}`

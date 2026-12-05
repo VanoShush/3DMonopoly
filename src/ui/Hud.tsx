@@ -1,7 +1,20 @@
 import { useEffect, useRef } from 'react';
 import { AP_PER_CYCLE, CYCLE_SECONDS } from '../data/balance';
-import { PLOT_DEFS } from '../data/plots';
+import { NPCS } from '../data/npcs';
+import {
+  PLOT_DEFS,
+  SQUARE,
+  WORKSHOP_POSITION,
+  plotCorners,
+} from '../data/plots';
 import { activeQuest } from '../data/quests';
+import {
+  BRIDGE,
+  LAKE,
+  RIVER,
+  ROADS,
+  WORLD_BOUNDS,
+} from '../data/world';
 import { useGame } from '../store/gameStore';
 import {
   clockLabel,
@@ -62,47 +75,111 @@ function Minimap() {
       const height = canvas.height;
       context.clearRect(0, 0, width, height);
 
-      context.fillStyle = '#1d3a2f';
+      context.fillStyle = '#172e25';
       context.fillRect(0, 0, width, height);
 
-      const minX = -125;
-      const maxX = 125;
-      const minZ = -140;
-      const maxZ = 100;
-      const sx = (width - 30) / (maxX - minX);
+      const minX = WORLD_BOUNDS.minX;
+      const maxX = WORLD_BOUNDS.maxX;
+      const minZ = WORLD_BOUNDS.minZ;
+      const maxZ = WORLD_BOUNDS.maxZ;
+      const sx = (width - 28) / (maxX - minX);
       const sy = (height - 24) / (maxZ - minZ);
-      const mapX = (x: number) => 15 + (x - minX) * sx;
+      const mapX = (x: number) => 14 + (x - minX) * sx;
       const mapY = (z: number) => 12 + (z - minZ) * sy;
 
-      context.fillStyle = '#668158';
-      context.fillRect(mapX(-100), mapY(-125), 200 * sx, 210 * sy);
+      const trace = (points: Array<[number, number]>) => {
+        context.beginPath();
+        points.forEach(([x, z], index) => {
+          if (index === 0) context.moveTo(mapX(x), mapY(z));
+          else context.lineTo(mapX(x), mapY(z));
+        });
+      };
 
-      context.fillStyle = '#a59678';
-      context.fillRect(mapX(-22), mapY(-112), 44 * sx, 44 * sy);
-
-      context.strokeStyle = 'rgba(218, 205, 175, 0.18)';
-      context.lineWidth = 1;
+      context.save();
       context.beginPath();
-      context.moveTo(mapX(0), mapY(-70));
-      context.lineTo(mapX(0), mapY(85));
+      context.rect(
+        mapX(WORLD_BOUNDS.minX),
+        mapY(WORLD_BOUNDS.minZ),
+        (maxX - minX) * sx,
+        (maxZ - minZ) * sy,
+      );
+      context.clip();
+
+      context.fillStyle = '#668158';
+      context.fillRect(
+        mapX(WORLD_BOUNDS.minX),
+        mapY(WORLD_BOUNDS.minZ),
+        (maxX - minX) * sx,
+        (maxZ - minZ) * sy,
+      );
+
+      context.fillStyle = '#4b7f92';
+      context.beginPath();
+      context.ellipse(
+        mapX(LAKE.x),
+        mapY(LAKE.z),
+        LAKE.rx * sx,
+        LAKE.rz * sy,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      context.fill();
+
+      context.strokeStyle = '#4b7f92';
+      context.lineWidth = RIVER.width * ((sx + sy) / 2);
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      trace(RIVER.points);
       context.stroke();
+
+      for (const road of ROADS) {
+        context.strokeStyle =
+          road.kind === 'road'
+            ? '#a9a088'
+            : road.kind === 'lane'
+              ? '#9a947e'
+              : '#8f8669';
+        context.lineWidth = road.width * ((sx + sy) / 2);
+        trace(road.points);
+        context.stroke();
+      }
+
+      context.fillStyle = '#b7a47f';
+      context.fillRect(
+        mapX(BRIDGE.x - BRIDGE.width / 2),
+        mapY(BRIDGE.z - BRIDGE.depth / 2),
+        BRIDGE.width * sx,
+        BRIDGE.depth * sy,
+      );
+
+      context.fillStyle = '#c2b394';
+      context.fillRect(
+        mapX(SQUARE.x - SQUARE.width / 2),
+        mapY(SQUARE.z - SQUARE.depth / 2),
+        SQUARE.width * sx,
+        SQUARE.depth * sy,
+      );
 
       for (const plotDef of PLOT_DEFS) {
         const plot = state.plots[plotDef.id];
         if (!plot) continue;
-        const drawX = mapX(plotDef.x - 9.5);
-        const drawY = mapY(plotDef.z - 9.5);
-        const drawW = 19 * sx;
-        const drawH = 19 * sy;
+        const corners = plotCorners(plotDef);
+        context.beginPath();
+        corners.forEach((corner, index) => {
+          if (index === 0) context.moveTo(mapX(corner.x), mapY(corner.z));
+          else context.lineTo(mapX(corner.x), mapY(corner.z));
+        });
+        context.closePath();
         context.fillStyle = plot.ownerId
-          ? 'rgba(180, 113, 79, 0.82)'
-          : 'rgba(126, 150, 105, 0.55)';
-        context.fillRect(drawX, drawY, drawW, drawH);
+          ? 'rgba(180, 113, 79, 0.9)'
+          : 'rgba(126, 150, 105, 0.72)';
+        context.fill();
         context.strokeStyle = plot.ownerId
-          ? 'rgba(240, 208, 148, 0.65)'
-          : 'rgba(220, 226, 200, 0.22)';
+          ? 'rgba(240, 208, 148, 0.72)'
+          : 'rgba(220, 226, 200, 0.28)';
         context.lineWidth = 1;
-        context.strokeRect(drawX, drawY, drawW, drawH);
+        context.stroke();
         if (plot.business) {
           context.fillStyle =
             plot.business.type === 'cafe'
@@ -112,15 +189,17 @@ function Minimap() {
                 : '#a9c7df';
           context.beginPath();
           context.arc(
-            drawX + drawW / 2,
-            drawY + drawH / 2,
-            Math.max(2, drawW * 0.2),
+            mapX(plotDef.x),
+            mapY(plotDef.z),
+            2.6,
             0,
             Math.PI * 2,
           );
           context.fill();
         }
       }
+
+      context.restore();
 
       const player = state.player;
       const px = mapX(player.x);
@@ -138,15 +217,24 @@ function Minimap() {
       context.restore();
 
       if (state.player.questStage === 0) {
-        context.fillStyle = '#f5cf74';
-        context.beginPath();
-        context.arc(mapX(-9), mapY(-76), 4, 0, Math.PI * 2);
-        context.fill();
+        const nikita = NPCS.find((npc) => npc.id === 'nikita');
+        if (nikita) {
+          context.fillStyle = '#f5cf74';
+          context.beginPath();
+          context.arc(mapX(nikita.x), mapY(nikita.z), 4, 0, Math.PI * 2);
+          context.fill();
+        }
       }
       if (state.player.questStage === 1) {
         context.fillStyle = '#f5cf74';
         context.beginPath();
-        context.arc(mapX(-25), mapY(-90), 4, 0, Math.PI * 2);
+        context.arc(
+          mapX(WORKSHOP_POSITION.x),
+          mapY(WORKSHOP_POSITION.z),
+          4,
+          0,
+          Math.PI * 2,
+        );
         context.fill();
       }
 
@@ -300,8 +388,8 @@ export function Hud() {
       <div className="hud-bottom-right">
         <Minimap />
         <div className="hud-hint-line">
-          <span>WASD</span> двигаться · <span>Shift</span> бежать · <span>ЛКМ</span>{' '}
-          вращать камеру
+          <span>WASD</span> двигаться · <span>Shift</span> бежать · <span>Space</span>{' '}
+          прыжок · <span>ЛКМ</span> мышь · <span>Esc</span> пауза
         </div>
       </div>
     </div>

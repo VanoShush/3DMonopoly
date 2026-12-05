@@ -5,11 +5,14 @@ export interface Collider {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Верх препятствия по абсолютной высоте. Без значения — стена до неба. */
+  top?: number;
 }
 
 export interface WorldPart {
   group: Object3D;
   colliders: Collider[];
+  update?: (dt: number) => void;
 }
 
 export function boxCollider(
@@ -18,11 +21,13 @@ export function boxCollider(
   width: number,
   depth: number,
   padding = 0,
+  top?: number,
 ): Collider {
   return {
     minX: x - width / 2 - padding,
     maxX: x + width / 2 + padding,
     minZ: z - depth / 2 - padding,
     maxZ: z + depth / 2 + padding,
+    top,
   };
 }

@@ -17,6 +17,7 @@ import {
   WORKSHOP_POSITION,
 } from '../../data/plots';
 import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
+import { terrainHeightAt } from '../world/heightfield';
 import { makeFacadeSign } from './text';
 
 function material(color: number, roughness = 0.95): MeshStandardMaterial {
@@ -104,14 +105,15 @@ function addWindow(
   z: number,
   width = 0.9,
   height = 1.15,
+  side: 1 | -1 = 1,
 ): void {
   const glass = box(group, width, height, 0.09, 0x3b5869, x, y, z);
   const frame = new MeshStandardMaterial({ color: 0xf0e3c7, roughness: 0.8 });
   const bar = new Mesh(new BoxGeometry(width + 0.14, 0.08, 0.12), frame);
-  bar.position.set(x, y, z + 0.03);
+  bar.position.set(x, y, z + 0.03 * side);
   group.add(bar);
   const bar2 = new Mesh(new BoxGeometry(0.07, height + 0.12, 0.12), frame);
-  bar2.position.set(x, y, z + 0.03);
+  bar2.position.set(x, y, z + 0.03 * side);
   group.add(bar2);
   glass.castShadow = false;
 }
@@ -123,13 +125,14 @@ function addDoor(
   color = 0x5b4030,
   width = 1.2,
   height = 2.2,
+  side: 1 | -1 = 1,
 ): void {
   box(group, width, height, 0.14, color, x, height / 2, z);
   const handle = new Mesh(
     new SphereGeometry(0.055, 6, 5),
     material(0xd9b86c),
   );
-  handle.position.set(x + width * 0.28, height * 0.48, z + 0.1);
+  handle.position.set(x + width * 0.28, height * 0.48, z + 0.1 * side);
   group.add(handle);
 }
 
@@ -164,6 +167,13 @@ function townHall(): { group: Group; collider: Collider } {
   addWindow(group, 4.9, 3.8, 4.05);
   addFacade(group, 'РАТУША', 5.6, 1.5, 0, 5.35, 4.08);
 
+  // Северный (задний) вход виден с подъездной дороги и с холма.
+  box(group, 3.2, 0.22, 1.2, 0xcbb794, 0, 0.11, -4.55);
+  box(group, 2.4, 0.22, 0.8, 0xd8c5a5, 0, 0.33, -4.8);
+  addDoor(group, 0, -4.1, 0x4f3b2b, 1.3, 2.3, -1);
+  addWindow(group, -4.9, 3.8, -4.05, 0.9, 1.15, -1);
+  addWindow(group, 4.9, 3.8, -4.05, 0.9, 1.15, -1);
+
   const clock = new Mesh(
     new CircleGeometry(0.85, 24),
     material(0xf5e6c9, 0.5),
@@ -173,7 +183,11 @@ function townHall(): { group: Group; collider: Collider } {
   const clockHand = box(group, 0.06, 0.55, 0.04, 0x3a342d, 0, 7.7, 4.08);
   clockHand.rotation.z = Math.PI * 0.2;
 
-  group.position.set(TOWN_HALL_POSITION.x, 0, TOWN_HALL_POSITION.z);
+  group.position.set(
+    TOWN_HALL_POSITION.x,
+    terrainHeightAt(TOWN_HALL_POSITION.x, TOWN_HALL_POSITION.z),
+    TOWN_HALL_POSITION.z,
+  );
   return {
     group,
     collider: boxCollider(
@@ -207,7 +221,11 @@ function workshop(): { group: Group; collider: Collider } {
   box(group, 1.1, 0.9, 1.1, 0x6f4d31, 4.2, 0.45, 4.1);
   box(group, 1.1, 0.9, 1.1, 0x795638, 3, 0.45, 4.5);
   cylinder(group, 0.5, 0.55, 1.2, 0x6c4c34, -4.5, 0.6, 3.9);
-  group.position.set(WORKSHOP_POSITION.x, 0, WORKSHOP_POSITION.z);
+  group.position.set(
+    WORKSHOP_POSITION.x,
+    terrainHeightAt(WORKSHOP_POSITION.x, WORKSHOP_POSITION.z),
+    WORKSHOP_POSITION.z,
+  );
   return {
     group,
     collider: boxCollider(
@@ -249,7 +267,11 @@ function npcCafe(): { group: Group; collider: Collider } {
       cylinder(group, 0.2, 0.22, 0.5, 0x6f5138, x + offset, 0.25, 4.6);
     }
   }
-  group.position.set(NPC_CAFE_POSITION.x, 0, NPC_CAFE_POSITION.z);
+  group.position.set(
+    NPC_CAFE_POSITION.x,
+    terrainHeightAt(NPC_CAFE_POSITION.x, NPC_CAFE_POSITION.z),
+    NPC_CAFE_POSITION.z,
+  );
   return {
     group,
     collider: boxCollider(
@@ -280,7 +302,11 @@ function npcHotel(): { group: Group; collider: Collider } {
   addFacade(group, 'ОТЕЛЬ «ТИХИЙ»', 6.5, 1.4, 0, 5.95, 4.08);
   box(group, 2.2, 0.7, 0.8, 0x7a5a3d, -5.4, 0.35, 4.7);
   cylinder(group, 0.5, 0.6, 0.8, 0x697d58, -5.4, 1.2, 4.7);
-  group.position.set(NPC_HOTEL_POSITION.x, 0, NPC_HOTEL_POSITION.z);
+  group.position.set(
+    NPC_HOTEL_POSITION.x,
+    terrainHeightAt(NPC_HOTEL_POSITION.x, NPC_HOTEL_POSITION.z),
+    NPC_HOTEL_POSITION.z,
+  );
   return {
     group,
     collider: boxCollider(
@@ -309,7 +335,11 @@ function clinic(): { group: Group; collider: Collider } {
   const crossH = new Mesh(new BoxGeometry(1.4, 0.36, 0.12), red);
   crossH.position.set(0, 6.15, 2.52);
   group.add(crossH);
-  group.position.set(CLINIC_POSITION.x, 0, CLINIC_POSITION.z);
+  group.position.set(
+    CLINIC_POSITION.x,
+    terrainHeightAt(CLINIC_POSITION.x, CLINIC_POSITION.z),
+    CLINIC_POSITION.z,
+  );
   return {
     group,
     collider: boxCollider(CLINIC_POSITION.x, CLINIC_POSITION.z, 9, 6),
@@ -318,7 +348,9 @@ function clinic(): { group: Group; collider: Collider } {
 
 function well(): { group: Group; collider: Collider } {
   const group = new Group();
-  group.position.set(-7, 0, -90);
+  const x = -8;
+  const z = -58;
+  group.position.set(x, terrainHeightAt(x, z), z);
   cylinder(group, 1.55, 1.75, 0.9, 0x9b9483, 0, 0.45, 0);
   const water = new Mesh(
     new CircleGeometry(1.25, 20),
@@ -338,12 +370,14 @@ function well(): { group: Group; collider: Collider } {
   );
   bucket.position.set(0, 2.25, 0);
   group.add(bucket);
-  return { group, collider: boxCollider(-7, -90, 3.6, 3.6) };
+  return { group, collider: boxCollider(x, z, 3.6, 3.6) };
 }
 
 function noticeBoard(): { group: Group; collider: Collider } {
   const group = new Group();
-  group.position.set(8, 0, -97);
+  const x = 12;
+  const z = -50;
+  group.position.set(x, terrainHeightAt(x, z), z);
   for (const x of [-1.1, 1.1]) {
     cylinder(group, 0.09, 0.11, 2.3, 0x634a33, x, 1.15, 0);
   }
@@ -360,12 +394,12 @@ function noticeBoard(): { group: Group; collider: Collider } {
     group.add(sheet);
   }
   addFacade(group, 'ОБЪЯВЛЕНИЯ', 1.9, 0.5, 0, 2.7, 0.09);
-  return { group, collider: boxCollider(8, -97, 2.8, 0.8) };
+  return { group, collider: boxCollider(x, z, 2.8, 0.8) };
 }
 
 function bench(x: number, z: number, rotation = 0): Group {
   const group = new Group();
-  group.position.set(x, 0, z);
+  group.position.set(x, terrainHeightAt(x, z), z);
   group.rotation.y = rotation;
   box(group, 2.4, 0.16, 0.6, 0x77583d, 0, 0.6, 0);
   box(group, 2.4, 0.55, 0.14, 0x77583d, 0, 0.95, -0.3);
@@ -377,7 +411,7 @@ function bench(x: number, z: number, rotation = 0): Group {
 
 function flowerBed(x: number, z: number, color: number): Group {
   const group = new Group();
-  group.position.set(x, 0, z);
+  group.position.set(x, terrainHeightAt(x, z), z);
   const soil = new Mesh(
     new CircleGeometry(1.8, 18),
     material(0x6f543b),
@@ -430,37 +464,38 @@ export function createVillage(): WorldPart {
   colliders.push(boardPart.collider);
 
   const benches: Array<[number, number, number]> = [
-    [-13, -79, 0],
-    [13, -79, 0],
-    [-13, -101, Math.PI],
-    [13, -101, Math.PI],
-    [-18, -94, Math.PI / 2],
-    [18, -94, -Math.PI / 2],
+    [-16, -50, 0],
+    [16, -50, 0],
+    [-16, -70, Math.PI],
+    [16, -70, Math.PI],
+    [-20, -60, Math.PI / 2],
+    [20, -60, -Math.PI / 2],
   ];
   for (const [x, z, rotation] of benches) {
     group.add(bench(x, z, rotation));
     colliders.push(boxCollider(x, z, rotation === 0 || rotation === Math.PI ? 2.5 : 0.8, rotation === 0 || rotation === Math.PI ? 0.8 : 2.5));
   }
 
-  group.add(flowerBed(-18, -72, 0xd46a57));
-  group.add(flowerBed(18, -72, 0xe0b25a));
-  group.add(flowerBed(-18, -108, 0xc486b1));
-  group.add(flowerBed(18, -108, 0xd9d08a));
+  group.add(flowerBed(-19, -45, 0xd46a57));
+  group.add(flowerBed(19, -45, 0xe0b25a));
+  group.add(flowerBed(-19, -75, 0xc486b1));
+  group.add(flowerBed(19, -75, 0xd9d08a));
 
   // Небольшая ярмарочная зона у площади.
   for (const [x, z] of [
-    [-13, -86],
-    [14, -86],
+    [-18, -56],
+    [18, -56],
   ]) {
-    cylinder(group, 0.08, 0.1, 2.1, 0x6a513a, x, 1.05, z);
+    const ground = terrainHeightAt(x, z);
+    cylinder(group, 0.08, 0.1, 2.1, 0x6a513a, x, ground + 1.05, z);
     const awning = new Mesh(
       new ConeGeometry(1.7, 0.8, 6),
       material(x < 0 ? 0xc06b4d : 0x5f8469),
     );
-    awning.position.set(x, 2.3, z);
+    awning.position.set(x, ground + 2.3, z);
     awning.rotation.y = Math.PI / 6;
     group.add(awning);
-    box(group, 1.7, 0.7, 1, 0x8a6a4a, x, 0.7, z);
+    box(group, 1.7, 0.7, 1, 0x8a6a4a, x, ground + 0.7, z);
   }
 
   return { group, colliders };

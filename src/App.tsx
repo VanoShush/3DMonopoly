@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { pointerUnlockRecently } from './game/player/ThirdPersonCamera';
 import { resumeAudio } from './systems/audio';
 import { useGame } from './store/gameStore';
 import { GameView } from './ui/GameView';
@@ -19,6 +20,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export default function App() {
   const screen = useGame((state) => state.screen);
+  const overlay = useGame((state) => state.overlay);
 
   useEffect(() => {
     void useGame.getState().refreshSaveInfo();
@@ -43,6 +45,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (screen !== 'game' || overlay !== null) return;
+    const timer = window.setTimeout(() => {
+      document.dispatchEvent(new CustomEvent('valley:request-lock'));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [screen, overlay]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target)) return;
       const state = useGame.getState();
@@ -50,9 +60,21 @@ export default function App() {
       if (event.code === 'Escape') {
         if (state.screen === 'death') return;
         if (state.overlay === 'summary') return;
-        event.preventDefault();
-        if (state.overlay) state.closeOverlay();
-        else if (state.screen === 'game') state.togglePause();
+        if (state.overlay) {
+          event.preventDefault();
+          state.closeOverlay();
+          return;
+        }
+        if (state.screen === 'game') {
+          if (document.pointerLockElement) {
+            event.preventDefault();
+            document.dispatchEvent(new CustomEvent('valley:release-lock'));
+            return;
+          }
+          if (pointerUnlockRecently()) return;
+          event.preventDefault();
+          state.togglePause();
+        }
         return;
       }
 
@@ -116,7 +138,6 @@ export default function App() {
           break;
         }
         case 'Space':
-          event.preventDefault();
           break;
         default:
           break;
