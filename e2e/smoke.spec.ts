@@ -282,6 +282,57 @@ test.describe('Долина Магнатов — вертикальный сре
     await expect(page.locator('.pause-actions')).toBeVisible();
   });
 
+  test('стройка под игроком выталкивает его из пятна застройки', async ({
+    page,
+  }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Строитель');
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      const state = store.getState();
+      store.setState({
+        player: { ...state.player, cash: 5000, questStage: 3 },
+      });
+    });
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().inspectPlot('p0');
+    });
+    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
+
+    await page.evaluate(() => {
+      window.__VALLEY_SCENE__!.teleport(-38, -98);
+    });
+    await page.getByRole('button', { name: /^Строить · / }).first().click();
+    await expect(page.getByRole('heading', { name: 'Стройка идёт' })).toBeVisible();
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().closeOverlay();
+    });
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const position = window.__VALLEY_SCENE__!.getPosition();
+          return Math.hypot(position.x + 38, position.z + 98);
+        }),
+      )
+      .toBeGreaterThan(6.8);
+
+    const beforeWalk = await page.evaluate(() =>
+      window.__VALLEY_SCENE__!.getPosition(),
+    );
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('KeyW');
+    const afterWalk = await page.evaluate(() =>
+      window.__VALLEY_SCENE__!.getPosition(),
+    );
+    expect(
+      Math.hypot(afterWalk.x - beforeWalk.x, afterWalk.z - beforeWalk.z),
+    ).toBeGreaterThan(0.3);
+  });
+
   test('прыжок поднимает игрока и возвращает на землю', async ({ page }) => {
     await resetStorage(page);
     await startNewGame(page);

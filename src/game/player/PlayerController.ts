@@ -92,6 +92,8 @@ export class PlayerController {
       wish.normalize();
     }
 
+    this.resolveOverlaps(colliders);
+
     const canRun = stats.energy > 20 && input.run;
     const running = canRun && wish.lengthSq() > 0.001;
     let speed = running ? RUN_SPEED : WALK_SPEED;
@@ -192,20 +194,110 @@ export class PlayerController {
     return ground - this.position.y <= MAX_STEP;
   }
 
+  private overlaps(x: number, z: number, collider: Collider): boolean {
+    if (
+      x + RADIUS <= collider.minX ||
+      x - RADIUS >= collider.maxX ||
+      z + RADIUS <= collider.minZ ||
+      z - RADIUS >= collider.maxZ
+    ) {
+      return false;
+    }
+    if (collider.top !== undefined && this.position.y >= collider.top - 0.06) {
+      return false;
+    }
+    return true;
+  }
+
   private collides(x: number, z: number, colliders: Collider[]): boolean {
     for (const collider of colliders) {
-      if (
-        x + RADIUS > collider.minX &&
-        x - RADIUS < collider.maxX &&
-        z + RADIUS > collider.minZ &&
-        z - RADIUS < collider.maxZ
-      ) {
-        if (collider.top !== undefined && this.position.y >= collider.top - 0.06) {
-          continue;
-        }
-        return true;
-      }
+      if (this.overlaps(x, z, collider)) return true;
     }
     return false;
+  }
+
+  /**
+   * Если игрок оказался внутри коллайдера (например, на участке начали
+   * стройку), выталкиваем его к ближайшей свободной стороне. Обычное
+   * движение такую ситуацию не разрешает: любой шаг остаётся внутри AABB.
+   */
+  private resolveOverlaps(colliders: Collider[]): void {
+    const epsilon = 0.02;
+
+    for (let pass = 0; pass < 4; pass += 1) {
+      const blocker = colliders.find((collider) =>
+        this.overlaps(this.position.x, this.position.z, collider),
+      );
+      if (!blocker) return;
+
+      const candidates = [
+        {
+          x: blocker.minX - RADIUS - epsilon,
+          z: this.position.z,
+          distance: this.position.x - (blocker.minX - RADIUS),
+        },
+        {
+          x: blocker.maxX + RADIUS + epsilon,
+          z: this.position.z,
+          distance: blocker.maxX + RADIUS - this.position.x,
+        },
+        {
+          x: this.position.x,
+          z: blocker.minZ - RADIUS - epsilon,
+          distance: this.position.z - (blocker.minZ - RADIUS),
+        },
+        {
+          x: this.position.x,
+          z: blocker.maxZ + RADIUS + epsilon,
+          distance: blocker.maxZ + RADIUS - this.position.z,
+        },
+      ].sort((a, b) => a.distance - b.distance);
+
+      const target = candidates.find(
+        (candidate) =>
+          candidate.x >= this.bounds.minX &&
+          candidate.x <= this.bounds.maxX &&
+          candidate.z >= this.bounds.minZ &&
+          candidate.z <= this.bounds.maxZ &&
+          !isDeepWaterAt(candidate.x, candidate.z) &&
+          !this.collides(candidate.x, candidate.z, colliders),
+      );
+
+      if (target) {
+        this.position.x = target.x;
+        this.position.z = target.z;
+        if (this.grounded) {
+          this.position.y = groundHeightAt(target.x, target.z);
+        }
+        continue;
+      }
+
+      // Редкий случай: ближайшие стороны заняты. Ищем свободную точку
+      // по расширяющимся окружностям, чтобы не оставить игрока в геометрии.
+      for (let radius = RADIUS + 0.5; radius <= 14; radius += 0.5) {
+        for (let step = 0; step < 16; step += 1) {
+          const angle = (step / 16) * Math.PI * 2;
+          const x = this.position.x + Math.cos(angle) * radius;
+          const z = this.position.z + Math.sin(angle) * radius;
+          if (
+            x < this.bounds.minX ||
+            x > this.bounds.maxX ||
+            z < this.bounds.minZ ||
+            z > this.bounds.maxZ ||
+            isDeepWaterAt(x, z) ||
+            this.collides(x, z, colliders)
+          ) {
+            continue;
+          }
+          this.position.x = x;
+          this.position.z = z;
+          if (this.grounded) {
+            this.position.y = groundHeightAt(x, z);
+          }
+          return;
+        }
+      }
+      return;
+    }
   }
 }
