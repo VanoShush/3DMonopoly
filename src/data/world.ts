@@ -35,8 +35,13 @@ export const WORLD_BOUNDS = {
 
 export const WATER_LEVEL = -1.6;
 
+/** Насколько глубоко можно зайти в воду пешком, прежде чем она станет непроходимой. */
+export const WADE_DEPTH = 0.9;
+
 export const RIVER = {
   width: 14,
+  /** Лента воды шире русла, чтобы скрывать затопленные берега на изгибах. */
+  waterWidth: 36,
   points: [
     [86, -150],
     [80, -115],

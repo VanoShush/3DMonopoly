@@ -128,7 +128,7 @@ export default function App() {
           if (state.nearby?.kind === 'plot' && state.nearby.plotId) {
             const plot = state.plots[state.nearby.plotId];
             if (plot?.ownerId === state.player.id) {
-              state.openOverlay('plot');
+              state.inspectPlot(state.nearby.plotId);
             } else {
               state.notify('Стройка доступна только на своём участке.', 'bad');
             }

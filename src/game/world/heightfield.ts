@@ -12,6 +12,7 @@ import {
   LAKE,
   PLATFORMS,
   RIVER,
+  WADE_DEPTH,
   WATER_LEVEL,
   type PlatformDef,
 } from '../../data/world';
@@ -38,6 +39,7 @@ interface FlatZone {
   depth: number;
   rotation: number;
   blend: number;
+  targetY?: number;
 }
 
 function smoothstep(edge0: number, edge1: number, value: number): number {
@@ -128,9 +130,19 @@ function zoneWeight(zone: FlatZone, x: number, z: number): number {
 }
 
 const SQUARE_TARGET = rawTerrainHeight(SQUARE.x, SQUARE.z) + 0.05;
+const SQUARE_TOP = SQUARE_TARGET + 0.08;
 
 const SITE_ZONES: FlatZone[] = [
-  { ...TOWN_HALL_POSITION, width: 26, depth: 15, rotation: 0, blend: SITE_BLEND },
+  // Ратуша примыкает к северному краю площади: её площадка должна быть
+  // на уровне площади, иначе игрок и Марина проваливаются под мостовую.
+  {
+    ...TOWN_HALL_POSITION,
+    width: 26,
+    depth: 15,
+    rotation: 0,
+    blend: SITE_BLEND,
+    targetY: SQUARE_TARGET,
+  },
   { ...CLINIC_POSITION, width: 14, depth: 11, rotation: 0, blend: SITE_BLEND },
   { ...NPC_HOTEL_POSITION, width: 18, depth: 13, rotation: 0, blend: SITE_BLEND },
   { ...NPC_CAFE_POSITION, width: 15, depth: 11, rotation: 0, blend: SITE_BLEND },
@@ -138,8 +150,10 @@ const SITE_ZONES: FlatZone[] = [
   { x: -112, z: 20, width: 16, depth: 16, rotation: 0, blend: 5 },
 ];
 
-const SITE_TARGETS = SITE_ZONES.map((zone) =>
-  Math.max(WATER_LEVEL + 0.9, rawTerrainHeight(zone.x, zone.z)),
+const SITE_TARGETS = SITE_ZONES.map(
+  (zone) =>
+    zone.targetY ??
+    Math.max(WATER_LEVEL + 0.9, rawTerrainHeight(zone.x, zone.z)),
 );
 
 const PLOT_TARGETS = PLOT_DEFS.map((plot) =>
@@ -236,6 +250,13 @@ function onBridge(x: number, z: number): boolean {
   );
 }
 
+function onSquare(x: number, z: number): boolean {
+  return (
+    Math.abs(x - SQUARE.x) <= SQUARE.width / 2 &&
+    Math.abs(z - SQUARE.z) <= SQUARE.depth / 2
+  );
+}
+
 function bridgeHeightAt(x: number, z: number): number {
   const minX = BRIDGE.x - BRIDGE.width / 2;
   const maxX = BRIDGE.x + BRIDGE.width / 2;
@@ -259,6 +280,7 @@ function bridgeHeightAt(x: number, z: number): number {
 
 export function groundHeightAt(x: number, z: number): number {
   let height = terrainHeightAt(x, z);
+  if (onSquare(x, z)) height = Math.max(height, SQUARE_TOP);
   if (onBridge(x, z)) height = Math.max(height, bridgeHeightAt(x, z));
   for (let i = 0; i < PLATFORMS.length; i += 1) {
     if (insidePlatform(PLATFORMS[i], x, z)) {
@@ -277,7 +299,7 @@ export function isDeepWaterAt(x: number, z: number): boolean {
   for (const platform of PLATFORMS) {
     if (insidePlatform(platform, x, z)) return false;
   }
-  return terrainHeightAt(x, z) < WATER_LEVEL - 0.45;
+  return terrainHeightAt(x, z) < WATER_LEVEL - WADE_DEPTH;
 }
 
 export function isShallowWaterAt(x: number, z: number): boolean {

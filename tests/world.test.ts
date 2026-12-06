@@ -207,6 +207,42 @@ describe('раскладка мира', () => {
     }
   });
 
+  it('площадь, ратуша и игрок стоят на одной высоте', () => {
+    const squareY = terrainHeightAt(SQUARE.x, SQUARE.z);
+    expect(
+      terrainHeightAt(TOWN_HALL_POSITION.x, TOWN_HALL_POSITION.z),
+    ).toBeCloseTo(squareY, 2);
+    expect(groundHeightAt(SQUARE.x, SQUARE.z)).toBeGreaterThan(squareY + 0.05);
+    expect(groundHeightAt(0, -76)).toBeCloseTo(
+      groundHeightAt(SQUARE.x, SQUARE.z),
+      2,
+    );
+  });
+
+  it('игрок может зайти в мелкую воду, но глубокая блокирует', () => {
+    const [cx, cz] = RIVER.points[4];
+    const [ax, az] = RIVER.points[3];
+    const [bx, bz] = RIVER.points[5];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const length = Math.hypot(dx, dz);
+    const nx = -dz / length;
+    const nz = dx / length;
+    let shallow: { x: number; z: number } | null = null;
+    let deep: { x: number; z: number } | null = null;
+    for (let offset = 0; offset <= 12; offset += 0.1) {
+      const x = cx + nx * offset;
+      const z = cz + nz * offset;
+      const depth = WATER_LEVEL - terrainHeightAt(x, z);
+      if (!shallow && depth > 0.55 && depth < 0.85) shallow = { x, z };
+      if (!deep && depth > 1.2) deep = { x, z };
+    }
+    expect(shallow, 'не найден участок мелководья').not.toBeNull();
+    expect(deep, 'не найден участок глубокой воды').not.toBeNull();
+    expect(isDeepWaterAt(shallow!.x, shallow!.z)).toBe(false);
+    expect(isDeepWaterAt(deep!.x, deep!.z)).toBe(true);
+  });
+
   it('строит реку, озеро, мост и рельеф', () => {
     for (const [x, z] of RIVER.points) {
       expect(Number.isFinite(rawTerrainHeight(x, z))).toBe(true);

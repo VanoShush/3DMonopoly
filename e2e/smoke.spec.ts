@@ -401,6 +401,36 @@ test.describe('Долина Магнатов — вертикальный сре
     expect(stored).toBeNull();
   });
 
+  test('клавиша B открывает меню своего участка', async ({ page }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Клавиша');
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      const state = store.getState();
+      store.setState({
+        player: { ...state.player, cash: 5000, questStage: 3 },
+      });
+      state.inspectPlot('p0');
+    });
+    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      store.getState().closeOverlay();
+      store.getState().setNearby({
+        kind: 'plot',
+        plotId: 'p0',
+        label: 'Участок №1 · строить',
+      });
+    });
+
+    await page.keyboard.press('KeyB');
+    await expect(
+      page.getByRole('heading', { name: 'Участок №1' }),
+    ).toBeVisible();
+  });
+
   test('хардкор: полный вайп после ввода ПОТЕРЯТЬ', async ({ page }) => {
     await resetStorage(page);
     await startNewGame(page, 'Хардкор', true);

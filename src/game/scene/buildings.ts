@@ -144,11 +144,11 @@ function cafeModel(business: BusinessState): Group {
   door(group, 0, 2.46, 0x4d3325);
   windowRow(group, [-2.2, 2.2], 2.1, 2.46, business.open);
   awning(group, 5.6, 3.1, 3.15, 0xc4714e, 0xf0dfbf);
-  facadeSign(group, 'КОФЕЙНЯ', 4.1, 1.05, 3.95, 2.5);
+  facadeSign(group, 'КОФЕЙНЯ', 4.1, 1, 3.9, 3);
   box(group, 0.6, 1.6, 0.6, makeMaterial(0x8f7460), 2.3, 4.8, -0.9);
   if (business.level >= 2) {
     box(group, 7.6, 0.18, 5.1, accent, 0, 4.5, 0);
-    facadeSign(group, 'ЛУЧШЕЕ КОФЕ', 4.4, 0.8, 4.75, 2.52);
+    facadeSign(group, 'ЛУЧШЕЕ КОФЕ', 4.4, 0.7, 4.9, 3);
   }
   if (business.level >= 3) {
     const flagPole = new Mesh(
@@ -175,13 +175,13 @@ function shopModel(business: BusinessState): Group {
   windowRow(group, [-2.9, 2.9], 2.2, 2.86, business.open);
   windowRow(group, [-2.9, 2.9], 3.45, 2.87, business.open);
   awning(group, 6.8, 3.4, 3.35, 0x6b8355, 0xeee1c6);
-  facadeSign(group, 'МАГАЗИН', 4.2, 1.1, 4.35, 2.9);
+  facadeSign(group, 'МАГАЗИН', 4.2, 1.1, 4.35, 3.42);
   if (business.level >= 2) {
     box(group, 2.4, 1.8, 2.2, makeMaterial(0x8f8b66), -2.9, 5.6, -1.2);
     box(group, 2.5, 0.2, 2.3, trim, -2.9, 6.55, -1.2);
   }
   if (business.level >= 3) {
-    facadeSign(group, 'УНИВЕРМАГ', 4.5, 0.75, 5.1, 2.92);
+    facadeSign(group, 'УНИВЕРМАГ', 4.5, 0.75, 5.35, 3.42);
     box(group, 8.7, 0.14, 5.7, makeMaterial(0xd7b768), 0, 4.4, 0);
   }
   return group;

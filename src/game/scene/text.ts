@@ -130,7 +130,16 @@ export function makeFacadeSign(
   ctx.lineWidth = 6;
   ctx.stroke();
   ctx.fillStyle = foreground;
-  ctx.font = '700 74px Rubik, sans-serif';
+  // Длинные вывески («ЛУЧШЕЕ КОФЕ», «ГРАНД-ОТЕЛЬ») не должны обрезаться
+  // по краям полотна: подбираем кегль под доступную ширину.
+  const maxTextWidth = 500 - 24;
+  let fontSize = 74;
+  ctx.font = `700 ${fontSize}px Rubik, sans-serif`;
+  const measured = ctx.measureText(text).width;
+  if (measured > maxTextWidth) {
+    fontSize = Math.floor((fontSize * maxTextWidth) / measured);
+    ctx.font = `700 ${fontSize}px Rubik, sans-serif`;
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 256, 84);

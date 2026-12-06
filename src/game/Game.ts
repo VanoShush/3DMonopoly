@@ -33,7 +33,7 @@ import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
 import { BOUNDS, createTerrain } from './scene/terrain';
 import { createVillage } from './scene/village';
 import { createWater } from './scene/water';
-import { terrainHeightAt } from './world/heightfield';
+import { groundHeightAt, terrainHeightAt } from './world/heightfield';
 import type { Collider } from './worldTypes';
 
 interface NpcView {
@@ -196,7 +196,7 @@ export class Game {
         shirt: npc.shirt,
         hair: npc.hair,
       });
-      const npcY = terrainHeightAt(npc.x, npc.z);
+      const npcY = groundHeightAt(npc.x, npc.z);
       rig.root.position.set(npc.x, npcY, npc.z);
       rig.root.rotation.y = npc.yaw;
       this.scene.add(rig.root);
@@ -355,6 +355,7 @@ export class Game {
     }
 
     this.cameraController.update(dt, this.controller.position, this.blockers);
+    this.water.update?.(dt);
     this.nature.update?.(dt);
     this.updateSky(after.cycleTime / CYCLE_SECONDS);
 
