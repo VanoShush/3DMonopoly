@@ -7,6 +7,8 @@ declare global {
       getPosition: () => { x: number; y: number; z: number };
       teleport: (x: number, z: number, yaw?: number) => void;
       jump: () => void;
+      isNight: () => boolean;
+      isTorchOut: () => boolean;
     };
   }
 }
@@ -429,6 +431,33 @@ test.describe('Долина Магнатов — вертикальный сре
     await expect(
       page.getByRole('heading', { name: 'Участок №1' }),
     ).toBeVisible();
+  });
+
+  test('ночью появляется факел, F убирает и возвращает его', async ({
+    page,
+  }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Факел');
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.setState({ cycleTime: 300 });
+    });
+    await page.waitForFunction(
+      () => window.__VALLEY_SCENE__?.isNight() === true,
+    );
+    await page.waitForFunction(
+      () => window.__VALLEY_SCENE__?.isTorchOut() === true,
+    );
+
+    await page.keyboard.press('KeyF');
+    await page.waitForFunction(
+      () => window.__VALLEY_SCENE__?.isTorchOut() === false,
+    );
+
+    await page.keyboard.press('KeyF');
+    await page.waitForFunction(
+      () => window.__VALLEY_SCENE__?.isTorchOut() === true,
+    );
   });
 
   test('хардкор: полный вайп после ввода ПОТЕРЯТЬ', async ({ page }) => {

@@ -858,6 +858,8 @@ input[type='range'] {
   flex-direction: column;
   align-items: flex-end;
   gap: 7px;
+  /* Карта и подсказка декоративные — клики должны доходить до сцены. */
+  pointer-events: none;
 }
 
 .minimap-card {

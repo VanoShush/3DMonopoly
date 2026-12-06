@@ -19,6 +19,7 @@ import {
 import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
 import { terrainHeightAt } from '../world/heightfield';
 import { makeFacadeSign } from './text';
+import { WindowGlow } from './windows';
 
 function material(color: number, roughness = 0.95): MeshStandardMaterial {
   return new MeshStandardMaterial({ color, roughness, flatShading: true });
@@ -108,6 +109,7 @@ function addWindow(
   side: 1 | -1 = 1,
 ): void {
   const glass = box(group, width, height, 0.09, 0x3b5869, x, y, z);
+  glass.userData.windowLit = true;
   const frame = new MeshStandardMaterial({ color: 0xf0e3c7, roughness: 0.8 });
   const bar = new Mesh(new BoxGeometry(width + 0.14, 0.08, 0.12), frame);
   bar.position.set(x, y, z + 0.03 * side);
@@ -498,5 +500,12 @@ export function createVillage(): WorldPart {
     box(group, 1.7, 0.7, 1, 0x8a6a4a, x, ground + 0.7, z);
   }
 
-  return { group, colliders };
+  const windows = new WindowGlow();
+  windows.collect(group);
+
+  return {
+    group,
+    colliders,
+    setNight: (night: number) => windows.update(night),
+  };
 }

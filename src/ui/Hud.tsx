@@ -389,7 +389,8 @@ export function Hud() {
         <Minimap />
         <div className="hud-hint-line">
           <span>WASD</span> двигаться · <span>Shift</span> бежать · <span>Space</span>{' '}
-          прыжок · <span>ЛКМ</span> мышь · <span>Esc</span> пауза
+          прыжок · <span>F</span> факел · <span>ЛКМ</span> мышь · <span>Esc</span>{' '}
+          пауза
         </div>
       </div>
     </div>

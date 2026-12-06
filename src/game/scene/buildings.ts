@@ -16,6 +16,7 @@ import type { BusinessState, BusinessType, PlotDef, PlotState } from '../../data
 import { terrainHeightAt } from '../world/heightfield';
 import { boxCollider, type Collider } from '../worldTypes';
 import { makeFacadeSign } from './text';
+import { WindowGlow } from './windows';
 
 function makeMaterial(color: number, emissive = 0, roughness = 0.9): MeshStandardMaterial {
   return new MeshStandardMaterial({
@@ -69,7 +70,18 @@ function windowRow(
   glow: boolean,
 ): void {
   for (const x of xs) {
-    box(group, 0.85, 1.05, 0.1, makeMaterial(0x3d5664, glow ? 0xd6a65b : 0), x, y, z);
+    const glass = box(
+      group,
+      0.85,
+      1.05,
+      0.1,
+      makeMaterial(0x3d5664),
+      x,
+      y,
+      z,
+    );
+    // Окна светятся ночью только у открытых бизнесов.
+    glass.userData.windowLit = glow;
     box(group, 1.05, 0.09, 0.14, makeMaterial(0xeee0c7), x, y - 0.6, z + 0.02);
   }
 }
@@ -319,7 +331,9 @@ export class PlotBuildings {
   readonly root = new Group();
   private readonly dynamic = new Group();
   private readonly pads = new Group();
+  private readonly windows = new WindowGlow();
   private colliders: Collider[] = [];
+  private night = 0;
 
   constructor() {
     this.root.name = 'plot-buildings';
@@ -393,6 +407,14 @@ export class PlotBuildings {
         addOwnedStakes(this.dynamic, plot);
       }
     }
+
+    this.windows.collect(this.dynamic);
+    this.windows.update(this.night);
+  }
+
+  setNight(night: number): void {
+    this.night = night;
+    this.windows.update(night);
   }
 
   dispose(): void {

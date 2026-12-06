@@ -29,6 +29,13 @@ export function daylight(t: number): number {
   return Math.max(0, Math.min(1, (altitude + 0.08) / 0.33));
 }
 
+/** 1 — глубокая ночь, 0 — день. Плавный переход в сумерках. */
+export function nightAmount(t: number): number {
+  const day = daylight(t);
+  const k = Math.max(0, Math.min(1, (day - 0.1) / 0.32));
+  return 1 - k * k * (3 - 2 * k);
+}
+
 function sunDirection(t: number): Vector3 {
   const angle = (t + 0.08) * Math.PI * 2;
   return new Vector3(

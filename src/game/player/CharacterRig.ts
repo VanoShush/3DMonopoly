@@ -45,11 +45,14 @@ export class CharacterRig {
   private readonly armRight = new Group();
   private readonly legLeft = new Group();
   private readonly legRight = new Group();
+  readonly torchAnchor = new Group();
   private readonly bodyMaterials: MeshStandardMaterial[] = [];
   private phase = 0;
   private lie = false;
   private lieAmount = 0;
   private idleTime = 0;
+  private holdTorch = false;
+  private torchAmount = 0;
 
   constructor(options: CharacterRigOptions) {
     const female = options.character === 'female';
@@ -118,6 +121,9 @@ export class CharacterRig {
       this.poseRoot.add(arm);
     }
 
+    this.torchAnchor.position.set(0, -0.61, 0.14);
+    this.armRight.add(this.torchAnchor);
+
     this.legLeft.position.set(-0.15, 0.76, 0);
     this.legRight.position.set(0.15, 0.76, 0);
     for (const leg of [this.legLeft, this.legRight]) {
@@ -135,6 +141,10 @@ export class CharacterRig {
 
   setLie(lie: boolean): void {
     this.lie = lie;
+  }
+
+  setHoldTorch(hold: boolean): void {
+    this.holdTorch = hold;
   }
 
   update(dt: number, speed: number, running: boolean): void {
@@ -186,6 +196,29 @@ export class CharacterRig {
       5,
       dt,
     );
+
+    this.torchAmount = MathUtils.damp(
+      this.torchAmount,
+      this.holdTorch ? 1 : 0,
+      9,
+      dt,
+    );
+    if (this.torchAmount > 0.001) {
+      const sway = speed > 0.15 ? Math.sin(this.phase) * 0.05 : 0;
+      this.armRight.rotation.x = MathUtils.lerp(
+        this.armRight.rotation.x,
+        -1.05 + sway,
+        this.torchAmount,
+      );
+      this.armRight.rotation.z = MathUtils.lerp(
+        this.armRight.rotation.z,
+        0.16,
+        this.torchAmount,
+      );
+    }
+    // Компенсируем поворот руки, чтобы факел оставался вертикальным.
+    this.torchAnchor.rotation.x = -this.armRight.rotation.x;
+    this.torchAnchor.rotation.z = -this.armRight.rotation.z;
   }
 
   dispose(): void {

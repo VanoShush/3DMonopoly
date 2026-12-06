@@ -13,6 +13,8 @@ export interface WorldPart {
   group: Object3D;
   colliders: Collider[];
   update?: (dt: number) => void;
+  /** 0 — день, 1 — ночь. Используется окнами и уличным светом. */
+  setNight?: (night: number) => void;
 }
 
 export function boxCollider(

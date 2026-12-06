@@ -8,6 +8,7 @@ const CONTROLS: Array<{ keys: string[]; action: string; note: string }> = [
   { keys: ['Колесо'], action: 'Приближение камеры', note: 'От 4,6 до 14 м' },
   { keys: ['E'], action: 'Действие рядом', note: 'Диалог, вход, участок' },
   { keys: ['B'], action: 'Меню своего участка', note: 'Стройка и управление' },
+  { keys: ['F'], action: 'Достать / убрать факел', note: 'Ночью появляется сам' },
   { keys: ['Tab'], action: 'Карта деревни', note: 'Быстрый обзор' },
   { keys: ['J'], action: 'Журнал заданий', note: 'Сюжет и награды' },
   { keys: ['L'], action: 'Лидеры долины', note: 'Рейтинг по капиталу' },

@@ -23,16 +23,24 @@ import { PlayerController } from './player/PlayerController';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
 import { PlotBuildings } from './scene/buildings';
 import { createBridge } from './scene/bridge';
+import { createLamps } from './scene/lamps';
 import { Lighting } from './scene/lighting';
 import { createMountains } from './scene/mountains';
 import { createNature } from './scene/nature';
 import { createRoads } from './scene/roads';
 import { PlotSigns } from './scene/signs';
-import { Sky } from './scene/sky';
+import { nightAmount, Sky } from './scene/sky';
 import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
 import { BOUNDS, createTerrain } from './scene/terrain';
+import { HandTorch } from './scene/torch';
 import { createVillage } from './scene/village';
 import { createWater } from './scene/water';
+import {
+  initialTorchState,
+  toggleTorch,
+  updateTorchForNight,
+  type TorchState,
+} from './torchLogic';
 import { groundHeightAt, terrainHeightAt } from './world/heightfield';
 import type { Collider } from './worldTypes';
 
@@ -55,10 +63,14 @@ export class Game {
   private readonly bridge = createBridge();
   private readonly mountains = createMountains();
   private readonly nature = createNature();
+  private readonly lamps = createLamps();
   private readonly village = createVillage();
   private readonly buildings = new PlotBuildings();
   private readonly signs = new PlotSigns();
   private readonly playerRig: CharacterRig;
+  private readonly torch = new HandTorch();
+  private torchState: TorchState = initialTorchState;
+  private nightFactor = 0;
   private readonly controller: PlayerController;
   private readonly cameraController: ThirdPersonCamera;
   private readonly staticColliders: Collider[];
@@ -115,6 +127,7 @@ export class Game {
     this.scene.add(this.bridge.group);
     this.scene.add(this.mountains.group);
     this.scene.add(this.nature.group);
+    this.scene.add(this.lamps.group);
     this.scene.add(this.village.group);
     this.scene.add(this.buildings.root);
     this.scene.add(this.signs.group);
@@ -124,6 +137,7 @@ export class Game {
       ...this.bridge.colliders,
       ...this.nature.colliders,
       ...this.village.colliders,
+      ...this.lamps.colliders,
     ];
     this.blockers.push(this.village.group, this.buildings.root);
 
@@ -162,6 +176,8 @@ export class Game {
             isLocked: () => boolean;
             teleport: (x: number, z: number, yaw?: number) => void;
             jump: () => void;
+            isNight: () => boolean;
+            isTorchOut: () => boolean;
           };
         }
       ).__VALLEY_SCENE__ = {
@@ -178,6 +194,8 @@ export class Game {
           this.playerRig.root.position.copy(this.controller.position);
         },
         jump: () => this.controller.jump(),
+        isNight: () => this.nightFactor > 0.5,
+        isTorchOut: () => this.torchState.out,
       };
     }
 
@@ -188,6 +206,7 @@ export class Game {
     });
     this.playerRig.root.position.copy(this.controller.position);
     this.playerRig.root.rotation.y = this.controller.yaw;
+    this.playerRig.torchAnchor.add(this.torch.group);
     this.scene.add(this.playerRig.root);
 
     for (const npc of NPCS) {
@@ -236,7 +255,7 @@ export class Game {
     this.lastScreen = state.screen;
 
     this.updateMarkers(state.player.questStage, state.player.questFlags.workshop);
-    this.updateSky(state.cycleTime / CYCLE_SECONDS);
+    this.updateSky(state.cycleTime / CYCLE_SECONDS, 0);
     this.cameraController.update(0.016, this.controller.position, this.blockers);
 
     this.unsubscribe = useGame.subscribe((next, previous) => {
@@ -357,7 +376,7 @@ export class Game {
     this.cameraController.update(dt, this.controller.position, this.blockers);
     this.water.update?.(dt);
     this.nature.update?.(dt);
-    this.updateSky(after.cycleTime / CYCLE_SECONDS);
+    this.updateSky(after.cycleTime / CYCLE_SECONDS, dt);
 
     const bob = Math.sin(this.elapsed * 2.4) * 0.13;
     this.nikitaMarker.sprite.position.y = this.nikitaMarkerBaseY + bob;
@@ -380,9 +399,22 @@ export class Game {
     }
   }
 
-  private updateSky(t: number): void {
+  private updateSky(t: number, dt: number): void {
     this.sky.update(t, this.scene);
     this.lighting.update(t);
+
+    const night = nightAmount(t);
+    this.nightFactor = night;
+    this.lamps.update(night, this.elapsed);
+    this.village.setNight?.(night);
+    this.buildings.setNight(night);
+
+    this.torchState = updateTorchForNight(this.torchState, night > 0.5);
+    const torchActive =
+      this.torchState.out && useGame.getState().screen === 'game';
+    this.torch.setActive(torchActive);
+    this.playerRig.setHoldTorch(torchActive);
+    this.torch.update(dt, night);
   }
 
   private updateMarkers(stage: number, workshop: string | undefined): void {
@@ -422,6 +454,20 @@ export class Game {
       if (state.screen === 'game' && state.overlay === null) {
         event.preventDefault();
         if (!event.repeat) this.controller.jump();
+      }
+      return;
+    }
+    if (event.code === 'KeyF') {
+      const state = useGame.getState();
+      if (state.screen === 'game' && state.overlay === null) {
+        event.preventDefault();
+        if (!event.repeat) {
+          this.torchState = toggleTorch(this.torchState);
+          const active = this.torchState.out;
+          this.torch.setActive(active);
+          this.playerRig.setHoldTorch(active);
+          playSound('click', state.settings.volume * 0.6);
+        }
       }
       return;
     }
@@ -483,6 +529,8 @@ export class Game {
     this.lockHint = null;
     this.buildings.dispose();
     this.signs.dispose();
+    this.lamps.dispose();
+    this.torch.dispose();
     this.playerRig.dispose();
     for (const npc of this.npcViews) {
       npc.rig.dispose();
