@@ -5,11 +5,15 @@ import {
   HemisphereLight,
   Scene,
 } from 'three';
+import { PALETTE } from './palette';
 import { daylight, sunAltitude } from './sky';
 
-const WARM = new Color(0xffd9a3);
-const NOON = new Color(0xfff4dd);
-const NIGHT = new Color(0x6f86b8);
+const WARM = new Color(PALETTE.mustard);
+const NOON = new Color(PALETTE.sun);
+const NIGHT = new Color(PALETTE.nightHorizon).lerp(
+  new Color(PALETTE.moon),
+  0.25,
+);
 
 export class Lighting {
   private readonly hemi: HemisphereLight;
@@ -17,13 +21,13 @@ export class Lighting {
   private readonly sun: DirectionalLight;
 
   constructor(scene: Scene) {
-    this.hemi = new HemisphereLight(0xcfe9ff, 0x5b6b45, 0.7);
+    this.hemi = new HemisphereLight(PALETTE.skyTop, PALETTE.grassDark, 0.7);
     scene.add(this.hemi);
 
-    this.ambient = new AmbientLight(0xffffff, 0.22);
+    this.ambient = new AmbientLight(PALETTE.wallWhite, 0.22);
     scene.add(this.ambient);
 
-    this.sun = new DirectionalLight(0xfff2d0, 2.1);
+    this.sun = new DirectionalLight(PALETTE.sun, 2.1);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.left = -120;
@@ -53,10 +57,20 @@ export class Lighting {
     this.sun.color.lerp(NOON, Math.max(0, altitude));
 
     this.hemi.intensity = 0.18 + day * 0.72;
-    this.hemi.color.setHex(day > 0.4 ? 0xcfe9ff : 0x4f6a9e);
-    this.hemi.groundColor.setHex(day > 0.4 ? 0x66784e : 0x263329);
+    this.hemi.color.setHex(day > 0.4 ? PALETTE.skyTop : 0x4f6a9e);
+    this.hemi.groundColor.setHex(
+      day > 0.4 ? PALETTE.grassDark : 0x263329,
+    );
 
     this.ambient.intensity = 0.08 + day * 0.18;
+  }
+
+  setShadowMapSize(size: number): void {
+    this.sun.shadow.mapSize.set(size, size);
+    if (this.sun.shadow.map) {
+      this.sun.shadow.map.dispose();
+      this.sun.shadow.map = null;
+    }
   }
 
   dispose(): void {

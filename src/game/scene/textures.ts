@@ -2,7 +2,7 @@ import {
   CanvasTexture,
   RepeatWrapping,
   SRGBColorSpace,
-  type Texture,
+  Texture,
 } from 'three';
 import { PALETTE } from './palette';
 
@@ -25,6 +25,12 @@ function makeTexture(
 ): Texture {
   const cached = cache.get(key);
   if (cached) return cached;
+  // Юнит-тесты создают сцену в Node без DOM — там текстуры не нужны.
+  if (typeof document === 'undefined') {
+    const fallback = new Texture();
+    cache.set(key, fallback);
+    return fallback;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;

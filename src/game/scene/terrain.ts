@@ -96,7 +96,7 @@ function plaza(): Mesh[] {
   const stone = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width, SQUARE.depth, 6)),
     new MeshStandardMaterial({
-      color: PALETTE.stone,
+      color: 0xffffff,
       map: cobble,
       roughness: 0.95,
     }),
@@ -108,7 +108,7 @@ function plaza(): Mesh[] {
   const inner = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width - 12, SQUARE.depth - 11, 14)),
     new MeshStandardMaterial({
-      color: PALETTE.stone,
+      color: 0xffffff,
       map: innerCobble,
       roughness: 0.92,
     }),

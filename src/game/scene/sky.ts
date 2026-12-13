@@ -13,12 +13,14 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
+import { Clouds } from './clouds';
+import { PALETTE } from './palette';
 
-const NIGHT_TOP = new Color(0x071326);
-const NIGHT_HORIZON = new Color(0x172642);
-const DAY_TOP = new Color(0x4a86c8);
-const DAY_HORIZON = new Color(0xd3e9f5);
-const SUNSET = new Color(0xe99a5f);
+const NIGHT_TOP = new Color(PALETTE.nightTop);
+const NIGHT_HORIZON = new Color(PALETTE.nightHorizon);
+const DAY_TOP = new Color(PALETTE.skyTop);
+const DAY_HORIZON = new Color(PALETTE.skyHorizon);
+const SUNSET = new Color(PALETTE.coral);
 
 export function sunAltitude(t: number): number {
   return Math.sin((t + 0.08) * Math.PI * 2);
@@ -51,6 +53,9 @@ export class Sky {
   private readonly sun: Mesh;
   private readonly material: ShaderMaterial;
   private readonly sunMaterial: MeshBasicMaterial;
+  private readonly clouds: Clouds;
+  private readonly moon: Mesh;
+  private readonly moonMaterial: MeshBasicMaterial;
 
   constructor(scene: Scene) {
     this.material = new ShaderMaterial({
@@ -125,7 +130,7 @@ export class Sky {
     scene.add(this.stars);
 
     this.sunMaterial = new MeshBasicMaterial({
-      color: 0xffe6a7,
+      color: PALETTE.sun,
       transparent: true,
       opacity: 0.8,
       fog: false,
@@ -134,10 +139,23 @@ export class Sky {
     this.sun.frustumCulled = false;
     scene.add(this.sun);
 
+    this.moonMaterial = new MeshBasicMaterial({
+      color: PALETTE.moon,
+      transparent: true,
+      opacity: 0,
+      fog: false,
+    });
+    this.moon = new Mesh(new SphereGeometry(5.5, 16, 12), this.moonMaterial);
+    this.moon.frustumCulled = false;
+    scene.add(this.moon);
+
+    this.clouds = new Clouds(10);
+    scene.add(this.clouds.group);
+
     scene.fog = new Fog(DAY_HORIZON.getHex(), 70, 340);
   }
 
-  update(t: number, scene: Scene): void {
+  update(t: number, scene: Scene, dt = 0): void {
     const altitude = sunAltitude(t);
     const day = daylight(t);
     const sunset = Math.max(
@@ -167,8 +185,17 @@ export class Sky {
     this.sunMaterial.opacity = altitude > -0.12 ? 0.9 : 0;
     this.sun.scale.setScalar(0.9 + Math.max(0, altitude) * 0.7);
 
+    this.moon.position.copy(direction).multiplyScalar(-320);
+    this.moon.position.y = Math.max(-40, this.moon.position.y);
+    this.moonMaterial.opacity = Math.max(0, 1 - day * 1.7) * 0.9;
+    this.clouds.update(dt);
+
     this.dome.position.set(0, 0, 0);
     this.stars.position.set(0, 0, 0);
+  }
+
+  setCloudCount(count: number): void {
+    this.clouds.setCount(count);
   }
 
   dispose(): void {
@@ -176,6 +203,9 @@ export class Sky {
     this.material.dispose();
     this.sun.geometry.dispose();
     this.sunMaterial.dispose();
+    this.moon.geometry.dispose();
+    this.moonMaterial.dispose();
+    this.clouds.dispose();
     this.stars.geometry.dispose();
     (this.stars.material as PointsMaterial).dispose();
   }

@@ -400,7 +400,7 @@ export class Game {
   }
 
   private updateSky(t: number, dt: number): void {
-    this.sky.update(t, this.scene);
+    this.sky.update(t, this.scene, dt);
     this.lighting.update(t);
 
     const night = nightAmount(t);
