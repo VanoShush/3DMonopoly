@@ -24,9 +24,12 @@ export type Overlay =
 export type FoodSource = 'npc' | 'player';
 export type SleepSource = 'npc' | 'player';
 
+export type QualityLevel = 'low' | 'medium' | 'high';
+
 export interface Settings {
   sensitivity: number;
   volume: number;
+  quality: QualityLevel;
 }
 
 export interface DialogueChoice {

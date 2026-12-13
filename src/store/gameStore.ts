@@ -76,10 +76,15 @@ import {
 } from '../systems/save';
 import { computeNearby, sameNearby } from '../systems/interaction';
 import { formatMoney, monthLabel } from '../utils/format';
+import { resolveQuality } from '../game/scene/quality';
 
 const PLAYER_ID = 'player';
 const SETTINGS_KEY = 'valley-of-tycoons-settings';
-const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.45 };
+const DEFAULT_SETTINGS: Settings = {
+  sensitivity: 1,
+  volume: 0.45,
+  quality: 'medium',
+};
 
 export interface NewGameOptions {
   name: string;
@@ -107,22 +112,26 @@ function resetRuntime(): void {
   flushTimer = 0;
 }
 
+function sanitizeSettings(raw: Partial<Settings> | undefined): Settings {
+  return {
+    sensitivity:
+      typeof raw?.sensitivity === 'number'
+        ? clamp(raw.sensitivity, 0.25, 2.5)
+        : DEFAULT_SETTINGS.sensitivity,
+    volume:
+      typeof raw?.volume === 'number'
+        ? clamp(raw.volume, 0, 1)
+        : DEFAULT_SETTINGS.volume,
+    quality: resolveQuality(raw?.quality),
+  };
+}
+
 function readSettings(): Settings {
   if (typeof window === 'undefined') return { ...DEFAULT_SETTINGS };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<Settings>;
-    return {
-      sensitivity:
-        typeof parsed.sensitivity === 'number'
-          ? clamp(parsed.sensitivity, 0.25, 2.5)
-          : DEFAULT_SETTINGS.sensitivity,
-      volume:
-        typeof parsed.volume === 'number'
-          ? clamp(parsed.volume, 0, 1)
-          : DEFAULT_SETTINGS.volume,
-    };
+    return sanitizeSettings(JSON.parse(raw) as Partial<Settings>);
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -458,16 +467,10 @@ export const useGame = create<GameStore>((set, get) => {
     },
 
     updateSettings: (patch) => {
-      const settings: Settings = {
-        sensitivity:
-          patch.sensitivity !== undefined
-            ? clamp(patch.sensitivity, 0.25, 2.5)
-            : get().settings.sensitivity,
-        volume:
-          patch.volume !== undefined
-            ? clamp(patch.volume, 0, 1)
-            : get().settings.volume,
-      };
+      const settings = sanitizeSettings({
+        ...get().settings,
+        ...patch,
+      });
       set({ settings });
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -538,7 +541,9 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
-        settings: snapshot.settings ?? get().settings,
+        settings: snapshot.settings
+          ? sanitizeSettings(snapshot.settings)
+          : get().settings,
         saveExists: true,
         saveLabel: record.label,
         lastSavedAt: record.savedAt,

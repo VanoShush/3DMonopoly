@@ -1,3 +1,4 @@
+import type { QualityLevel } from '../data/types';
 import { useGame } from '../store/gameStore';
 import { Overlay } from './Overlay';
 
@@ -9,7 +10,7 @@ export function SettingsPanel() {
   return (
     <Overlay
       title="Настройки"
-      subtitle="Чувствительность камеры и громкость звуков."
+      subtitle="Качество графики, чувствительность камеры и громкость звуков."
       footer={
         <button type="button" className="button button--primary" onClick={closeOverlay}>
           Готово
@@ -36,6 +37,30 @@ export function SettingsPanel() {
               }
             />
             <span>{settings.sensitivity.toFixed(2)}×</span>
+          </div>
+        </label>
+
+        <label className="setting-row">
+          <div>
+            <strong>Качество графики</strong>
+            <p className="muted">
+              Тени, bloom и плотность растительности. «Среднее» — рекомендуемое.
+            </p>
+          </div>
+          <div className="setting-control">
+            <select
+              className="setting-select"
+              value={settings.quality}
+              onChange={(event) =>
+                updateSettings({
+                  quality: event.target.value as QualityLevel,
+                })
+              }
+            >
+              <option value="low">Низкое</option>
+              <option value="medium">Среднее</option>
+              <option value="high">Высокое</option>
+            </select>
           </div>
         </label>
 

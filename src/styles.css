@@ -2962,6 +2962,17 @@ input[type='range'] {
   text-align: right;
 }
 
+.setting-select {
+  flex: 1;
+  min-width: 140px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--cream);
+  font: inherit;
+}
+
 .settings-note {
   margin-top: 17px;
   padding-top: 15px;
