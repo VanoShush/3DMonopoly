@@ -1,6 +1,7 @@
 import {
   ACESFilmicToneMapping,
   Clock,
+  Fog,
   Object3D,
   PCFSoftShadowMap,
   PerspectiveCamera,
@@ -14,7 +15,7 @@ import {
 import { CYCLE_SECONDS } from '../data/balance';
 import { NPCS } from '../data/npcs';
 import { WORKSHOP_POSITION } from '../data/plots';
-import type { PlotState } from '../data/types';
+import type { PlotState, QualityLevel } from '../data/types';
 import { computeNearby } from '../systems/interaction';
 import { playSound } from '../systems/audio';
 import { useGame } from '../store/gameStore';
@@ -28,6 +29,8 @@ import { createLamps } from './scene/lamps';
 import { Lighting } from './scene/lighting';
 import { createMountains } from './scene/mountains';
 import { createNature } from './scene/nature';
+import { createPostFX, type PostFX } from './scene/postprocessing';
+import { qualityPreset } from './scene/quality';
 import { createRoads } from './scene/roads';
 import { PlotSigns } from './scene/signs';
 import { nightAmount, Sky } from './scene/sky';
@@ -94,6 +97,8 @@ export class Game {
   private workshopMarkerBaseY = 0;
   private lockHint: HTMLDivElement | null = null;
   private autoLockTimer = 0;
+  private postfx: PostFX | null = null;
+  private lastQuality: QualityLevel = 'medium';
   private disposed = false;
 
   constructor(container: HTMLElement) {
@@ -260,6 +265,7 @@ export class Game {
     this.updateMarkers(state.player.questStage, state.player.questFlags.workshop);
     this.updateSky(state.cycleTime / CYCLE_SECONDS, 0);
     this.cameraController.update(0.016, this.controller.position, this.blockers);
+    this.applyQuality(state.settings.quality, true);
 
     this.unsubscribe = useGame.subscribe((next, previous) => {
       if (next.plots !== this.lastPlots) {
@@ -309,7 +315,8 @@ export class Game {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.postfx) this.postfx.render();
+    else this.renderer.render(this.scene, this.camera);
   };
 
   private update(dt: number): void {
@@ -358,6 +365,7 @@ export class Game {
     }
 
     const after = useGame.getState();
+    this.applyQuality(after.settings.quality);
     if (after.screen === 'death') {
       this.playerRig.setLie(true);
     } else {
@@ -420,6 +428,50 @@ export class Game {
     this.torch.update(dt, night);
   }
 
+  private applyQuality(level: QualityLevel, force = false): void {
+    if (!force && level === this.lastQuality) return;
+    this.lastQuality = level;
+    const preset = qualityPreset(level);
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, preset.pixelRatio),
+    );
+    this.renderer.shadowMap.enabled = preset.shadows;
+    this.lighting.setShadowMapSize(preset.shadowMapSize);
+    this.scene.traverse((object) => {
+      const material = (object as Mesh).material as
+        | Material
+        | Material[]
+        | undefined;
+      if (!material) return;
+      for (const item of Array.isArray(material) ? material : [material]) {
+        item.needsUpdate = true;
+      }
+    });
+    this.nature.setDensity?.(preset.vegetation);
+    this.grass.setDensity(preset.vegetation);
+    this.sky.setCloudCount(preset.cloudCount);
+
+    const fog = this.scene.fog;
+    if (fog instanceof Fog) {
+      fog.near = preset.fogNear;
+      fog.far = preset.fogFar;
+    }
+
+    this.postfx?.dispose();
+    this.postfx = preset.bloom
+      ? createPostFX(this.renderer, this.scene, this.camera)
+      : null;
+    if (this.postfx) {
+      this.postfx.setPixelRatio(this.renderer.getPixelRatio());
+    }
+    this.renderer.setSize(width, height);
+    this.onResize();
+    document.documentElement.dataset.quality = level;
+  }
+
   private updateMarkers(stage: number, workshop: string | undefined): void {
     this.nikitaMarker.sprite.visible = stage === 0;
     this.workshopMarker.sprite.visible = stage === 1 && workshop === undefined;
@@ -439,6 +491,7 @@ export class Game {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.postfx?.setSize(width, height);
   };
 
   private onKeyDown = (event: KeyboardEvent): void => {
@@ -547,6 +600,8 @@ export class Game {
     this.sky.dispose();
     this.lighting.dispose();
     this.grass.dispose();
+    this.postfx?.dispose();
+    this.postfx = null;
     this.disposeSceneResources();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
