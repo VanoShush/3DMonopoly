@@ -23,6 +23,7 @@ import { PlayerController } from './player/PlayerController';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
 import { PlotBuildings } from './scene/buildings';
 import { createBridge } from './scene/bridge';
+import { GrassField } from './scene/grass';
 import { createLamps } from './scene/lamps';
 import { Lighting } from './scene/lighting';
 import { createMountains } from './scene/mountains';
@@ -63,6 +64,7 @@ export class Game {
   private readonly bridge = createBridge();
   private readonly mountains = createMountains();
   private readonly nature = createNature();
+  private readonly grass = new GrassField();
   private readonly lamps = createLamps();
   private readonly village = createVillage();
   private readonly buildings = new PlotBuildings();
@@ -127,6 +129,7 @@ export class Game {
     this.scene.add(this.bridge.group);
     this.scene.add(this.mountains.group);
     this.scene.add(this.nature.group);
+    this.scene.add(this.grass.group);
     this.scene.add(this.lamps.group);
     this.scene.add(this.village.group);
     this.scene.add(this.buildings.root);
@@ -543,6 +546,7 @@ export class Game {
     this.scene.remove(this.workshopMarker.sprite);
     this.sky.dispose();
     this.lighting.dispose();
+    this.grass.dispose();
     this.disposeSceneResources();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

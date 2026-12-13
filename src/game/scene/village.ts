@@ -17,7 +17,16 @@ import {
   WORKSHOP_POSITION,
 } from '../../data/plots';
 import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
-import { terrainHeightAt } from '../world/heightfield';
+import { groundHeightAt, terrainHeightAt } from '../world/heightfield';
+import {
+  createBarrel,
+  createBench,
+  createCart,
+  createCrate,
+  createFlowerBed,
+  createMarketStall,
+  createPottedPlant,
+} from './props';
 import { makeFacadeSign } from './text';
 import { WindowGlow } from './windows';
 
@@ -400,50 +409,17 @@ function noticeBoard(): { group: Group; collider: Collider } {
 }
 
 function bench(x: number, z: number, rotation = 0): Group {
-  const group = new Group();
+  const group = createBench();
   group.position.set(x, terrainHeightAt(x, z), z);
   group.rotation.y = rotation;
-  box(group, 2.4, 0.16, 0.6, 0x77583d, 0, 0.6, 0);
-  box(group, 2.4, 0.55, 0.14, 0x77583d, 0, 0.95, -0.3);
-  for (const side of [-0.95, 0.95]) {
-    box(group, 0.14, 0.6, 0.55, 0x3f4a41, side, 0.3, 0);
-  }
   return group;
 }
 
-function flowerBed(x: number, z: number, color: number): Group {
-  const group = new Group();
+function flowerBed(x: number, z: number): Group {
+  const group = createFlowerBed();
   group.position.set(x, terrainHeightAt(x, z), z);
-  const soil = new Mesh(
-    new CircleGeometry(1.8, 18),
-    material(0x6f543b),
-  );
-  soil.rotation.x = -Math.PI / 2;
-  soil.position.y = 0.04;
-  group.add(soil);
-  const petal = standardFlowerMaterial(color);
-  for (let i = 0; i < 12; i += 1) {
-    const angle = (i / 12) * Math.PI * 2;
-    const radius = 0.4 + (i % 3) * 0.35;
-    const flower = new Mesh(new SphereGeometry(0.12, 6, 5), petal);
-    flower.position.set(
-      Math.cos(angle) * radius,
-      0.18 + (i % 2) * 0.1,
-      Math.sin(angle) * radius,
-    );
-    group.add(flower);
-    const stem = new Mesh(
-      new CylinderGeometry(0.018, 0.018, 0.22, 4),
-      material(0x4b6b3c),
-    );
-    stem.position.set(flower.position.x, 0.1, flower.position.z);
-    group.add(stem);
-  }
+  group.scale.setScalar(1.25);
   return group;
-}
-
-function standardFlowerMaterial(color: number): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color, roughness: 0.9 });
 }
 
 export function createVillage(): WorldPart {
@@ -478,10 +454,66 @@ export function createVillage(): WorldPart {
     colliders.push(boxCollider(x, z, rotation === 0 || rotation === Math.PI ? 2.5 : 0.8, rotation === 0 || rotation === Math.PI ? 0.8 : 2.5));
   }
 
-  group.add(flowerBed(-19, -45, 0xd46a57));
-  group.add(flowerBed(19, -45, 0xe0b25a));
-  group.add(flowerBed(-19, -75, 0xc486b1));
-  group.add(flowerBed(19, -75, 0xd9d08a));
+  group.add(flowerBed(-19, -45));
+  group.add(flowerBed(19, -45));
+  group.add(flowerBed(-19, -75));
+  group.add(flowerBed(19, -75));
+
+  const cart = createCart();
+  cart.position.set(-6, terrainHeightAt(-6, -77), -77);
+  cart.rotation.y = 0.35;
+  group.add(cart);
+  colliders.push(boxCollider(-6, -77, 1.9, 1.1, 0, terrainHeightAt(-6, -77) + 1.2));
+
+  for (const [x, z, rotation] of [
+    [-52.8, -78.9, 0.2],
+    [-51.4, -79.7, -0.3],
+  ] as Array<[number, number, number]>) {
+    const crate = createCrate();
+    crate.position.set(x, terrainHeightAt(x, z), z);
+    crate.rotation.y = rotation;
+    group.add(crate);
+    const barrel = createBarrel();
+    barrel.position.set(x + 1.5, terrainHeightAt(x + 1.5, z - 0.4), z - 0.4);
+    group.add(barrel);
+  }
+
+  for (const [x, z, rotation] of [
+    [40.6, 1.8, -0.2],
+    [43.1, 4.2, 0.1],
+    [47.4, 1.8, -0.15],
+  ] as Array<[number, number, number]>) {
+    const table = createMarketStall();
+    table.scale.setScalar(0.55);
+    table.position.set(x, terrainHeightAt(x, z), z);
+    table.rotation.y = rotation;
+    group.add(table);
+    colliders.push(
+      boxCollider(x, z, 1.45, 0.8, 0, terrainHeightAt(x, z) + 1.5),
+    );
+  }
+
+  for (const [x, z] of [
+    [42.4, 0.4],
+    [45.7, 0.4],
+    [2.6, -80.8],
+    [-2.6, -80.8],
+  ] as Array<[number, number]>) {
+    const pot = createPottedPlant();
+    pot.position.set(x, terrainHeightAt(x, z), z);
+    group.add(pot);
+  }
+
+  for (const [kind, x, z, rotation] of [
+    ['crate', -39.6, 92.4, 0.2],
+    ['crate', -41.1, 93.1, -0.35],
+    ['barrel', -37.7, 92.2, 0],
+  ] as Array<['crate' | 'barrel', number, number, number]>) {
+    const prop = kind === 'crate' ? createCrate() : createBarrel();
+    prop.position.set(x, groundHeightAt(x, z), z);
+    prop.rotation.y = rotation;
+    group.add(prop);
+  }
 
   // Небольшая ярмарочная зона у площади.
   for (const [x, z] of [

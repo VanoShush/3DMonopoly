@@ -15,6 +15,8 @@ export interface WorldPart {
   update?: (dt: number) => void;
   /** 0 — день, 1 — ночь. Используется окнами и уличным светом. */
   setNight?: (night: number) => void;
+  /** Плотность растительности для пресетов качества. */
+  setDensity?: (ratio: number) => void;
 }
 
 export function boxCollider(

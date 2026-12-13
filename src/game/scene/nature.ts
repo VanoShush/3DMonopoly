@@ -8,7 +8,6 @@ import {
   Group,
   InstancedMesh,
   Mesh,
-  MeshStandardMaterial,
   Object3D,
   SphereGeometry,
 } from 'three';
@@ -38,6 +37,8 @@ import {
   terrainHeightAt,
 } from '../world/heightfield';
 import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
+import { toonMaterial } from './materials';
+import { PALETTE } from './palette';
 
 function rngFactory(seed: number): () => number {
   let state = seed >>> 0;
@@ -49,8 +50,8 @@ function rngFactory(seed: number): () => number {
   };
 }
 
-function material(color: number, roughness = 0.95): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color, roughness, flatShading: true });
+function material(color: number): ReturnType<typeof toonMaterial> {
+  return toonMaterial(color);
 }
 
 function distanceToSegment(
@@ -103,7 +104,7 @@ const VILLAGE_SITES: Array<Point & { radius: number }> = [
   { x: -92, z: 48, radius: 16 },
 ];
 
-function isOpenGround(x: number, z: number, margin = 1): boolean {
+export function isOpenGround(x: number, z: number, margin = 1): boolean {
   if (
     x < WORLD_BOUNDS.minX + 3 ||
     x > WORLD_BOUNDS.maxX - 3 ||
@@ -161,23 +162,21 @@ function createTreeInstances(
   );
   const lower = new InstancedMesh(
     new ConeGeometry(2.1, 3.9, 6),
-    new MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 1,
-      flatShading: true,
-    }),
+    toonMaterial(0xffffff),
     positions.length,
   );
   const upper = new InstancedMesh(
     new ConeGeometry(1.55, 3.1, 6),
-    new MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 1,
-      flatShading: true,
-    }),
+    toonMaterial(0xffffff),
     positions.length,
   );
-  const foliageColors = [0x4c6a40, 0x597a4b, 0x42603a, 0x648557, 0x506f44];
+  const foliageColors = [
+    PALETTE.grassDark,
+    0x5f8f4e,
+    0x46713f,
+    0x6ea45a,
+    0x527f45,
+  ];
   const dummy = new Object3D();
   positions.forEach((tree, index) => {
     const height = terrainHeightAt(tree.x, tree.z);
@@ -227,6 +226,66 @@ function createTrees(rng: () => number): Group {
     });
   }
   return createTreeInstances(trees);
+}
+
+function createBushes(rng: () => number): Group {
+  const group = new Group();
+  group.name = 'bushes';
+  const positions: Array<{
+    x: number;
+    z: number;
+    scale: number;
+    rotation: number;
+  }> = [];
+  for (let attempt = 0; attempt < 4000 && positions.length < 70; attempt += 1) {
+    const x = WORLD_BOUNDS.minX + 3 + rng() * (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX - 6);
+    const z = WORLD_BOUNDS.minZ + 3 + rng() * (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ - 6);
+    if (!isOpenGround(x, z, 0.9)) continue;
+    if (Math.hypot(x, z + 20) < 42) continue;
+    positions.push({
+      x,
+      z,
+      scale: 0.55 + rng() * 0.65,
+      rotation: rng() * Math.PI * 2,
+    });
+  }
+
+  const geometry = new SphereGeometry(1, 7, 5);
+  const lower = new InstancedMesh(
+    geometry,
+    toonMaterial(PALETTE.grassDark),
+    positions.length,
+  );
+  const upper = new InstancedMesh(
+    geometry,
+    toonMaterial(PALETTE.grass),
+    positions.length,
+  );
+  const dummy = new Object3D();
+  positions.forEach((bush, index) => {
+    const height = terrainHeightAt(bush.x, bush.z);
+    dummy.position.set(bush.x, height + 0.4 * bush.scale, bush.z);
+    dummy.rotation.set(0, bush.rotation, 0);
+    dummy.scale.set(bush.scale, bush.scale * 0.72, bush.scale * 0.9);
+    dummy.updateMatrix();
+    lower.setMatrixAt(index, dummy.matrix);
+
+    dummy.position.set(
+      bush.x + 0.32 * bush.scale,
+      height + 0.82 * bush.scale,
+      bush.z - 0.12 * bush.scale,
+    );
+    dummy.scale.setScalar(bush.scale * 0.72);
+    dummy.updateMatrix();
+    upper.setMatrixAt(index, dummy.matrix);
+  });
+  for (const mesh of [lower, upper]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
 }
 
 function createRocks(rng: () => number): Group {
@@ -348,11 +407,7 @@ function createFlowers(rng: () => number): Group {
   }
   const mesh = new InstancedMesh(
     new SphereGeometry(0.11, 5, 4),
-    new MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.9,
-      flatShading: true,
-    }),
+    toonMaterial(0xffffff),
     positions.length,
   );
   const dummy = new Object3D();
@@ -375,7 +430,7 @@ function createFlowers(rng: () => number): Group {
 function createLilyPads(rng: () => number): Group {
   const group = new Group();
   group.name = 'lilies';
-  const padMaterial = material(0x5e7d49, 0.8);
+  const padMaterial = material(0x5e7d49);
   for (let i = 0; i < 16; i += 1) {
     const angle = rng() * Math.PI * 2;
     const radius = 0.72 + rng() * 0.24;
@@ -751,6 +806,7 @@ export function createNature(): WorldPart {
   const updates: Array<(dt: number) => void> = [];
 
   group.add(createTrees(rng));
+  group.add(createBushes(rng));
   group.add(createRocks(rng));
   group.add(createReeds(rng));
   group.add(createFlowers(rng));
@@ -786,6 +842,20 @@ export function createNature(): WorldPart {
     colliders,
     update: (dt: number) => {
       for (const update of updates) update(dt);
+    },
+    setDensity: (ratio: number) => {
+      group.traverse((child) => {
+        if (!(child instanceof InstancedMesh)) return;
+        const base = child.userData.baseCount ?? child.count;
+        child.userData.baseCount = base;
+        child.count = Math.max(
+          1,
+          Math.min(
+            child.instanceMatrix.count,
+            Math.floor(base * ratio),
+          ),
+        );
+      });
     },
   };
 }
