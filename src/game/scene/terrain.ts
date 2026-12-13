@@ -12,6 +12,8 @@ import { SQUARE } from '../../data/plots';
 import { TERRAIN_SIZE, WATER_LEVEL, WORLD_BOUNDS } from '../../data/world';
 import { boxCollider, type WorldPart } from '../worldTypes';
 import { terrainHeightAt, terrainSlopeAt } from '../world/heightfield';
+import { PALETTE } from './palette';
+import { cobbleTexture, detailTexture } from './textures';
 
 const GRASS = new Color(0x78965c);
 const GRASS_LIGHT = new Color(0x8fa96c);
@@ -75,9 +77,17 @@ function roundedRectShape(
 
 function plaza(): Mesh[] {
   const y = terrainHeightAt(SQUARE.x, SQUARE.z);
+  // ShapeGeometry использует локальные координаты как UV, поэтому repeat
+  // задаётся в «плитках на метр», а не в количестве повторов на плоскость.
+  const cobble = cobbleTexture();
+  cobble.repeat.set(0.115, 0.115);
+  const innerCobble = cobble.clone();
+  innerCobble.repeat.set(0.13, 0.13);
+  innerCobble.needsUpdate = true;
+
   const border = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width + 2.4, SQUARE.depth + 2.4, 7)),
-    new MeshStandardMaterial({ color: 0x8f846d, roughness: 1 }),
+    new MeshStandardMaterial({ color: PALETTE.stoneDark, roughness: 1 }),
   );
   border.rotation.x = -Math.PI / 2;
   border.position.set(SQUARE.x, y + 0.045, SQUARE.z);
@@ -85,7 +95,11 @@ function plaza(): Mesh[] {
 
   const stone = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width, SQUARE.depth, 6)),
-    new MeshStandardMaterial({ color: 0xb9aa8d, roughness: 0.95 }),
+    new MeshStandardMaterial({
+      color: PALETTE.stone,
+      map: cobble,
+      roughness: 0.95,
+    }),
   );
   stone.rotation.x = -Math.PI / 2;
   stone.position.set(SQUARE.x, y + 0.065, SQUARE.z);
@@ -93,7 +107,11 @@ function plaza(): Mesh[] {
 
   const inner = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width - 12, SQUARE.depth - 11, 14)),
-    new MeshStandardMaterial({ color: 0xc6b89c, roughness: 0.92 }),
+    new MeshStandardMaterial({
+      color: PALETTE.stone,
+      map: innerCobble,
+      roughness: 0.92,
+    }),
   );
   inner.rotation.x = -Math.PI / 2;
   inner.position.set(SQUARE.x, y + 0.08, SQUARE.z);
@@ -135,10 +153,14 @@ export function createTerrain(): WorldPart {
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
 
+  const detail = detailTexture();
+  detail.repeat.set(90, 90);
+
   const ground = new Mesh(
     geometry,
     new MeshStandardMaterial({
       vertexColors: true,
+      map: detail,
       roughness: 1,
       metalness: 0,
     }),

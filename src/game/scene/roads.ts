@@ -10,6 +10,7 @@ import {
 import { ROADS, type RoadDef } from '../../data/world';
 import type { WorldPart } from '../worldTypes';
 import { groundHeightAt } from '../world/heightfield';
+import { dirtTexture } from './textures';
 
 const COLORS: Record<RoadDef['kind'], number> = {
   road: 0x8b8478,
@@ -72,6 +73,7 @@ function ribbon(
     geometry,
     new MeshStandardMaterial({
       color,
+      map: dirtTexture(),
       roughness: 1,
       metalness: 0,
       polygonOffset: true,
