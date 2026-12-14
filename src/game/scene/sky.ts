@@ -102,14 +102,14 @@ export class Sky {
       const u = Math.random();
       const v = Math.random();
       const theta = u * Math.PI * 2;
-      const phi = Math.acos(2 * v - 1);
-      const radius = 330;
-      const y = Math.sin(phi) * Math.cos(theta);
+      const y = 1 - 2 * v;
       if (y < -0.04) continue;
+      const horizontal = Math.sqrt(1 - y * y);
+      const radius = 330;
       starPositions.push(
-        Math.cos(theta) * Math.cos(phi) * radius,
-        Math.abs(y) * radius,
-        Math.sin(theta) * Math.cos(phi) * radius,
+        Math.cos(theta) * horizontal * radius,
+        y * radius,
+        Math.sin(theta) * horizontal * radius,
       );
     }
     const starGeometry = new BufferGeometry();

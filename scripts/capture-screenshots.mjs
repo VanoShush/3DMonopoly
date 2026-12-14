@@ -187,6 +187,54 @@ try {
   await clearToasts(page);
   await shot(page, '11-leaderboard');
 
+  // Чистые кадры визуала: без HUD и подсказок взаимодействия.
+  await page.evaluate(() => {
+    const state = window.__VALLEY_GAME__.getState();
+    state.closeOverlay();
+    document.querySelector('.hud')?.style.setProperty('display', 'none');
+    document
+      .querySelector('.interaction-hint')
+      ?.style.setProperty('display', 'none');
+    window.__VALLEY_GAME__.setState({ cycleTime: 80, toasts: [] });
+    window.__VALLEY_SCENE__.teleport(0, -55, Math.PI);
+  });
+  await page.waitForTimeout(1200);
+  await shot(page, '13-cartoon-square');
+
+  await page.evaluate(() => {
+    window.__VALLEY_SCENE__.teleport(32, -16, (5 * Math.PI) / 4);
+  });
+  await page.waitForTimeout(1000);
+  await shot(page, '14-cartoon-street');
+
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.setState({ cycleTime: 360 });
+    window.__VALLEY_SCENE__.teleport(0, -55, Math.PI);
+  });
+  await page.waitForTimeout(1800);
+  await shot(page, '15-cartoon-night');
+
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.setState({ cycleTime: 80 });
+    window.__VALLEY_SCENE__.teleport(0, -52, 0);
+  });
+  await page.waitForTimeout(1200);
+  await page.mouse.move(900, 450);
+  await page.mouse.down();
+  await page.mouse.move(200, 460, { steps: 20 });
+  await page.mouse.up();
+  await page.mouse.move(720, 450);
+  await page.mouse.wheel(0, -2200);
+  await page.waitForTimeout(900);
+  await shot(page, '16-cartoon-character');
+
+  await page.evaluate(() => {
+    document.querySelector('.hud')?.style.removeProperty('display');
+    document
+      .querySelector('.interaction-hint')
+      ?.style.removeProperty('display');
+  });
+
   await page.evaluate(() => {
     const state = window.__VALLEY_GAME__.getState();
     state.closeOverlay();
@@ -198,7 +246,7 @@ try {
 
   const state = await gameState(page);
   console.log(
-    `Готово. Снимков: 12 · цикл ${state.cycle} · наличные $${state.player.cash}`,
+    `Готово. Снимков: 16 · цикл ${state.cycle} · наличные $${state.player.cash}`,
   );
   await browser.close();
 } finally {

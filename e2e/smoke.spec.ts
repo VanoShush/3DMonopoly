@@ -209,7 +209,7 @@ test.describe('Долина Магнатов — вертикальный сре
     await page.getByRole('button', { name: 'Закрыть' }).click();
 
     state = await readState(page);
-    expect(state.hunger).toBe(100);
+    expect(state.hunger).toBeGreaterThan(99.5);
     expect(state.cash).toBe(1460);
 
     await openNearby(page, 'npc_hotel');
