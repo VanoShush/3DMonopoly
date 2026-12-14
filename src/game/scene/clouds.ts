@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshToonMaterial, SphereGeometry } from 'three';
+import { Color, Group, Mesh, MeshToonMaterial, SphereGeometry } from 'three';
 import { PALETTE } from './palette';
 import { toonMaterial } from './materials';
 
@@ -21,6 +21,8 @@ export class Clouds {
   readonly group = new Group();
   private readonly geometry = new SphereGeometry(1, 6, 5);
   private readonly material: MeshToonMaterial;
+  private readonly dayColor = new Color(PALETTE.cloud);
+  private readonly nightColor = new Color(PALETTE.nightHorizon);
   private clouds: Cloud[] = [];
 
   constructor(count = 10) {
@@ -61,6 +63,12 @@ export class Clouds {
         maxX: 240,
       });
     }
+  }
+
+  /** Днём облака кремовые, ночью уходят в тёмно-синий, чтобы не светиться. */
+  setDaylight(day: number): void {
+    const k = Math.max(0, Math.min(1, day));
+    this.material.color.copy(this.nightColor).lerp(this.dayColor, k);
   }
 
   update(dt: number): void {

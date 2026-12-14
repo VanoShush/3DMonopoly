@@ -188,6 +188,7 @@ export class Sky {
     this.moon.position.copy(direction).multiplyScalar(-320);
     this.moon.position.y = Math.max(-40, this.moon.position.y);
     this.moonMaterial.opacity = Math.max(0, 1 - day * 1.7) * 0.9;
+    this.clouds.setDaylight(day);
     this.clouds.update(dt);
 
     this.dome.position.set(0, 0, 0);
