@@ -126,10 +126,10 @@ export function isOpenGround(x: number, z: number, margin = 1): boolean {
   for (const plot of PLOT_DEFS) {
     const box = plotAabb(plot);
     if (
-      x > box.minX - 1.8 - margin &&
-      x < box.maxX + 1.8 + margin &&
-      z > box.minZ - 1.8 - margin &&
-      z < box.maxZ + 1.8 + margin
+      x > box.minX - 3.2 - margin &&
+      x < box.maxX + 3.2 + margin &&
+      z > box.minZ - 3.2 - margin &&
+      z < box.maxZ + 3.2 + margin
     ) {
       return false;
     }

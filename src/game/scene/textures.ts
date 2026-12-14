@@ -28,6 +28,7 @@ function makeTexture(
   // Юнит-тесты создают сцену в Node без DOM — там текстуры не нужны.
   if (typeof document === 'undefined') {
     const fallback = new Texture();
+    fallback.userData.shared = true;
     cache.set(key, fallback);
     return fallback;
   }
@@ -43,6 +44,8 @@ function makeTexture(
   texture.repeat.set(repeat[0], repeat[1]);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
+  // Текстуры кешируются на уровне модуля и переживают пересборку зданий.
+  texture.userData.shared = true;
   cache.set(key, texture);
   return texture;
 }
