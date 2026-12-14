@@ -387,6 +387,7 @@ export class Game {
     this.cameraController.update(dt, this.controller.position, this.blockers);
     this.water.update?.(dt);
     this.nature.update?.(dt);
+    this.village.update?.(dt);
     this.updateSky(after.cycleTime / CYCLE_SECONDS, dt);
 
     const bob = Math.sin(this.elapsed * 2.4) * 0.13;

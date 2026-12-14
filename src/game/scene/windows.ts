@@ -1,9 +1,16 @@
-import { Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import {
+  Mesh,
+  MeshStandardMaterial,
+  MeshToonMaterial,
+  type Object3D,
+} from 'three';
 
 const WINDOW_GLOW = 0xffb45f;
 
+type GlowMaterial = MeshStandardMaterial | MeshToonMaterial;
+
 interface WindowEntry {
-  material: MeshStandardMaterial;
+  material: GlowMaterial;
   phase: number;
 }
 
@@ -22,7 +29,12 @@ export class WindowGlow {
       if (!(object instanceof Mesh)) return;
       if (object.userData.windowLit !== true) return;
       const material = object.material;
-      if (!(material instanceof MeshStandardMaterial)) return;
+      if (
+        !(material instanceof MeshStandardMaterial) &&
+        !(material instanceof MeshToonMaterial)
+      ) {
+        return;
+      }
       material.emissive.setHex(WINDOW_GLOW);
       material.emissiveIntensity = 0;
       this.entries.push({ material, phase: index * 0.53 });
