@@ -10,7 +10,7 @@ import {
   repairCost,
   upgradeCost,
 } from '../src/data/businesses';
-import { LICENSE_BASE } from '../src/data/balance';
+import { BUSINESS_DEFS, BUSINESS_LIST, LICENSE_BASE } from '../src/data/balance';
 import { PLOT_BY_ID } from '../src/data/plots';
 import { makeBusiness } from './fixtures';
 
@@ -85,5 +85,69 @@ describe('сервисные цены', () => {
     expect(playerSleepPrice('low')).toBe(40);
     expect(playerSleepPrice('normal')).toBe(60);
     expect(playerSleepPrice('high')).toBe(80);
+  });
+});
+
+describe('пекарня и бар', () => {
+  it('задаёт размеры, экономику и синергию', () => {
+    expect(BUSINESS_LIST.map((item) => item.type)).toEqual([
+      'cafe',
+      'hotel',
+      'shop',
+      'bakery',
+      'bar',
+    ]);
+    expect(BUSINESS_DEFS.bakery).toMatchObject({
+      name: 'Пекарня',
+      size: 'S',
+      buildCost: 2600,
+      baseRevenue: 700,
+      supplyRate: 0.27,
+      salary: 160,
+      points: 3,
+      synergy: {
+        target: 'cafe',
+        rate: 0.1,
+        label: '+10% выручки кофейням',
+      },
+    });
+    expect(BUSINESS_DEFS.bar).toMatchObject({
+      name: 'Бар',
+      size: 'M',
+      buildCost: 3400,
+      baseRevenue: 850,
+      supplyRate: 0.3,
+      salary: 200,
+      points: 4,
+      synergy: {
+        target: 'hotel',
+        rate: 0.1,
+        label: '+10% выручки отелям',
+      },
+    });
+  });
+
+  it('разрешает пекарню на S/M/L, а бар — только на M/L', () => {
+    expect(canBuildOnPlot('bakery', SMALL)).toBe(true);
+    expect(canBuildOnPlot('bakery', MEDIUM)).toBe(true);
+    expect(canBuildOnPlot('bakery', LARGE)).toBe(true);
+    expect(canBuildOnPlot('bar', SMALL)).toBe(false);
+    expect(canBuildOnPlot('bar', MEDIUM)).toBe(true);
+    expect(canBuildOnPlot('bar', LARGE)).toBe(true);
+  });
+
+  it('считает улучшения, ремонт и стоимость имущества', () => {
+    expect(upgradeCost('bakery', 1)).toBe(1560);
+    expect(upgradeCost('bakery', 2)).toBe(2600);
+    expect(upgradeCost('bar', 1)).toBe(2040);
+    expect(repairCost('bakery', 50)).toBe(195);
+    expect(repairCost('bar', 50)).toBe(255);
+    expect(propertyValue(SMALL, makeBusiness('bakery'))).toBe(
+      SMALL.price + 2600,
+    );
+    expect(businessCapitalValue(makeBusiness('bakery'))).toBe(2600);
+    expect(
+      businessCapitalValue(makeBusiness('bar', { level: 3, condition: 100 })),
+    ).toBe(3400 + 2040 + 3400);
   });
 });

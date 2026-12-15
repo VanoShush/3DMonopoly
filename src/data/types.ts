@@ -1,5 +1,5 @@
 export type Character = 'male' | 'female';
-export type BusinessType = 'cafe' | 'hotel' | 'shop';
+export type BusinessType = 'cafe' | 'hotel' | 'shop' | 'bakery' | 'bar';
 export type PlotSize = 'S' | 'M' | 'L';
 export type Zone = 'core' | 'expansion' | 'frontier' | 'forest';
 export type District = 'center' | 'river' | 'hill' | 'meadow';
@@ -55,6 +55,12 @@ export type NearbyKind =
   | 'npc_hotel'
   | 'clinic';
 
+export interface BusinessSynergy {
+  target: BusinessType;
+  rate: number;
+  label: string;
+}
+
 export interface BusinessDef {
   type: BusinessType;
   name: string;
@@ -66,6 +72,7 @@ export interface BusinessDef {
   points: number;
   color: number;
   accent: number;
+  synergy?: BusinessSynergy;
 }
 
 export interface BusinessState {

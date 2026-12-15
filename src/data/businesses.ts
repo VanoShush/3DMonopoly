@@ -91,4 +91,10 @@ export function businessDisplayName(plotState: PlotState): string {
   return BUSINESS_DEFS[plotState.business.type].name;
 }
 
-export const BUSINESS_TYPE_ORDER: BusinessType[] = ['cafe', 'shop', 'hotel'];
+export const BUSINESS_TYPE_ORDER: BusinessType[] = [
+  'cafe',
+  'shop',
+  'hotel',
+  'bakery',
+  'bar',
+];

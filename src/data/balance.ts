@@ -1,4 +1,4 @@
-import type { BusinessDef, PlotSize, PriceLevel } from './types';
+import type { BusinessDef, BusinessType, PlotSize, PriceLevel } from './types';
 
 export const GAME_VERSION = 1;
 export const CYCLE_SECONDS = 8 * 60;
@@ -37,7 +37,7 @@ export const PLOT_SIZE_RANK: Record<PlotSize, number> = {
   L: 2,
 };
 
-export const BUSINESS_DEFS: Record<'cafe' | 'hotel' | 'shop', BusinessDef> = {
+export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
   cafe: {
     type: 'cafe',
     name: 'Кофейня',
@@ -73,6 +73,40 @@ export const BUSINESS_DEFS: Record<'cafe' | 'hotel' | 'shop', BusinessDef> = {
     points: 3,
     color: 0x8a9a5b,
     accent: 0xe8edc9,
+  },
+  bakery: {
+    type: 'bakery',
+    name: 'Пекарня',
+    size: 'S',
+    buildCost: 2600,
+    baseRevenue: 700,
+    supplyRate: 0.27,
+    salary: 160,
+    points: 3,
+    color: 0xd9a05b,
+    accent: 0xffe1a8,
+    synergy: {
+      target: 'cafe',
+      rate: 0.1,
+      label: '+10% выручки кофейням',
+    },
+  },
+  bar: {
+    type: 'bar',
+    name: 'Бар',
+    size: 'M',
+    buildCost: 3400,
+    baseRevenue: 850,
+    supplyRate: 0.3,
+    salary: 200,
+    points: 4,
+    color: 0x355b63,
+    accent: 0x8fd3c7,
+    synergy: {
+      target: 'hotel',
+      rate: 0.1,
+      label: '+10% выручки отелям',
+    },
   },
 };
 
@@ -128,10 +162,12 @@ export const BUSINESS_SIZE_RANK: Record<PlotSize, number> = {
   L: 2,
 };
 
-export const VILLAGE_SCORE_POINTS: Record<'cafe' | 'hotel' | 'shop', number> = {
+export const VILLAGE_SCORE_POINTS: Record<BusinessType, number> = {
   cafe: 2,
   hotel: 5,
   shop: 3,
+  bakery: 3,
+  bar: 4,
 };
 
 export const CAPITAL_BUSINESS_CONDITION_BASE = 0.6;
@@ -142,6 +178,9 @@ export const QUEST_REWARDS = {
   firstDeal: 700,
   workshopRestoreCost: 300,
   workshopSell: 800,
+  specialty: 1200,
+  secondBusiness: 1500,
+  tycoon: 2500,
 };
 export const WORKSHOP_RESTORE_COST = QUEST_REWARDS.workshopRestoreCost;
 export const WORKSHOP_SELL_REWARD = QUEST_REWARDS.workshopSell;
