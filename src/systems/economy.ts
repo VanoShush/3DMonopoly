@@ -1,6 +1,7 @@
 import {
   AP_PER_CYCLE,
   BUSINESS_DEFS,
+  BUSINESS_LIST,
   CONDITION_DECAY,
   CORE_TRAFFIC,
   MONTHLY_ALLOWANCE,
@@ -13,6 +14,7 @@ import {
 import { PLOT_BY_ID } from '../data/plots';
 import type {
   BusinessState,
+  BusinessType,
   MonthLine,
   MonthSummary,
   PlayerState,
@@ -55,17 +57,75 @@ export interface BusinessMonthlyResult {
   expenses: number;
   net: number;
   propertyTax: number;
+  synergyApplied: boolean;
+}
+
+export interface SynergyApplication {
+  multiplier: number;
+  support: BusinessType | null;
+  rate: number;
+}
+
+export function activeBusinessTypes(
+  plots: Record<string, PlotState>,
+  ownerId: string,
+): Set<BusinessType> {
+  const types = new Set<BusinessType>();
+  for (const plot of Object.values(plots)) {
+    if (plot.ownerId !== ownerId || !plot.business) continue;
+    if (
+      plot.business.constructionEndsCycle !== null ||
+      !plot.business.open
+    ) {
+      continue;
+    }
+    types.add(plot.business.type);
+  }
+  return types;
+}
+
+export function synergyForBusiness(
+  type: BusinessType,
+  activeTypes: ReadonlySet<BusinessType>,
+): SynergyApplication {
+  let best: SynergyApplication = {
+    multiplier: 1,
+    support: null,
+    rate: 0,
+  };
+  for (const support of BUSINESS_LIST) {
+    const synergy = support.synergy;
+    if (!synergy || synergy.target !== type || support.type === type) {
+      continue;
+    }
+    if (!activeTypes.has(support.type)) continue;
+    if (synergy.rate > best.rate) {
+      best = {
+        multiplier: 1 + synergy.rate,
+        support: support.type,
+        rate: synergy.rate,
+      };
+    }
+  }
+  return best;
 }
 
 export function businessMonthlyResult(
   plotDef: PlotDef,
   business: BusinessState,
   villageScore: number,
+  synergyMultiplier = 1,
 ): BusinessMonthlyResult {
   const def = BUSINESS_DEFS[business.type];
   const propertyTax = propertyTaxForPlot(plotDef, business);
   if (!business.open) {
-    return { revenue: 0, expenses: propertyTax, net: -propertyTax, propertyTax };
+    return {
+      revenue: 0,
+      expenses: propertyTax,
+      net: -propertyTax,
+      propertyTax,
+      synergyApplied: false,
+    };
   }
   const price = PRICE_MULTIPLIERS[business.priceLevel];
   const employeeFactor = business.employee ? 1 : NO_EMPLOYEE_REVENUE_FACTOR;
@@ -78,7 +138,8 @@ export function businessMonthlyResult(
     employeeFactor *
     CORE_TRAFFIC *
     villageTrafficBonus(villageScore) *
-    (business.shiftBonus ? 1.1 : 1);
+    (business.shiftBonus ? 1.1 : 1) *
+    synergyMultiplier;
   const revenue = baseRevenue + business.pendingRevenue;
   const expenses =
     revenue * def.supplyRate +
@@ -90,6 +151,7 @@ export function businessMonthlyResult(
     expenses: Math.round(expenses),
     net: Math.round(revenue - expenses),
     propertyTax,
+    synergyApplied: synergyMultiplier > 1,
   };
 }
 
@@ -159,6 +221,7 @@ function clonePlayer(player: PlayerState): PlayerState {
 export function endMonth(input: MonthEndInput): MonthEndResult {
   const player = clonePlayer(input.player);
   const plots = clonePlots(input.plots);
+  const activeTypes = activeBusinessTypes(plots, player.id);
   const lines: MonthLine[] = [];
   let totalRevenue = 0;
   let totalExpenses = 0;
@@ -209,9 +272,21 @@ export function endMonth(input: MonthEndInput): MonthEndResult {
           net: -tax,
         };
       } else {
-        const result = businessMonthlyResult(def, business, input.villageScore);
+        const synergy = synergyForBusiness(business.type, activeTypes);
+        const result = businessMonthlyResult(
+          def,
+          business,
+          input.villageScore,
+          synergy.multiplier,
+        );
+        const suffix =
+          result.synergyApplied && synergy.support
+            ? ` · ${BUSINESS_DEFS[synergy.support].name.toLowerCase()} +${Math.round(
+                synergy.rate * 100,
+              )}%`
+            : '';
         line = {
-          name: `${businessDef.name} — ур. ${business.level}`,
+          name: `${businessDef.name} — ур. ${business.level}${suffix}`,
           revenue: result.revenue,
           expenses: result.expenses,
           net: result.net,
@@ -308,4 +383,25 @@ export function endMonth(input: MonthEndInput): MonthEndResult {
   };
 }
 
-
+export function withQuestReward(
+  summary: MonthSummary,
+  reward: number,
+  label: string,
+  capital: number,
+): MonthSummary {
+  return {
+    ...summary,
+    lines: [
+      ...summary.lines,
+      {
+        name: label,
+        revenue: reward,
+        expenses: 0,
+        net: reward,
+      },
+    ],
+    totalRevenue: summary.totalRevenue + reward,
+    net: summary.net + reward,
+    capital,
+  };
+}

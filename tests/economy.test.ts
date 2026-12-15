@@ -8,6 +8,7 @@ import {
 } from '../src/data/balance';
 import { PLOT_BY_ID, PLOT_DEFS } from '../src/data/plots';
 import {
+  activeBusinessTypes,
   businessMonthlyResult,
   calculateCapital,
   calculateVillageScore,
@@ -15,8 +16,11 @@ import {
   endMonth,
   levelMultiplier,
   propertyTaxForPlot,
+  synergyForBusiness,
   villageTrafficBonus,
+  withQuestReward,
 } from '../src/systems/economy';
+import type { BusinessType, MonthSummary } from '../src/data/types';
 import { makeBusiness, makeFreePlot, makeOwnedPlot, makeTestPlayer } from './fixtures';
 
 const P0 = PLOT_BY_ID.p0;
@@ -103,6 +107,120 @@ describe('businessMonthlyResult', () => {
       0,
     );
     expect(shift.revenue).toBeGreaterThan(plain.revenue + 150);
+  });
+});
+
+describe('синергия бизнесов', () => {
+  it('даёт кофейне +10% только при активной пекарне', () => {
+    const withBakery = businessMonthlyResult(
+      P0,
+      makeBusiness('cafe'),
+      0,
+      synergyForBusiness('cafe', new Set<BusinessType>(['bakery'])).multiplier,
+    );
+    const withoutBakery = businessMonthlyResult(
+      P0,
+      makeBusiness('cafe'),
+      0,
+      synergyForBusiness('cafe', new Set<BusinessType>(['bar'])).multiplier,
+    );
+    expect(withBakery.revenue).toBe(792);
+    expect(withBakery.synergyApplied).toBe(true);
+    expect(withoutBakery.revenue).toBe(720);
+    expect(withoutBakery.synergyApplied).toBe(false);
+  });
+
+  it('не складывает бонус от двух пекарен', () => {
+    const plots = {
+      p0: makeOwnedPlot('p0', makeBusiness('bakery')),
+      p1: makeOwnedPlot('p1', makeBusiness('bakery')),
+    };
+    const active = activeBusinessTypes(plots, 'player');
+    expect(active.size).toBe(1);
+    expect(synergyForBusiness('cafe', active).multiplier).toBeCloseTo(1.1);
+  });
+
+  it('не считает закрытую или строящуюся пекарню активной', () => {
+    const plots = {
+      p0: makeOwnedPlot('p0', makeBusiness('bakery', { open: false })),
+      p1: makeOwnedPlot(
+        'p1',
+        makeBusiness('bakery', { constructionEndsCycle: 2 }),
+      ),
+      p2: makeOwnedPlot('p2', makeBusiness('bar')),
+    };
+    expect([...activeBusinessTypes(plots, 'player')]).toEqual(['bar']);
+  });
+
+  it('усиливает отель баром, но не кофейню, и не усиливает сам себя', () => {
+    expect(
+      synergyForBusiness('hotel', new Set<BusinessType>(['bar'])).multiplier,
+    ).toBeCloseTo(1.1);
+    expect(
+      synergyForBusiness('cafe', new Set<BusinessType>(['bar'])).multiplier,
+    ).toBe(1);
+    expect(
+      synergyForBusiness('bakery', new Set<BusinessType>(['bakery'])).multiplier,
+    ).toBe(1);
+    expect(
+      synergyForBusiness('bar', new Set<BusinessType>(['bar'])).multiplier,
+    ).toBe(1);
+  });
+
+  it('добавляет суффикс синергии в строку итогов месяца', () => {
+    const result = endMonth({
+      cycle: 1,
+      player: makeTestPlayer({ cash: 1000 }),
+      plots: {
+        p0: makeOwnedPlot('p0', makeBusiness('cafe')),
+        p1: makeOwnedPlot('p1', makeBusiness('bakery')),
+      },
+      villageScore: 0,
+      slept: true,
+      sleepEnergy: 100,
+    });
+    const cafeLine = result.summary.lines.find((line) =>
+      line.name.startsWith('Кофейня'),
+    );
+    const bakeryLine = result.summary.lines.find((line) =>
+      line.name.startsWith('Пекарня'),
+    );
+    expect(cafeLine?.name).toBe('Кофейня — ур. 1 · пекарня +10%');
+    expect(cafeLine?.revenue).toBe(792);
+    expect(bakeryLine?.name).not.toContain('+10%');
+  });
+
+  it('считает очки деревни для новых бизнесов', () => {
+    const plots = {
+      p0: makeOwnedPlot('p0', makeBusiness('bakery')),
+      p2: makeOwnedPlot('p2', makeBusiness('bar')),
+    };
+    expect(calculateVillageScore(plots)).toBe(7);
+  });
+});
+
+describe('withQuestReward', () => {
+  it('добавляет строку награды и пересчитывает итоги', () => {
+    const summary: MonthSummary = {
+      cycle: 1,
+      lines: [],
+      allowance: 200,
+      totalRevenue: 0,
+      totalExpenses: 0,
+      net: 0,
+      capital: 0,
+      penaltyApplied: false,
+      message: 'Месяц завершён.',
+    };
+    const rewarded = withQuestReward(summary, 2500, 'Квест', 12500);
+    expect(rewarded.lines).toEqual([
+      { name: 'Квест', revenue: 2500, expenses: 0, net: 2500 },
+    ]);
+    expect(rewarded.totalRevenue).toBe(2500);
+    expect(rewarded.totalExpenses).toBe(0);
+    expect(rewarded.net).toBe(2500);
+    expect(rewarded.capital).toBe(12500);
+    expect(summary.lines).toHaveLength(0);
   });
 });
 
