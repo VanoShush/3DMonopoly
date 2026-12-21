@@ -343,11 +343,11 @@ describe('endMonth', () => {
       slept: true,
     });
 
-    // 30 plots × $25 property tax exceeds allowance and cash
+    // 40 plots × $25 property tax exceeds allowance and cash
     expect(result.player.cash).toBe(0);
     expect(result.plots.p0.business?.employee).toBe(false);
     expect(result.plots.p0.business?.open).toBe(false);
-    expect(result.summary.message).toContain('Сотрудники уволились: 30');
+    expect(result.summary.message).toContain('Сотрудники уволились: 40');
   });
 
   it('ignores free plots and does not mutate input state', () => {

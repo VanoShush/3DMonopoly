@@ -236,9 +236,9 @@ export const PLATFORMS: PlatformDef[] = [
   { id: 'stone-wall', kind: 'stone', x: 10, z: -37, width: 10, depth: 1.4, offset: 1.0 },
   { id: 'crates', kind: 'crate', x: -50, z: -86, width: 3.2, depth: 3.2, offset: 1.0 },
   { id: 'crate-small', kind: 'crate', x: -47, z: -88.5, width: 2.2, depth: 2.2, offset: 0.6 },
-  { id: 'boulder-meadow', kind: 'boulder', x: 4, z: 34, width: 3.4, depth: 3, offset: 1.1 },
+  { id: 'boulder-meadow', kind: 'boulder', x: -40, z: 32, width: 3.4, depth: 3, offset: 1.1 },
   { id: 'boulder-river', kind: 'boulder', x: 48, z: 50, width: 3, depth: 2.6, offset: 1.3 },
-  { id: 'hay-bales', kind: 'hay', x: 28, z: 6, width: 4.4, depth: 2.6, offset: 0.8 },
+  { id: 'hay-bales', kind: 'hay', x: 26, z: -3, width: 4.4, depth: 2.6, offset: 0.8 },
   { id: 'dock', kind: 'dock', x: -35, z: 94, width: 14, depth: 6, top: -0.2 },
 ];
 

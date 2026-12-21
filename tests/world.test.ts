@@ -4,13 +4,23 @@ import {
   NPC_CAFE_POSITION,
   NPC_HOTEL_POSITION,
   PLOT_DEFS,
+  PLOT_SIDES,
   SQUARE,
   TOWN_HALL_POSITION,
   WORKSHOP_POSITION,
   plotCorners,
   plotLocalToWorld,
 } from '../src/data/plots';
-import { BRIDGE, LAKE, RIVER, ROADS, WATER_LEVEL, WORLD_BOUNDS } from '../src/data/world';
+import type { District, PlotSize } from '../src/data/types';
+import {
+  BRIDGE,
+  LAKE,
+  PLATFORMS,
+  RIVER,
+  ROADS,
+  WATER_LEVEL,
+  WORLD_BOUNDS,
+} from '../src/data/world';
 import {
   groundHeightAt,
   isDeepWaterAt,
@@ -87,13 +97,101 @@ function distanceToSegment(
   return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
 }
 
+interface LayoutRow {
+  id: string;
+  x: number;
+  z: number;
+  size: PlotSize;
+  district: District;
+  rotation: number;
+  price: number;
+}
+
+const FIRST_THIRTY: LayoutRow[] = [
+  { id: 'p0', x: -38, z: -98, size: 'S', district: 'center', rotation: 15, price: 500 },
+  { id: 'p1', x: 44, z: -110, size: 'S', district: 'center', rotation: -15, price: 500 },
+  { id: 'p2', x: -42, z: -64, size: 'M', district: 'center', rotation: 80, price: 750 },
+  { id: 'p3', x: 42, z: -68, size: 'M', district: 'center', rotation: -80, price: 750 },
+  { id: 'p4', x: -40, z: -38, size: 'L', district: 'center', rotation: 165, price: 1100 },
+  { id: 'p5', x: 40, z: -40, size: 'L', district: 'center', rotation: -165, price: 1100 },
+  { id: 'p6', x: -34, z: -10, size: 'S', district: 'center', rotation: 95, price: 500 },
+  { id: 'p7', x: 14, z: -12, size: 'S', district: 'center', rotation: -95, price: 500 },
+  { id: 'p8', x: 100, z: -118, size: 'M', district: 'river', rotation: 82, price: 750 },
+  { id: 'p9', x: 98, z: -86, size: 'M', district: 'river', rotation: 95, price: 750 },
+  { id: 'p10', x: 98, z: -56, size: 'L', district: 'river', rotation: 88, price: 1100 },
+  { id: 'p11', x: 94, z: -26, size: 'L', district: 'river', rotation: 92, price: 1100 },
+  { id: 'p12', x: 88, z: 0, size: 'S', district: 'river', rotation: 84, price: 500 },
+  { id: 'p13', x: 78, z: 30, size: 'S', district: 'river', rotation: 74, price: 500 },
+  { id: 'p14', x: 66, z: 52, size: 'M', district: 'river', rotation: 62, price: 750 },
+  { id: 'p15', x: 40, z: 64, size: 'M', district: 'river', rotation: 52, price: 750 },
+  { id: 'p16', x: -66, z: -102, size: 'L', district: 'hill', rotation: -10, price: 1100 },
+  { id: 'p17', x: -98, z: -94, size: 'L', district: 'hill', rotation: -25, price: 1100 },
+  { id: 'p18', x: -68, z: -70, size: 'S', district: 'hill', rotation: 20, price: 500 },
+  { id: 'p19', x: -96, z: -58, size: 'S', district: 'hill', rotation: 25, price: 500 },
+  { id: 'p20', x: -74, z: -38, size: 'M', district: 'hill', rotation: -10, price: 750 },
+  { id: 'p21', x: -104, z: -26, size: 'M', district: 'hill', rotation: 30, price: 750 },
+  { id: 'p22', x: -62, z: -14, size: 'L', district: 'hill', rotation: 8, price: 1100 },
+  { id: 'p23', x: -90, z: -2, size: 'L', district: 'hill', rotation: -15, price: 1100 },
+  { id: 'p24', x: -34, z: 18, size: 'S', district: 'meadow', rotation: 15, price: 500 },
+  { id: 'p25', x: 18, z: 24, size: 'S', district: 'meadow', rotation: -10, price: 500 },
+  { id: 'p26', x: -56, z: 40, size: 'M', district: 'meadow', rotation: 25, price: 750 },
+  { id: 'p27', x: -30, z: 52, size: 'M', district: 'meadow', rotation: 5, price: 750 },
+  { id: 'p28', x: 22, z: -126, size: 'L', district: 'meadow', rotation: -5, price: 1100 },
+  { id: 'p29', x: -34, z: -128, size: 'L', district: 'meadow', rotation: 10, price: 1100 },
+];
+
+const NEW_TEN: LayoutRow[] = [
+  { id: 'p30', x: -5, z: -30, size: 'M', district: 'center', rotation: 0, price: 750 },
+  { id: 'p31', x: -20, z: -89, size: 'S', district: 'center', rotation: 0, price: 500 },
+  { id: 'p32', x: 98, z: 37, size: 'L', district: 'river', rotation: -15, price: 1100 },
+  { id: 'p33', x: 62, z: -123, size: 'S', district: 'river', rotation: -15, price: 500 },
+  { id: 'p34', x: -86, z: -120, size: 'L', district: 'hill', rotation: -15, price: 1100 },
+  { id: 'p35', x: -56, z: 8, size: 'M', district: 'hill', rotation: 0, price: 750 },
+  { id: 'p36', x: -106, z: -72, size: 'S', district: 'hill', rotation: 30, price: 500 },
+  { id: 'p37', x: 0, z: 8, size: 'L', district: 'meadow', rotation: -15, price: 1100 },
+  { id: 'p38', x: -6, z: 30, size: 'M', district: 'meadow', rotation: -15, price: 750 },
+  { id: 'p39', x: 24, z: 8, size: 'S', district: 'meadow', rotation: -15, price: 500 },
+];
+
+function layoutRow(plot: (typeof PLOT_DEFS)[number]) {
+  return {
+    id: plot.id,
+    x: plot.x,
+    z: plot.z,
+    size: plot.size,
+    district: plot.district,
+    rotation: Math.round(((plot.rotation * 180) / Math.PI) * 10000) / 10000,
+    price: plot.price,
+    index: plot.index,
+  };
+}
+
 describe('раскладка мира', () => {
-  it('сохраняет 30 участков и прежние размеры S/S/M/M/L/L', () => {
-    expect(PLOT_DEFS).toHaveLength(30);
+  it('содержит 40 участков и сохраняет первые 30 без изменений', () => {
+    expect(PLOT_DEFS).toHaveLength(40);
     expect(PLOT_DEFS.map((plot) => plot.id)).toEqual(
-      Array.from({ length: 30 }, (_, index) => `p${index}`),
+      Array.from({ length: 40 }, (_, index) => `p${index}`),
     );
+    expect(PLOT_DEFS.map(layoutRow)).toEqual(
+      [...FIRST_THIRTY, ...NEW_TEN].map((row, index) => ({
+        ...row,
+        index,
+      })),
+    );
+    expect(PLOT_DEFS.slice(0, 30).every((plot) => plot.zone === 'core')).toBe(
+      true,
+    );
+    expect(
+      PLOT_DEFS.slice(30).every((plot) => plot.zone === 'expansion'),
+    ).toBe(true);
     for (const plot of PLOT_DEFS) {
+      expect(plot.width).toBe(PLOT_SIDES[plot.size]);
+      expect(plot.depth).toBe(PLOT_SIDES[plot.size]);
+    }
+  });
+
+  it('сохраняет прежний паттерн размеров S/S/M/M/L/L у первых 30', () => {
+    for (const plot of PLOT_DEFS.slice(0, 30)) {
       const expected = ['S', 'S', 'M', 'M', 'L', 'L'][plot.index % 6];
       expect(plot.size).toBe(expected);
       expect(plot.price).toBeGreaterThan(0);
@@ -202,6 +300,47 @@ describe('раскладка мира', () => {
             distance,
             `${plot.id} пересекает дорогу ${road.id}`,
           ).toBeGreaterThan(half + road.width / 2 - 4);
+        }
+      }
+    }
+  });
+
+  it('переносит декоративные площадки и не пересекает ими участки и дороги', () => {
+    const moved = ['boulder-meadow', 'hay-bales'];
+    const expected = {
+      'boulder-meadow': { x: -40, z: 32 },
+      'hay-bales': { x: 26, z: -3 },
+    } as const;
+
+    for (const id of moved) {
+      const platform = PLATFORMS.find((item) => item.id === id);
+      expect(platform, `площадка ${id}`).toBeDefined();
+      expect(platform).toMatchObject(expected[id as keyof typeof expected]);
+
+      for (const plot of PLOT_DEFS) {
+        expect(
+          rectanglesOverlap(aabbCorners(platform!), plotCorners(plot)),
+          `${id} пересекает ${plot.id}`,
+        ).toBe(false);
+      }
+
+      const half = Math.hypot(platform!.width, platform!.depth) / 2;
+      for (const road of ROADS) {
+        for (let i = 0; i < road.points.length - 1; i += 1) {
+          const [ax, az] = road.points[i];
+          const [bx, bz] = road.points[i + 1];
+          const distance = distanceToSegment(
+            platform!.x,
+            platform!.z,
+            ax,
+            az,
+            bx,
+            bz,
+          );
+          expect(
+            distance,
+            `${id} пересекает дорогу ${road.id}`,
+          ).toBeGreaterThan(half + road.width / 2 + 0.5);
         }
       }
     }

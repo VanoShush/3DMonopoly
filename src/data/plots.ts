@@ -21,6 +21,7 @@ interface PlotSeed {
   size: PlotSize;
   district: District;
   rotation: number;
+  zone?: Zone;
 }
 
 // Ручная раскладка: четыре района вдоль изогнутых улиц.
@@ -64,6 +65,18 @@ const SEEDS: PlotSeed[] = [
   { x: -30, z: 52, size: 'M', district: 'meadow', rotation: 5 },
   { x: 22, z: -126, size: 'L', district: 'meadow', rotation: -5 },
   { x: -34, z: -128, size: 'L', district: 'meadow', rotation: 10 },
+
+  // Расширение 3A: свободные карманы вдоль существующих улиц.
+  { x: -5, z: -30, size: 'M', district: 'center', rotation: 0, zone: 'expansion' },
+  { x: -20, z: -89, size: 'S', district: 'center', rotation: 0, zone: 'expansion' },
+  { x: 98, z: 37, size: 'L', district: 'river', rotation: -15, zone: 'expansion' },
+  { x: 62, z: -123, size: 'S', district: 'river', rotation: -15, zone: 'expansion' },
+  { x: -86, z: -120, size: 'L', district: 'hill', rotation: -15, zone: 'expansion' },
+  { x: -56, z: 8, size: 'M', district: 'hill', rotation: 0, zone: 'expansion' },
+  { x: -106, z: -72, size: 'S', district: 'hill', rotation: 30, zone: 'expansion' },
+  { x: 0, z: 8, size: 'L', district: 'meadow', rotation: -15, zone: 'expansion' },
+  { x: -6, z: 30, size: 'M', district: 'meadow', rotation: -15, zone: 'expansion' },
+  { x: 24, z: 8, size: 'S', district: 'meadow', rotation: -15, zone: 'expansion' },
 ];
 
 export const PLOT_DEFS: PlotDef[] = SEEDS.map((seed, index) => {
@@ -74,7 +87,7 @@ export const PLOT_DEFS: PlotDef[] = SEEDS.map((seed, index) => {
     x: seed.x,
     z: seed.z,
     size: seed.size,
-    zone: 'core' as Zone,
+    zone: seed.zone ?? 'core',
     district: seed.district,
     price: PLOT_PRICES[seed.size],
     width: side,
