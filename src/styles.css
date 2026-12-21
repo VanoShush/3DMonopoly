@@ -4656,7 +4656,7 @@ input[type='range'] {
 
 .tutorial-card {
   position: absolute;
-  top: 18px;
+  top: 76px;
   left: 50%;
   z-index: 11;
   width: 420px;
@@ -4735,9 +4735,9 @@ input[type='range'] {
   color: var(--gold-strong);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1080px) {
   .tutorial-card {
-    top: 196px;
+    top: 208px;
     width: min(420px, calc(100vw - 36px));
   }
 }
@@ -4748,5 +4748,24 @@ input[type='range'] {
     bottom: 186px;
     width: calc(100vw - 24px);
     max-width: none;
+  }
+}
+
+@media (max-height: 820px) {
+  .settings-list {
+    gap: 7px;
+  }
+
+  .setting-row {
+    padding: 10px 14px;
+  }
+
+  .settings-note {
+    margin-top: 11px;
+    padding-top: 10px;
+  }
+
+  .settings-note .muted {
+    margin: 3px 0 6px;
   }
 }
