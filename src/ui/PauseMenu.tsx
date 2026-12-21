@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { AP_PER_CYCLE } from '../data/balance';
+import { platform } from '../platform';
+import { canClaimRewardedAd } from '../systems/ads';
+import { playSound } from '../systems/audio';
 import { calculateCapital } from '../systems/economy';
 import { useGame } from '../store/gameStore';
 import { formatMoney, monthLabel } from '../utils/format';
@@ -16,7 +19,12 @@ export function PauseMenu() {
   const saveNow = useGame((state) => state.saveNow);
   const leaveToMenu = useGame((state) => state.leaveToMenu);
   const notify = useGame((state) => state.notify);
+  const adBusy = useGame((state) => state.adBusy);
+  const requestRewardedAd = useGame((state) => state.requestRewardedAd);
+  const sfxVolume = useGame((state) => state.settings.volume);
   const [leaveArmed, setLeaveArmed] = useState(false);
+  const rewardedAvailable = platform.isRewardedAvailable();
+  const rewardedReady = canClaimRewardedAd(player, cycle);
 
   const capital = calculateCapital(player.cash, plots);
   const owned = Object.values(plots).filter(
@@ -86,6 +94,7 @@ export function PauseMenu() {
           onClick={() => {
             void saveNow();
             notify('Игра сохранена.', 'good');
+            playSound('notify', sfxVolume);
           }}
         >
           Сохранить сейчас
@@ -96,7 +105,28 @@ export function PauseMenu() {
         <button type="button" className="button" onClick={() => openOverlay('map')}>
           Карта деревни
         </button>
+        {rewardedAvailable && (
+          <button
+            type="button"
+            className="button button--ad"
+            disabled={adBusy || !rewardedReady}
+            onClick={() => void requestRewardedAd()}
+          >
+            {adBusy
+              ? 'Реклама…'
+              : rewardedReady
+                ? 'Смотреть рекламу: +1 AP'
+                : 'Награда за рекламу уже получена'}
+          </button>
+        )}
       </div>
+
+      {rewardedAvailable && (
+        <p className="pause-ad-note muted">
+          Реклама по желанию: +1 AP один раз в игровой месяц. Награда приходит
+          только после полного просмотра ролика.
+        </p>
+      )}
 
       <div className="pause-danger">
         <div>

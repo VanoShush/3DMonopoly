@@ -62,6 +62,17 @@ import type {
   SleepSource,
 } from '../data/types';
 import { playSound, type SoundName } from '../systems/audio';
+import { platform } from '../platform';
+import type { RewardedAdResult } from '../platform/types';
+import {
+  applyRewardedAp,
+  canClaimRewardedAd,
+  readAdHistory,
+  recordFullscreenShown,
+  resetAdHistory,
+  saveAdHistory,
+  shouldShowFullscreenAd,
+} from '../systems/ads';
 import {
   calculateCapital,
   calculateVillageScore,
@@ -322,7 +333,11 @@ export interface GameStore {
   lastSavedAt: number | null;
   menuBusy: boolean;
   toasts: Toast[];
+  adBusy: boolean;
+  audioMuted: boolean;
 
+  setAudioMuted: (muted: boolean) => void;
+  requestRewardedAd: () => Promise<void>;
   notify: (text: string, tone?: Toast['tone']) => void;
   refreshSaveInfo: () => Promise<void>;
   saveNow: () => Promise<void>;
@@ -473,6 +488,49 @@ export const useGame = create<GameStore>((set, get) => {
     lastSavedAt: null,
     menuBusy: false,
     toasts: [],
+    adBusy: false,
+    audioMuted: false,
+
+    setAudioMuted: (muted) => {
+      if (get().audioMuted === muted) return;
+      set({ audioMuted: muted });
+    },
+
+    requestRewardedAd: async () => {
+      const state = get();
+      if (state.screen !== 'game' || state.adBusy) return;
+      if (!platform.isRewardedAvailable()) return;
+      if (!canClaimRewardedAd(state.player, state.cycle)) return;
+      const startCycle = state.cycle;
+      set({ adBusy: true });
+      let result: RewardedAdResult;
+      try {
+        result = await platform.showRewardedVideo();
+      } catch {
+        result = { rewarded: false, outcome: 'error' };
+      }
+      try {
+        const current = get();
+        if (
+          result.rewarded &&
+          result.outcome === 'rewarded' &&
+          current.screen === 'game' &&
+          current.cycle === startCycle &&
+          canClaimRewardedAd(current.player, current.cycle)
+        ) {
+          set({ player: applyRewardedAp(current.player, current.cycle) });
+          sfx('notify');
+          notify('Награда за рекламу: +1 AP.', 'good');
+          persist();
+        } else if (result.outcome === 'closed') {
+          notify('Реклама закрыта без награды.', 'info');
+        } else if (result.outcome === 'error' || result.outcome === 'unavailable') {
+          notify('Реклама сейчас недоступна. Попробуйте позже.', 'bad');
+        }
+      } finally {
+        set({ adBusy: false });
+      }
+    },
 
     notify,
 
@@ -524,6 +582,7 @@ export const useGame = create<GameStore>((set, get) => {
         DURATION_OPTIONS[0];
       const player = makePlayer(options);
       resetRuntime();
+      resetAdHistory();
       set({
         screen: 'game',
         cycle: 1,
@@ -540,6 +599,7 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        adBusy: false,
         toasts: [],
       });
       notify(
@@ -587,6 +647,7 @@ export const useGame = create<GameStore>((set, get) => {
         saveLabel: record.label,
         lastSavedAt: record.savedAt,
         menuBusy: false,
+        adBusy: false,
         toasts: [],
       });
       notify('Партия загружена. Продолжайте с того же места.', 'good');
@@ -606,6 +667,7 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        adBusy: false,
         toasts: [],
       });
     },
@@ -828,9 +890,44 @@ export const useGame = create<GameStore>((set, get) => {
             saveExists: false,
             saveLabel: '',
           });
-        } else {
-          set({ overlay: null, summary: null, nearby: null, cycleTime: 0 });
+          return;
         }
+        if (state.adBusy) return;
+        const summaryCycle = state.summary?.cycle ?? state.cycle;
+        const history = readAdHistory();
+        const shouldShow = shouldShowFullscreenAd(history, {
+          summaryCycle,
+          final: false,
+          now: Date.now(),
+        });
+        if (!shouldShow) {
+          set({ overlay: null, summary: null, nearby: null, cycleTime: 0 });
+          return;
+        }
+        set({ adBusy: true });
+        const finishSummary = (shown: boolean) => {
+          if (shown) {
+            saveAdHistory(
+              recordFullscreenShown(readAdHistory(), summaryCycle, Date.now()),
+            );
+          }
+          const current = get();
+          if (current.overlay === 'summary' && !current.summaryFinal) {
+            set({
+              overlay: null,
+              summary: null,
+              nearby: null,
+              cycleTime: 0,
+              adBusy: false,
+            });
+          } else {
+            set({ adBusy: false });
+          }
+        };
+        void platform
+          .showFullscreenAdv()
+          .then((result) => finishSummary(result.shown))
+          .catch(() => finishSummary(false));
         return;
       }
       if (state.overlay === 'settings' || state.overlay === 'controls') {
@@ -1505,6 +1602,7 @@ export const useGame = create<GameStore>((set, get) => {
         sfx('quest');
       }
       persist();
+      void platform.submitScore(summary.capital);
     },
 
     wakeUp: () => {
@@ -1551,6 +1649,7 @@ export const useGame = create<GameStore>((set, get) => {
       });
       player.deaths = state.player.deaths + 1;
       resetRuntime();
+      resetAdHistory();
       set({
         screen: 'game',
         player,
@@ -1560,6 +1659,7 @@ export const useGame = create<GameStore>((set, get) => {
         dialogue: null,
         nearby: null,
         selectedPlotId: null,
+        adBusy: false,
       });
       notify('Полный вайп. Деревня ждёт нового начала.', 'bad');
       sfx('death');

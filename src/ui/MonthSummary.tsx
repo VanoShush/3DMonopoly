@@ -7,6 +7,7 @@ export function MonthSummary() {
   const summary = useGame((state) => state.summary);
   const final = useGame((state) => state.summaryFinal);
   const closeOverlay = useGame((state) => state.closeOverlay);
+  const adBusy = useGame((state) => state.adBusy);
 
   if (!summary) return null;
 
@@ -33,8 +34,9 @@ export function MonthSummary() {
             type="button"
             className="button button--primary"
             onClick={closeOverlay}
+            disabled={adBusy}
           >
-            {final ? 'Завершить партию' : 'Продолжить'}
+            {adBusy ? 'Реклама…' : final ? 'Завершить партию' : 'Продолжить'}
           </button>
         </div>
       }
