@@ -21,6 +21,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BUSINESS_DEFS } from '../../data/balance';
+import { BUSINESS_FOOTPRINTS } from '../../data/businesses';
 import { PLOT_BY_ID, PLOT_DEFS, plotLocalToWorld } from '../../data/plots';
 import type { BusinessState, BusinessType, PlotDef, PlotState } from '../../data/types';
 import { terrainHeightAt } from '../world/heightfield';
@@ -635,10 +636,170 @@ function hotelModel(business: BusinessState): Group {
   return group;
 }
 
+function bakeryModel(business: BusinessState): Group {
+  const group = new Group();
+  const wall = makeMaterial(
+    conditionTint(PALETTE.bakeryWall, business.condition),
+  );
+  const trim = makeMaterial(PALETTE.woodDark);
+  const roof = makeMaterial(PALETTE.bakeryRoof, roofTexture());
+
+  roundedBox(group, 7.2, 3.6, 4.8, wall, 0, 1.8, 0, 0.22);
+  box(group, 7.5, 0.32, 5.1, makeMaterial(PALETTE.stoneDark), 0, 0.16, 0);
+  gableRoof(group, 7.8, 5.4, 3.65, 1.7, roof);
+  gableWall(group, 7.8, 3.62, 1.68, 2.72, wall);
+  gableWall(group, 7.8, 3.62, 1.68, -2.72, wall, true);
+  box(group, 7.5, 0.22, 5, trim, 0, 3.62, 0);
+
+  door(group, 0, 2.46, PALETTE.woodDark, 1.05, 2);
+  windowRow(
+    group,
+    [-2.25, 2.25],
+    1.95,
+    2.46,
+    business.open,
+    0.95,
+    1,
+    business.level >= 2,
+  );
+  awning(group, 5.2, 3, 2.95, PALETTE.mustard, PALETTE.wallWhite);
+  facadeSign(
+    group,
+    business.level >= 3 ? 'ХЛЕБОБУЛОЧНАЯ' : 'ПЕКАРНЯ',
+    4,
+    0.8,
+    3.35,
+    2.5,
+  );
+  chimney(group, 2.35, 4.85, -0.9);
+
+  basket(group, -2.45, 3.35);
+  basket(group, 2.45, 3.35);
+
+  if (business.level >= 2) {
+    rooftopSign(group, 'СВЕЖАЯ ВЫПЕЧКА', 4.4, 0.62, 6.05, 0.8);
+  }
+  if (business.level >= 3) {
+    signBacking(group, 4, 0.8, 3.35, 2.5);
+    const pretzel = new Mesh(
+      new TorusGeometry(0.42, 0.12, 5, 12),
+      toonMaterial(PALETTE.mustard, {
+        emissive: PALETTE.mustard,
+        emissiveIntensity: 0.3,
+      }),
+    );
+    pretzel.position.set(0, 4.6, 2.62);
+    group.add(pretzel);
+  }
+  return group;
+}
+
+function barModel(business: BusinessState): Group {
+  const group = new Group();
+  const wall = makeMaterial(conditionTint(PALETTE.barWall, business.condition));
+  const trim = makeMaterial(PALETTE.woodDark);
+  const roof = makeMaterial(PALETTE.barRoof);
+
+  roundedBox(group, 8.4, 4.2, 5.2, wall, 0, 2.1, 0, 0.18);
+  box(group, 8.7, 0.32, 5.5, makeMaterial(PALETTE.stoneDark), 0, 0.16, 0);
+  box(group, 8.8, 0.3, 5.6, roof, 0, 4.35, 0);
+  box(group, 8.8, 0.5, 0.22, trim, 0, 4.75, 2.7);
+  box(group, 8.8, 0.5, 0.22, trim, 0, 4.75, -2.7);
+  box(group, 0.22, 0.5, 5.4, trim, -4.35, 4.75, 0);
+  box(group, 0.22, 0.5, 5.4, trim, 4.35, 4.75, 0);
+
+  door(group, 0, 2.72, PALETTE.woodDark, 1.3, 2.25);
+  windowRow(
+    group,
+    [-2.55, 2.55],
+    1.9,
+    2.72,
+    business.open,
+    1.35,
+    1.35,
+  );
+  awning(group, 6.4, 3, 2.85, PALETTE.teal, PALETTE.woodDark);
+  facadeSign(
+    group,
+    business.level >= 3 ? 'НОЧНОЙ БАР' : 'БАР',
+    4.2,
+    0.85,
+    3.55,
+    2.76,
+  );
+  wallLantern(group, -3.55, 2.55, 2.72);
+  wallLantern(group, 3.55, 2.55, 2.72);
+
+  const barrelLeft = createBarrel();
+  barrelLeft.position.set(-3.65, 0, 3.3);
+  group.add(barrelLeft);
+  const barrelRight = createBarrel();
+  barrelRight.position.set(3.65, 0, 3.3);
+  group.add(barrelRight);
+
+  for (const x of [-2.1, 2.1]) {
+    cylinder(group, 0.46, 0.46, 0.08, makeMaterial(PALETTE.wood), x, 0.78, 3.5);
+    cylinder(group, 0.06, 0.09, 0.74, makeMaterial(PALETTE.woodDark), x, 0.39, 3.5);
+    cylinder(
+      group,
+      0.3,
+      0.36,
+      0.07,
+      makeMaterial(PALETTE.stoneDark),
+      x,
+      0.035,
+      3.5,
+    );
+    cylinder(
+      group,
+      0.24,
+      0.24,
+      0.08,
+      makeMaterial(PALETTE.teal),
+      x + 0.85,
+      0.48,
+      3.2,
+    );
+    cylinder(
+      group,
+      0.05,
+      0.06,
+      0.46,
+      makeMaterial(PALETTE.woodDark),
+      x + 0.85,
+      0.24,
+      3.2,
+    );
+  }
+
+  if (business.level >= 2) {
+    box(group, 4.2, 0.12, 1.5, makeMaterial(PALETTE.teal), 0, 4.66, 1.9);
+    for (const x of [-1.9, 1.9]) {
+      box(group, 0.08, 0.9, 0.08, trim, x, 5.12, 2.55);
+    }
+    box(group, 4.2, 0.08, 0.08, trim, 0, 5.55, 2.55);
+  }
+  if (business.level >= 3) {
+    signBacking(group, 4.2, 0.85, 3.55, 2.76);
+    const neon = new Mesh(
+      new TorusGeometry(0.55, 0.09, 5, 14),
+      toonMaterial(PALETTE.barNeon, {
+        emissive: PALETTE.barNeon,
+        emissiveIntensity: 0.8,
+      }),
+    );
+    neon.position.set(0, 4.95, 2.72);
+    group.add(neon);
+  }
+  return group;
+}
+
 function businessModel(type: BusinessType, business: BusinessState): Group {
   if (type === 'cafe') return cafeModel(business);
   if (type === 'shop') return shopModel(business);
-  return hotelModel(business);
+  if (type === 'hotel') return hotelModel(business);
+  if (type === 'bakery') return bakeryModel(business);
+  return barModel(business);
 }
 
 function constructionModel(): Group {
@@ -899,22 +1060,12 @@ export class PlotBuildings {
         group.rotation.y = plot.rotation;
         this.dynamic.add(group);
 
-        const type = state.business.type;
-        const width = constructing
-          ? 11
-          : type === 'hotel'
-            ? 11
-            : type === 'shop'
-              ? 8.6
-              : 7.2;
-        const depth = constructing
-          ? 11
-          : type === 'hotel'
-            ? 7
-            : type === 'shop'
-              ? 5.6
-              : 4.8;
-        this.colliders.push(rotatedCollider(plot, width, depth));
+        const footprint = constructing
+          ? { width: 11, depth: 11 }
+          : BUSINESS_FOOTPRINTS[state.business.type];
+        this.colliders.push(
+          rotatedCollider(plot, footprint.width, footprint.depth),
+        );
         continue;
       }
 

@@ -98,3 +98,20 @@ export const BUSINESS_TYPE_ORDER: BusinessType[] = [
   'bakery',
   'bar',
 ];
+
+export interface BusinessFootprint {
+  width: number;
+  depth: number;
+}
+
+export const BUSINESS_FOOTPRINTS: Record<BusinessType, BusinessFootprint> = {
+  cafe: { width: 7.2, depth: 4.8 },
+  shop: { width: 8.6, depth: 5.6 },
+  hotel: { width: 11, depth: 7 },
+  bakery: { width: 7.2, depth: 4.8 },
+  bar: { width: 8.4, depth: 5.2 },
+};
+
+export function businessFootprint(type: BusinessType): BusinessFootprint {
+  return BUSINESS_FOOTPRINTS[type];
+}

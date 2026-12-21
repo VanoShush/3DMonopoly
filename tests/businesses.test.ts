@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   businessCapitalValue,
+  businessFootprint,
   canBuildOnPlot,
   licenseCost,
   playerMealPrice,
@@ -149,5 +150,15 @@ describe('пекарня и бар', () => {
     expect(
       businessCapitalValue(makeBusiness('bar', { level: 3, condition: 100 })),
     ).toBe(3400 + 2040 + 3400);
+  });
+});
+
+describe('габариты моделей бизнесов', () => {
+  it('задаёт ширину и глубину для всех пяти типов', () => {
+    expect(businessFootprint('cafe')).toEqual({ width: 7.2, depth: 4.8 });
+    expect(businessFootprint('bakery')).toEqual({ width: 7.2, depth: 4.8 });
+    expect(businessFootprint('shop')).toEqual({ width: 8.6, depth: 5.6 });
+    expect(businessFootprint('bar')).toEqual({ width: 8.4, depth: 5.2 });
+    expect(businessFootprint('hotel')).toEqual({ width: 11, depth: 7 });
   });
 });
