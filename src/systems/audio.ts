@@ -10,19 +10,55 @@ export type SoundName =
   | 'jump'
   | 'land'
   | 'death'
-  | 'month';
+  | 'month'
+  | 'upgrade'
+  | 'repair'
+  | 'map'
+  | 'notify';
 
 let context: AudioContext | null = null;
+let masterGain: GainNode | null = null;
+let muted = false;
 
-function getContext(): AudioContext | null {
+export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctor =
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
   if (!Ctor) return null;
-  if (!context) context = new Ctor();
+  if (!context) {
+    context = new Ctor();
+    masterGain = context.createGain();
+    masterGain.gain.value = muted ? 0 : 1;
+    masterGain.connect(context.destination);
+  }
   if (context.state === 'suspended') {
     void context.resume();
   }
   return context;
+}
+
+export function getMasterGain(ctx: AudioContext): GainNode {
+  if (!masterGain) {
+    masterGain = ctx.createGain();
+    masterGain.gain.value = muted ? 0 : 1;
+    masterGain.connect(ctx.destination);
+  }
+  return masterGain;
+}
+
+export function setAudioMuted(value: boolean): void {
+  muted = value;
+  if (context && masterGain) {
+    const now = context.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setTargetAtTime(value ? 0 : 1, now, 0.02);
+  }
+}
+
+export function isAudioMuted(): boolean {
+  return muted;
 }
 
 interface ToneOptions {
@@ -51,14 +87,14 @@ function tone(ctx: AudioContext, options: ToneOptions, volume: number): void {
   envelope.gain.exponentialRampToValueAtTime(peak, now + 0.012);
   envelope.gain.exponentialRampToValueAtTime(0.0001, now + options.duration);
   oscillator.connect(envelope);
-  envelope.connect(ctx.destination);
+  envelope.connect(getMasterGain(ctx));
   oscillator.start(now);
   oscillator.stop(now + options.duration + 0.03);
 }
 
 export function playSound(name: SoundName, volume = 0.5): void {
-  if (volume <= 0) return;
-  const ctx = getContext();
+  if (volume <= 0 || muted) return;
+  const ctx = getAudioContext();
   if (!ctx) return;
   const v = Math.max(0, Math.min(1, volume));
 
@@ -108,9 +144,26 @@ export function playSound(name: SoundName, volume = 0.5): void {
       tone(ctx, { frequency: 523, duration: 0.2, type: 'triangle', gain: 0.05, delay: 0.16 }, v);
       tone(ctx, { frequency: 659, duration: 0.35, type: 'triangle', gain: 0.05, delay: 0.32 }, v);
       break;
+    case 'upgrade':
+      tone(ctx, { frequency: 523, duration: 0.14, type: 'triangle', gain: 0.055 }, v);
+      tone(ctx, { frequency: 659, duration: 0.14, type: 'triangle', gain: 0.055, delay: 0.09 }, v);
+      tone(ctx, { frequency: 880, duration: 0.24, type: 'triangle', gain: 0.055, delay: 0.18 }, v);
+      break;
+    case 'repair':
+      tone(ctx, { frequency: 180, endFrequency: 110, duration: 0.06, type: 'square', gain: 0.05 }, v);
+      tone(ctx, { frequency: 220, endFrequency: 140, duration: 0.08, type: 'triangle', gain: 0.045, delay: 0.12 }, v);
+      break;
+    case 'map':
+      tone(ctx, { frequency: 520, endFrequency: 760, duration: 0.12, type: 'sine', gain: 0.035 }, v);
+      tone(ctx, { frequency: 680, endFrequency: 920, duration: 0.1, type: 'sine', gain: 0.03, delay: 0.06 }, v);
+      break;
+    case 'notify':
+      tone(ctx, { frequency: 660, duration: 0.1, type: 'triangle', gain: 0.045 }, v);
+      tone(ctx, { frequency: 880, duration: 0.14, type: 'triangle', gain: 0.04, delay: 0.08 }, v);
+      break;
   }
 }
 
 export function resumeAudio(): void {
-  getContext();
+  getAudioContext();
 }

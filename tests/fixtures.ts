@@ -25,6 +25,8 @@ export function makeTestPlayer(overrides: Partial<PlayerState> = {}): PlayerStat
     repairDiscount: false,
     workedCycle: null,
     deaths: 0,
+    tutorialStep: 7,
+    rewardedAdCycle: null,
     ...overrides,
   };
 }

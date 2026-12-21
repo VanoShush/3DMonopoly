@@ -45,6 +45,7 @@ import {
   QUEST_STAGE_SPECIALTY,
   WORKSHOP_LINES,
 } from '../data/quests';
+import { TUTORIAL_COMPLETE, TUTORIAL_START } from '../data/tutorial';
 import type {
   BusinessState,
   Character,
@@ -90,10 +91,12 @@ import { resolveQuality } from '../game/scene/quality';
 
 const PLAYER_ID = 'player';
 const SETTINGS_KEY = 'valley-of-tycoons-settings';
-const DEFAULT_SETTINGS: Settings = {
+export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 1,
   volume: 0.45,
+  musicVolume: 0.4,
   quality: 'medium',
+  tutorialEnabled: true,
 };
 
 export interface NewGameOptions {
@@ -122,17 +125,30 @@ function resetRuntime(): void {
   flushTimer = 0;
 }
 
-function sanitizeSettings(raw: Partial<Settings> | undefined): Settings {
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+export function sanitizeSettings(raw: Partial<Settings> | undefined): Settings {
+  const sensitivity = finiteNumber(raw?.sensitivity);
+  const volume = finiteNumber(raw?.volume);
+  const musicVolume = finiteNumber(raw?.musicVolume);
   return {
     sensitivity:
-      typeof raw?.sensitivity === 'number'
-        ? clamp(raw.sensitivity, 0.25, 2.5)
+      sensitivity !== null
+        ? clamp(sensitivity, 0.25, 2.5)
         : DEFAULT_SETTINGS.sensitivity,
     volume:
-      typeof raw?.volume === 'number'
-        ? clamp(raw.volume, 0, 1)
-        : DEFAULT_SETTINGS.volume,
+      volume !== null ? clamp(volume, 0, 1) : DEFAULT_SETTINGS.volume,
+    musicVolume:
+      musicVolume !== null
+        ? clamp(musicVolume, 0, 1)
+        : DEFAULT_SETTINGS.musicVolume,
     quality: resolveQuality(raw?.quality),
+    tutorialEnabled:
+      typeof raw?.tutorialEnabled === 'boolean'
+        ? raw.tutorialEnabled
+        : DEFAULT_SETTINGS.tutorialEnabled,
   };
 }
 
@@ -160,7 +176,7 @@ function makeEmptyPlots(): Record<string, PlotState> {
   return plots;
 }
 
-function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
+export function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
   return {
     id: PLAYER_ID,
     name: options?.name?.trim() || 'Игрок',
@@ -180,6 +196,8 @@ function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
     repairDiscount: false,
     workedCycle: null,
     deaths: 0,
+    tutorialStep: TUTORIAL_START,
+    rewardedAdCycle: null,
   };
 }
 
@@ -215,7 +233,13 @@ function hydratePlots(raw: Record<string, PlotState>): Record<string, PlotState>
   return plots;
 }
 
-function hydratePlayer(raw: PlayerState): PlayerState {
+function sanitizeTutorialStepValue(raw: unknown): number {
+  const value = finiteNumber(raw);
+  if (value === null) return TUTORIAL_COMPLETE;
+  return clamp(Math.round(value), 0, TUTORIAL_COMPLETE);
+}
+
+export function hydratePlayer(raw: PlayerState): PlayerState {
   const base = makeEmptyPlayer();
   const x = Number(raw.x);
   const z = Number(raw.z);
@@ -230,6 +254,7 @@ function hydratePlayer(raw: PlayerState): PlayerState {
     !inside ||
     isDeepWaterAt(x, z) ||
     terrainHeightAt(x, z) < WATER_LEVEL + 0.2;
+  const rewardedAdCycle = finiteNumber(raw.rewardedAdCycle);
   return {
     ...base,
     ...raw,
@@ -243,6 +268,9 @@ function hydratePlayer(raw: PlayerState): PlayerState {
     health: clamp(raw.health ?? START_HEALTH, 1, 100),
     hunger: clamp(raw.hunger ?? START_HUNGER, 0, 100),
     energy: clamp(raw.energy ?? START_ENERGY, 0, 100),
+    tutorialStep: sanitizeTutorialStepValue(raw.tutorialStep),
+    rewardedAdCycle:
+      rewardedAdCycle !== null ? Math.round(rewardedAdCycle) : null,
   };
 }
 
@@ -354,6 +382,7 @@ export const useGame = create<GameStore>((set, get) => {
   function notify(text: string, tone: Toast['tone'] = 'info'): void {
     const toast: Toast = { id: ++toastCounter, text, tone };
     set((state) => ({ toasts: [...state.toasts.slice(-3), toast] }));
+    if (tone === 'info') sfx('notify');
     if (typeof window !== 'undefined') {
       window.setTimeout(() => {
         set((state) => ({
@@ -561,12 +590,14 @@ export const useGame = create<GameStore>((set, get) => {
         toasts: [],
       });
       notify('Партия загружена. Продолжайте с того же места.', 'good');
+      sfx('notify');
     },
 
     leaveToMenu: () => {
       if (get().screen === 'game') {
         void get().saveNow();
       }
+      sfx('notify');
       set({
         screen: 'menu',
         overlay: null,
@@ -777,12 +808,13 @@ export const useGame = create<GameStore>((set, get) => {
         set({ overlay: null });
         return;
       }
-      sfx('click');
+      sfx(overlay === 'map' ? 'map' : 'click');
       set({ overlay });
     },
 
     closeOverlay: () => {
       const state = get();
+      if (state.overlay === 'map') sfx('map');
       if (state.overlay === 'summary') {
         if (state.summaryFinal) {
           void deleteGameRecord();
@@ -1066,7 +1098,7 @@ export const useGame = create<GameStore>((set, get) => {
         ...withScore(plots),
       });
       notify(`Улучшение готово. ${BUSINESS_DEFS[business.type].name} теперь уровня ${business.level + 1}.`, 'good');
-      sfx('build');
+      sfx('upgrade');
       persist();
     },
 
@@ -1105,7 +1137,7 @@ export const useGame = create<GameStore>((set, get) => {
         ...withScore(plots),
       });
       notify(`Ремонт завершён за ${formatMoney(cost)}. Состояние 100%.`, 'good');
-      sfx('build');
+      sfx('repair');
       persist();
     },
 
@@ -1126,7 +1158,6 @@ export const useGame = create<GameStore>((set, get) => {
           : 'Сотрудник уволен. Бизнес будет работать вдвое слабее.',
         'info',
       );
-      sfx('click');
       persist();
     },
 
@@ -1150,7 +1181,6 @@ export const useGame = create<GameStore>((set, get) => {
       if (!plots) return;
       set({ ...withScore(plots) });
       notify(business.open ? 'Бизнес закрыт до следующего открытия.' : 'Бизнес открыт.', 'info');
-      sfx('click');
       persist();
     },
 
@@ -1172,7 +1202,6 @@ export const useGame = create<GameStore>((set, get) => {
       set({ ...withScore(plots) });
       const label = level === 'low' ? 'низкая' : level === 'high' ? 'высокая' : 'обычная';
       notify(`Цена изменена: ${label}.`, 'info');
-      sfx('click');
       persist();
     },
 

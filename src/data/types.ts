@@ -29,7 +29,9 @@ export type QualityLevel = 'low' | 'medium' | 'high';
 export interface Settings {
   sensitivity: number;
   volume: number;
+  musicVolume: number;
   quality: QualityLevel;
+  tutorialEnabled: boolean;
 }
 
 export interface DialogueChoice {
@@ -130,6 +132,8 @@ export interface PlayerState {
   repairDiscount: boolean;
   workedCycle: number | null;
   deaths: number;
+  tutorialStep: number;
+  rewardedAdCycle: number | null;
 }
 
 export interface Nearby {

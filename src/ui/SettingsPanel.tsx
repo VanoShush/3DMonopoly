@@ -10,7 +10,7 @@ export function SettingsPanel() {
   return (
     <Overlay
       title="Настройки"
-      subtitle="Качество графики, чувствительность камеры и громкость звуков."
+      subtitle="Качество графики, чувствительность камеры, громкость звука и обучение."
       footer={
         <button type="button" className="button button--primary" onClick={closeOverlay}>
           Готово
@@ -66,7 +66,7 @@ export function SettingsPanel() {
 
         <label className="setting-row">
           <div>
-            <strong>Громкость звука</strong>
+            <strong>Громкость звуков</strong>
             <p className="muted">
               Шаги, касса, стройка и интерфейсные сигналы.
             </p>
@@ -85,6 +85,46 @@ export function SettingsPanel() {
             <span>{Math.round(settings.volume * 100)}%</span>
           </div>
         </label>
+
+        <label className="setting-row">
+          <div>
+            <strong>Громкость музыки</strong>
+            <p className="muted">
+              Спокойный процедурный саундтрек долины.
+            </p>
+          </div>
+          <div className="setting-control">
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.musicVolume}
+              onChange={(event) =>
+                updateSettings({ musicVolume: Number(event.target.value) })
+              }
+            />
+            <span>{Math.round(settings.musicVolume * 100)}%</span>
+          </div>
+        </label>
+
+        <label className="setting-row">
+          <div>
+            <strong>Обучающие подсказки</strong>
+            <p className="muted">
+              Контекстные карточки на HUD для первых шагов в долине.
+            </p>
+          </div>
+          <div className="setting-control setting-control--toggle">
+            <input
+              type="checkbox"
+              checked={settings.tutorialEnabled}
+              onChange={(event) =>
+                updateSettings({ tutorialEnabled: event.target.checked })
+              }
+            />
+          </div>
+        </label>
       </div>
 
       <div className="settings-note">
@@ -97,7 +137,14 @@ export function SettingsPanel() {
         <button
           type="button"
           className="text-button"
-          onClick={() => updateSettings({ sensitivity: 1, volume: 0.45 })}
+          onClick={() =>
+            updateSettings({
+              sensitivity: 1,
+              volume: 0.45,
+              musicVolume: 0.4,
+              tutorialEnabled: true,
+            })
+          }
         >
           Вернуть значения по умолчанию
         </button>
