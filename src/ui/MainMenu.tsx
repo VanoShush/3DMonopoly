@@ -25,7 +25,8 @@ export function MainMenu() {
   useEffect(() => {
     let cancelled = false;
     void platform
-      .getPlayerName()
+      .init()
+      .then(() => platform.getPlayerName())
       .then((playerName) => {
         if (cancelled || !playerName || nameTouched.current) return;
         const trimmed = playerName.trim().slice(0, 18);

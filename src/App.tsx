@@ -1,12 +1,22 @@
 import { useEffect } from 'react';
 import { pointerUnlockRecently } from './game/player/ThirdPersonCamera';
-import { resumeAudio } from './systems/audio';
+import { platform } from './platform';
+import { resumeAudio, setAudioMuted as setBusMuted } from './systems/audio';
 import { musicMood, musicPlayer } from './systems/music';
-import { useGame } from './store/gameStore';
+import { useGame, type GameStore } from './store/gameStore';
 import { GameView } from './ui/GameView';
 import { MainMenu } from './ui/MainMenu';
 import { OverlayRouter } from './ui/OverlayRouter';
 import { Toasts } from './ui/Toasts';
+
+function isGameplayActive(state: GameStore): boolean {
+  return (
+    state.screen === 'game' &&
+    state.overlay === null &&
+    !state.adBusy &&
+    document.visibilityState === 'visible'
+  );
+}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
@@ -24,9 +34,12 @@ export default function App() {
   const overlay = useGame((state) => state.overlay);
   const cycleTime = useGame((state) => state.cycleTime);
   const musicVolume = useGame((state) => state.settings.musicVolume);
+  const audioMuted = useGame((state) => state.audioMuted);
+  const adBusy = useGame((state) => state.adBusy);
 
   const mood = musicMood(screen, cycleTime);
   const ducked = overlay !== null;
+  const muted = audioMuted || adBusy;
 
   useEffect(() => {
     musicPlayer.setMood(mood);
@@ -35,9 +48,23 @@ export default function App() {
   }, [mood, musicVolume, ducked]);
 
   useEffect(() => {
-    void useGame.getState().refreshSaveInfo();
+    setBusMuted(muted);
+  }, [muted]);
 
+  useEffect(() => {
+    let cancelled = false;
     let audioStarted = false;
+    let gameplayActive = false;
+
+    const syncGameplay = () => {
+      if (cancelled) return;
+      const active = isGameplayActive(useGame.getState());
+      if (active === gameplayActive) return;
+      gameplayActive = active;
+      if (active) platform.gameplayStart();
+      else platform.gameplayStop();
+    };
+
     const startAudio = () => {
       if (audioStarted) return;
       audioStarted = true;
@@ -58,16 +85,59 @@ export default function App() {
       if (state.screen === 'game') void state.saveNow();
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') saveIfNeeded();
+      const state = useGame.getState();
+      if (document.visibilityState === 'hidden') {
+        saveIfNeeded();
+        state.setAudioMuted(true);
+        if (gameplayActive) {
+          gameplayActive = false;
+          platform.gameplayStop();
+        }
+      } else {
+        state.setAudioMuted(false);
+        syncGameplay();
+      }
     };
     window.addEventListener('beforeunload', saveIfNeeded);
     document.addEventListener('visibilitychange', onVisibility);
 
+    const offPause = platform.onPause(() => {
+      const state = useGame.getState();
+      state.setAudioMuted(true);
+      if (state.screen === 'game' && state.overlay === null) {
+        state.togglePause();
+      }
+    });
+    const offResume = platform.onResume(() => {
+      if (document.visibilityState !== 'hidden') {
+        useGame.getState().setAudioMuted(false);
+      }
+    });
+    const unsubscribe = useGame.subscribe(() => {
+      syncGameplay();
+    });
+
+    void (async () => {
+      await platform.init();
+      await useGame.getState().refreshSaveInfo();
+      if (cancelled) return;
+      platform.ready();
+      syncGameplay();
+    })();
+
     return () => {
+      cancelled = true;
       document.removeEventListener('pointerdown', startAudio);
       window.removeEventListener('keydown', startAudio);
       window.removeEventListener('beforeunload', saveIfNeeded);
       document.removeEventListener('visibilitychange', onVisibility);
+      offPause();
+      offResume();
+      unsubscribe();
+      if (gameplayActive) {
+        gameplayActive = false;
+        platform.gameplayStop();
+      }
     };
   }, []);
 
