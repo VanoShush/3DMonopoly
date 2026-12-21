@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DURATION_OPTIONS } from '../data/balance';
 import { PLOT_DEFS } from '../data/plots';
 import type { Character, DeathMode } from '../data/types';
+import { platform } from '../platform';
 import { useGame } from '../store/gameStore';
 
 export function MainMenu() {
@@ -16,9 +17,30 @@ export function MainMenu() {
   const [newGameOpen, setNewGameOpen] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [name, setName] = useState('Игрок');
+  const nameTouched = useRef(false);
   const [character, setCharacter] = useState<Character>('male');
   const [deathMode, setDeathMode] = useState<DeathMode>('soft');
   const [years, setYears] = useState<2 | 5 | 10>(2);
+
+  useEffect(() => {
+    let cancelled = false;
+    void platform
+      .getPlayerName()
+      .then((playerName) => {
+        if (cancelled || !playerName || nameTouched.current) return;
+        const trimmed = playerName.trim().slice(0, 18);
+        if (!trimmed) return;
+        setName((current) =>
+          current === 'Игрок' || !current.trim() ? trimmed : current,
+        );
+      })
+      .catch(() => {
+        // Имя с платформы не критично — остаётся значение по умолчанию.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const start = () => {
     startNewGame({
@@ -209,7 +231,10 @@ export function MainMenu() {
                 <input
                   value={name}
                   maxLength={18}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    nameTouched.current = true;
+                    setName(event.target.value);
+                  }}
                   placeholder="Игрок"
                 />
               </label>

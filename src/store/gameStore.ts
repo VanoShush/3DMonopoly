@@ -101,6 +101,7 @@ import {
   saveGameRecord,
 } from '../systems/save';
 import { computeNearby, sameNearby } from '../systems/interaction';
+import { invalidateLeaderboardCache } from '../systems/leaderboardCache';
 import { resolveTutorialStep, sanitizeTutorialStep } from '../systems/tutorial';
 import { formatMoney, monthLabel } from '../utils/format';
 import { resolveQuality } from '../game/scene/quality';
@@ -1671,7 +1672,14 @@ export const useGame = create<GameStore>((set, get) => {
         sfx('quest');
       }
       persist();
-      void platform.submitScore(summary.capital);
+      void platform
+        .submitScore(summary.capital)
+        .then((accepted) => {
+          if (accepted) invalidateLeaderboardCache(platform.kind);
+        })
+        .catch(() => {
+          // Ошибки лидерборда не влияют на игру.
+        });
     },
 
     wakeUp: () => {
