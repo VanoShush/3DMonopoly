@@ -38,7 +38,13 @@ import {
 } from '../data/plots';
 import { WATER_LEVEL, WORLD_BOUNDS } from '../data/world';
 import { isDeepWaterAt, terrainHeightAt } from '../game/world/heightfield';
-import { MARINA_LINES, NIKITA_LINES, WORKSHOP_LINES } from '../data/quests';
+import {
+  MARINA_LINES,
+  NIKITA_LINES,
+  QUEST_STAGE_SECOND_BUSINESS,
+  QUEST_STAGE_SPECIALTY,
+  WORKSHOP_LINES,
+} from '../data/quests';
 import type {
   BusinessState,
   Character,
@@ -60,10 +66,14 @@ import {
   calculateVillageScore,
   clamp,
   endMonth,
+  withQuestReward,
 } from '../systems/economy';
 import {
   chooseWorkshop,
   completeFirstDeal,
+  completeSecondBusiness,
+  completeSpecialty,
+  completeTycoon,
   markWorkshopSnack,
   talkToNikita,
   workshopFoodAvailable,
@@ -981,12 +991,26 @@ export const useGame = create<GameStore>((set, get) => {
       }
       const business = createBusiness(type, state.cycle);
       business.constructionEndsCycle = state.cycle;
-      const player: PlayerState = {
+      let player: PlayerState = {
         ...state.player,
         cash: state.player.cash - total,
         ap: state.player.ap - 1,
         freeLicense: false,
       };
+      let questMessage: string | null = null;
+      if (player.questStage === QUEST_STAGE_SPECIALTY) {
+        const quest = completeSpecialty(player, type);
+        if (quest.ok) {
+          player = quest.player;
+          questMessage = quest.message;
+        }
+      } else if (player.questStage === QUEST_STAGE_SECOND_BUSINESS) {
+        const quest = completeSecondBusiness(player, type);
+        if (quest.ok) {
+          player = quest.player;
+          questMessage = quest.message;
+        }
+      }
       const plots: Record<string, PlotState> = {
         ...state.plots,
         [plotId]: {
@@ -1000,6 +1024,10 @@ export const useGame = create<GameStore>((set, get) => {
         'good',
       );
       sfx('build');
+      if (questMessage) {
+        notify(questMessage, 'quest');
+        sfx('quest');
+      }
       persist();
     },
 
@@ -1415,14 +1443,26 @@ export const useGame = create<GameStore>((set, get) => {
         slept,
         sleepEnergy,
       });
+      let player = result.player;
+      let summary = result.summary;
+      const tycoon = completeTycoon(player, summary.capital);
+      if (tycoon.ok) {
+        player = tycoon.player;
+        summary = withQuestReward(
+          summary,
+          tycoon.reward,
+          'Квест «Хозяин долины» — награда',
+          calculateCapital(player.cash, result.plots),
+        );
+      }
       const final = state.cycle >= state.maxCycles;
       set({
         cycle: final ? state.cycle : state.cycle + 1,
         cycleTime: 0,
-        player: result.player,
+        player,
         plots: result.plots,
         villageScore: result.villageScore,
-        summary: result.summary,
+        summary,
         summaryFinal: final,
         overlay: 'summary',
         dialogue: null,
@@ -1431,6 +1471,10 @@ export const useGame = create<GameStore>((set, get) => {
       });
       resetRuntime();
       sfx('month');
+      if (tycoon.ok) {
+        notify(tycoon.message, 'quest');
+        sfx('quest');
+      }
       persist();
     },
 

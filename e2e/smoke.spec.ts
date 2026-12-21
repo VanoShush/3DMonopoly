@@ -2,7 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 declare global {
   interface Window {
-    __VALLEY_GAME__?: { getState: () => any };
+    __VALLEY_GAME__?: {
+      getState: () => any;
+      setState: (partial: any) => void;
+    };
     __VALLEY_SCENE__?: {
       getPosition: () => { x: number; y: number; z: number };
       teleport: (x: number, z: number, yaw?: number) => void;
@@ -482,5 +485,106 @@ test.describe('Долина Магнатов — вертикальный сре
     expect(state.ownedPlots).toBe(0);
     expect(state.questStage).toBe(0);
     expect(state.deaths).toBe(1);
+  });
+
+  test('строит пекарню и бар, получает награды и завершает квест на капитал', async ({
+    page,
+  }) => {
+    await resetStorage(page);
+    await startNewGame(page);
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      const current = store.getState();
+      store.setState({
+        player: {
+          ...current.player,
+          cash: 9000,
+          ap: 2,
+          questStage: 3,
+        },
+        plots: {
+          ...current.plots,
+          p0: { ...current.plots.p0, ownerId: current.player.id },
+          p2: { ...current.plots.p2, ownerId: current.player.id },
+        },
+      });
+    });
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().inspectPlot('p0');
+    });
+    await page.getByRole('button', { name: 'Строить · $2 750' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Стройка идёт' }),
+    ).toBeVisible();
+
+    let result = await page.evaluate(() => {
+      const state = window.__VALLEY_GAME__!.getState();
+      return {
+        stage: state.player.questStage,
+        cash: state.player.cash,
+        business: state.plots.p0.business?.type,
+      };
+    });
+    expect(result).toEqual({
+      stage: 4,
+      cash: 7450,
+      business: 'bakery',
+    });
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().inspectPlot('p2');
+    });
+    await page.getByRole('button', { name: 'Строить · $3 700' }).click();
+
+    result = await page.evaluate(() => {
+      const state = window.__VALLEY_GAME__!.getState();
+      return {
+        stage: state.player.questStage,
+        cash: state.player.cash,
+        business: state.plots.p2.business?.type,
+      };
+    });
+    expect(result).toEqual({
+      stage: 5,
+      cash: 5250,
+      business: 'bar',
+    });
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      const current = store.getState();
+      store.setState({
+        player: { ...current.player, cash: 10000 },
+      });
+      store.getState().finishMonth(true, 100);
+    });
+
+    await expect(
+      page.getByRole('dialog', { name: /Итоги месяца/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('cell', { name: /Хозяин долины/ }),
+    ).toBeVisible();
+
+    const summary = await page.evaluate(() => {
+      const state = window.__VALLEY_GAME__!.getState();
+      return {
+        stage: state.player.questStage,
+        reward: state.summary?.lines.find((line: { name: string }) =>
+          line.name.includes('Хозяин долины'),
+        ),
+      };
+    });
+    expect(summary.stage).toBe(6);
+    expect(summary.reward).toEqual({
+      name: 'Квест «Хозяин долины» — награда',
+      revenue: 2500,
+      expenses: 0,
+      net: 2500,
+    });
+
+    await page.getByRole('button', { name: 'Продолжить' }).click();
   });
 });
