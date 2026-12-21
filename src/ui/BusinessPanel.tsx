@@ -12,8 +12,10 @@ import {
 } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
 import type { PriceLevel } from '../data/types';
+import { activeBusinessTypes } from '../systems/economy';
 import { useGame } from '../store/gameStore';
 import { formatMoney, formatSignedMoney } from '../utils/format';
+import { synergyCopy } from './synergyText';
 
 interface BusinessPanelProps {
   plotId: string;
@@ -29,6 +31,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const def = PLOT_BY_ID[plotId];
   const plot = useGame((state) => state.plots[plotId]);
   const player = useGame((state) => state.player);
+  const plots = useGame((state) => state.plots);
   const cycle = useGame((state) => state.cycle);
   const upgradeBusiness = useGame((state) => state.upgradeBusiness);
   const repairBusiness = useGame((state) => state.repairBusiness);
@@ -60,6 +63,10 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const sleepPrice = playerSleepPrice(business.priceLevel);
   const canEat = business.open && !constructing && player.hunger < 100;
   const canSleep = business.open && !constructing;
+  const synergy = synergyCopy(
+    business.type,
+    activeBusinessTypes(plots, player.id),
+  );
 
   return (
     <div className="business-panel">
@@ -122,6 +129,27 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
         <div className="callout">
           Стройка завершится с концом текущего месяца. Первую выручку вы
           получите через месяц.
+        </div>
+      )}
+
+      {synergy && (
+        <div
+          className={`business-synergy ${
+            synergy.active ? 'is-active' : ''
+          }`}
+        >
+          <div>
+            <p className="eyebrow">Синергия</p>
+            <h4>{synergy.title}</h4>
+            <p className="muted">{synergy.detail}</p>
+          </div>
+          <span
+            className={`business-synergy__state ${
+              synergy.active ? 'is-active' : ''
+            }`}
+          >
+            {synergy.active ? 'активна' : 'не активна'}
+          </span>
         </div>
       )}
 

@@ -587,4 +587,31 @@ test.describe('Долина Магнатов — вертикальный сре
 
     await page.getByRole('button', { name: 'Продолжить' }).click();
   });
+
+  test('меню, карта и журнал показывают новый объём', async ({ page }) => {
+    await resetStorage(page);
+    await expect(page.locator('.menu-tags')).toContainText('40 участков');
+    await expect(page.locator('.menu-tags')).toContainText('5 бизнесов');
+    await startNewGame(page);
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      const current = store.getState();
+      store.setState({
+        plots: {
+          ...current.plots,
+          p0: { ...current.plots.p0, ownerId: current.player.id },
+        },
+      });
+    });
+
+    await page.getByRole('button', { name: /Карта/ }).click();
+    await expect(page.locator('.map-stats')).toContainText('1 / 40');
+    await expect(page.getByText(/Phase 1 · 40 участков/)).toBeVisible();
+    await page.getByRole('button', { name: /Вернуться в деревню/ }).click();
+
+    await page.getByRole('button', { name: /Журнал/ }).click();
+    await expect(page.getByText('Выполнено: 0 из 6')).toBeVisible();
+    await expect(page.getByText('Хозяин долины')).toBeVisible();
+  });
 });

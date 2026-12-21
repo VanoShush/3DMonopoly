@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DURATION_OPTIONS } from '../data/balance';
+import { PLOT_DEFS } from '../data/plots';
 import type { Character, DeathMode } from '../data/types';
 import { useGame } from '../store/gameStore';
 
@@ -69,8 +70,8 @@ export function MainMenu() {
             дешевеет, а у вас есть две руки, $1 500 и целая долина возможностей.
           </p>
           <div className="menu-tags">
-            <span>30 участков</span>
-            <span>3 бизнеса</span>
+            <span>{PLOT_DEFS.length} участков</span>
+            <span>5 бизнесов</span>
             <span>8 минут = месяц</span>
             <span>2 AP в месяц</span>
           </div>
@@ -152,7 +153,7 @@ export function MainMenu() {
                 <span>03</span>
                 <div>
                   <strong>Постройте бизнес</strong>
-                  <p>Кофейня, магазин или отель. Наймите сотрудника.</p>
+                  <p>Кофейня, магазин, отель, пекарня или бар. Наймите сотрудника.</p>
                 </div>
               </li>
               <li>

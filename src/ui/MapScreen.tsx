@@ -20,6 +20,7 @@ import {
 import { calculateCapital } from '../systems/economy';
 import { useGame } from '../store/gameStore';
 import { formatMoney, plural } from '../utils/format';
+import { BUSINESS_LETTER } from './businessVisuals';
 import { Overlay } from './Overlay';
 
 const MAP_MIN_X = WORLD_BOUNDS.minX - 4;
@@ -40,8 +41,6 @@ function pathFrom(points: Array<[number, number]>): string {
     .map(([x, z], index) => `${index === 0 ? 'M' : 'L'} ${mapX(x)} ${mapY(z)}`)
     .join(' ');
 }
-
-const BUSINESS_LETTER = { cafe: 'К', shop: 'М', hotel: 'О' } as const;
 
 const ROAD_COLORS: Record<string, { casing: string; fill: string }> = {
   road: { casing: '#5e594b', fill: '#a9a088' },
@@ -465,7 +464,7 @@ export function MapScreen() {
             </text>
 
             <text x={MAP_PAD} y={MAP_SIZE - 10} fontSize={10} fill="rgba(244, 232, 202, 0.55)">
-              Phase 1 · 30 участков · {cycle} месяц
+              Phase 1 · {PLOT_DEFS.length} участков · {cycle} месяц
             </text>
           </svg>
 
@@ -486,7 +485,7 @@ export function MapScreen() {
             </div>
             <div>
               <span>Участки</span>
-              <b>{owned.length} / 30</b>
+              <b>{owned.length} / {PLOT_DEFS.length}</b>
             </div>
             <div>
               <span>Бизнесы</span>

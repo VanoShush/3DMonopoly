@@ -7,7 +7,7 @@ import {
   WORKSHOP_POSITION,
   plotCorners,
 } from '../data/plots';
-import { activeQuest } from '../data/quests';
+import { QUESTS, activeQuest } from '../data/quests';
 import {
   BRIDGE,
   LAKE,
@@ -16,6 +16,7 @@ import {
   WORLD_BOUNDS,
 } from '../data/world';
 import { useGame } from '../store/gameStore';
+import { BUSINESS_MAP_COLOR } from './businessVisuals';
 import {
   clockLabel,
   dayPart,
@@ -181,12 +182,7 @@ function Minimap() {
         context.lineWidth = 1;
         context.stroke();
         if (plot.business) {
-          context.fillStyle =
-            plot.business.type === 'cafe'
-              ? '#e2b065'
-              : plot.business.type === 'shop'
-                ? '#b9cd84'
-                : '#a9c7df';
+          context.fillStyle = BUSINESS_MAP_COLOR[plot.business.type];
           context.beginPath();
           context.arc(
             mapX(plotDef.x),
@@ -345,7 +341,7 @@ export function Hud() {
           <div className="quest-card__head">
             <span className="eyebrow">Личный сюжет</span>
             <span className="quest-step">
-              {Math.min(3, player.questStage + 1)}/3
+              {Math.min(QUESTS.length, player.questStage + 1)}/{QUESTS.length}
             </span>
           </div>
           <h3>{quest?.title ?? 'Свободная игра'}</h3>

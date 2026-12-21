@@ -7,8 +7,10 @@ import {
   licenseCost,
 } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
+import { activeBusinessTypes } from '../systems/economy';
 import { useGame } from '../store/gameStore';
 import { formatMoney } from '../utils/format';
+import { synergyCopy } from './synergyText';
 
 interface BuildPanelProps {
   plotId: string;
@@ -20,6 +22,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
   const player = useGame((state) => state.player);
   const buildBusiness = useGame((state) => state.buildBusiness);
   const plot = plots[plotId];
+  const activeTypes = activeBusinessTypes(plots, player.id);
 
   if (!def || !plot) return null;
 
@@ -55,6 +58,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
               : !affordable
                 ? `Не хватает ${formatMoney(total - player.cash)}`
                 : null;
+          const synergy = synergyCopy(business.type, activeTypes);
 
           return (
             <article className={`build-card ${disabled ? 'is-disabled' : ''}`} key={business.type}>
@@ -81,6 +85,15 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
                       ? ' Средний формат.'
                       : ' Крупный объект.'}
                 </p>
+                {synergy && (
+                  <p
+                    className={`build-card__synergy ${
+                      synergy.active ? 'is-active' : ''
+                    }`}
+                  >
+                    <strong>{synergy.title}</strong> {synergy.detail}
+                  </p>
+                )}
                 <dl className="mini-stats">
                   <div>
                     <dt>Стройка</dt>
