@@ -17,6 +17,7 @@ import {
 } from '../data/world';
 import { useGame } from '../store/gameStore';
 import { BUSINESS_MAP_COLOR } from './businessVisuals';
+import { TutorialCard } from './TutorialCard';
 import {
   clockLabel,
   dayPart,
@@ -286,6 +287,8 @@ export function Hud() {
         className="hud-vignette"
         style={{ opacity: Math.max(0, (45 - player.health) / 100) }}
       />
+
+      <TutorialCard />
 
       <div className="hud-top-left">
         <div className="hud-player">

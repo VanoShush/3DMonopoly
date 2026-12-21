@@ -45,7 +45,11 @@ import {
   QUEST_STAGE_SPECIALTY,
   WORKSHOP_LINES,
 } from '../data/quests';
-import { TUTORIAL_COMPLETE, TUTORIAL_START } from '../data/tutorial';
+import {
+  TUTORIAL_COMPLETE,
+  TUTORIAL_START,
+  TUTORIAL_WALK_DISTANCE,
+} from '../data/tutorial';
 import type {
   BusinessState,
   Character,
@@ -97,6 +101,7 @@ import {
   saveGameRecord,
 } from '../systems/save';
 import { computeNearby, sameNearby } from '../systems/interaction';
+import { resolveTutorialStep, sanitizeTutorialStep } from '../systems/tutorial';
 import { formatMoney, monthLabel } from '../utils/format';
 import { resolveQuality } from '../game/scene/quality';
 
@@ -128,12 +133,18 @@ let pendingTime = 0;
 let pendingHunger = 0;
 let pendingEnergy = 0;
 let flushTimer = 0;
+let tutorialWalk = 0;
+let tutorialLastX: number | null = null;
+let tutorialLastZ: number | null = null;
 
 function resetRuntime(): void {
   pendingTime = 0;
   pendingHunger = 0;
   pendingEnergy = 0;
   flushTimer = 0;
+  tutorialWalk = 0;
+  tutorialLastX = null;
+  tutorialLastZ = null;
 }
 
 function finiteNumber(value: unknown): number | null {
@@ -244,12 +255,6 @@ function hydratePlots(raw: Record<string, PlotState>): Record<string, PlotState>
   return plots;
 }
 
-function sanitizeTutorialStepValue(raw: unknown): number {
-  const value = finiteNumber(raw);
-  if (value === null) return TUTORIAL_COMPLETE;
-  return clamp(Math.round(value), 0, TUTORIAL_COMPLETE);
-}
-
 export function hydratePlayer(raw: PlayerState): PlayerState {
   const base = makeEmptyPlayer();
   const x = Number(raw.x);
@@ -279,7 +284,7 @@ export function hydratePlayer(raw: PlayerState): PlayerState {
     health: clamp(raw.health ?? START_HEALTH, 1, 100),
     hunger: clamp(raw.hunger ?? START_HUNGER, 0, 100),
     energy: clamp(raw.energy ?? START_ENERGY, 0, 100),
-    tutorialStep: sanitizeTutorialStepValue(raw.tutorialStep),
+    tutorialStep: sanitizeTutorialStep(raw.tutorialStep),
     rewardedAdCycle:
       rewardedAdCycle !== null ? Math.round(rewardedAdCycle) : null,
   };
@@ -338,6 +343,7 @@ export interface GameStore {
 
   setAudioMuted: (muted: boolean) => void;
   requestRewardedAd: () => Promise<void>;
+  completeTutorialStep: () => void;
   notify: (text: string, tone?: Toast['tone']) => void;
   refreshSaveInfo: () => Promise<void>;
   saveNow: () => Promise<void>;
@@ -466,6 +472,17 @@ export const useGame = create<GameStore>((set, get) => {
     return { player: result.player, message: result.message };
   }
 
+  function withTutorial(player: PlayerState, walked = tutorialWalk): PlayerState {
+    const plots = get().plots;
+    const step = resolveTutorialStep(player.tutorialStep, {
+      questStage: player.questStage,
+      ownedPlots: ownedPlotCount(plots),
+      ownedBusinesses: ownedBusinessCount(plots),
+      walked,
+    });
+    return step === player.tutorialStep ? player : { ...player, tutorialStep: step };
+  }
+
   return {
     screen: 'menu',
     cycle: 1,
@@ -530,6 +547,21 @@ export const useGame = create<GameStore>((set, get) => {
       } finally {
         set({ adBusy: false });
       }
+    },
+
+    completeTutorialStep: () => {
+      const state = get();
+      if (state.player.tutorialStep >= TUTORIAL_COMPLETE) return;
+      const base: PlayerState = {
+        ...state.player,
+        tutorialStep: state.player.tutorialStep + 1,
+      };
+      const player = withTutorial(base, 0);
+      tutorialWalk = 0;
+      tutorialLastX = null;
+      tutorialLastZ = null;
+      set({ player });
+      persist();
     },
 
     notify,
@@ -677,6 +709,36 @@ export const useGame = create<GameStore>((set, get) => {
       if (initial.screen !== 'game' || initial.overlay !== null) return;
       const step = Math.min(dt, 0.1);
       if (step <= 0) return;
+
+      if (initial.player.tutorialStep === 0) {
+        if (tutorialLastX === null || tutorialLastZ === null) {
+          tutorialLastX = pose.x;
+          tutorialLastZ = pose.z;
+        } else {
+          const dx = pose.x - tutorialLastX;
+          const dz = pose.z - tutorialLastZ;
+          tutorialLastX = pose.x;
+          tutorialLastZ = pose.z;
+          if (pose.moving) {
+            const distance = Math.hypot(dx, dz);
+            if (distance < 5) tutorialWalk += distance;
+          }
+        }
+        if (tutorialWalk >= TUTORIAL_WALK_DISTANCE) {
+          const current = get();
+          const next = withTutorial(current.player, tutorialWalk);
+          if (next !== current.player) {
+            set({ player: next });
+            tutorialWalk = 0;
+            tutorialLastX = pose.x;
+            tutorialLastZ = pose.z;
+          }
+        }
+      } else if (tutorialWalk !== 0 || tutorialLastX !== null || tutorialLastZ !== null) {
+        tutorialWalk = 0;
+        tutorialLastX = null;
+        tutorialLastZ = null;
+      }
 
       pendingTime += step;
       if (pose.moving) {
@@ -994,7 +1056,7 @@ export const useGame = create<GameStore>((set, get) => {
           return;
         }
         set({
-          player: result.player,
+          player: withTutorial(result.player),
           dialogue: {
             speaker: 'Никита',
             lines: [
@@ -1020,7 +1082,7 @@ export const useGame = create<GameStore>((set, get) => {
         }
         let player = result.player;
         const deal = maybeFinishFirstDeal(player);
-        player = deal.player;
+        player = withTutorial(deal.player);
         const lines = [result.message];
         if (deal.message) lines.push(deal.message);
         if (choice === 'restore') {
@@ -1081,8 +1143,8 @@ export const useGame = create<GameStore>((set, get) => {
       notify(`Участок №${def.index + 1} куплен за ${formatMoney(def.price)}.`, 'good');
       sfx('cash');
       const deal = maybeFinishFirstDeal(player);
-      if (deal.player !== player) {
-        player = deal.player;
+      player = withTutorial(deal.player);
+      if (player !== get().player) {
         set({ player });
       }
       persist();
@@ -1148,6 +1210,11 @@ export const useGame = create<GameStore>((set, get) => {
         },
       };
       set({ player, ...withScore(plots), selectedPlotId: plotId });
+      const tutored = withTutorial(player);
+      if (tutored !== player) {
+        player = tutored;
+        set({ player });
+      }
       notify(
         `${businessDef.name}: стройка началась. Объект откроется в следующем месяце.`,
         'good',
@@ -1596,6 +1663,8 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
       });
       resetRuntime();
+      const tutored = withTutorial(get().player);
+      if (tutored !== get().player) set({ player: tutored });
       sfx('month');
       if (tycoon.ok) {
         notify(tycoon.message, 'quest');
