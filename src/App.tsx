@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { pointerUnlockRecently } from './game/player/ThirdPersonCamera';
 import { resumeAudio } from './systems/audio';
+import { musicMood, musicPlayer } from './systems/music';
 import { useGame } from './store/gameStore';
 import { GameView } from './ui/GameView';
 import { MainMenu } from './ui/MainMenu';
@@ -21,11 +22,36 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export default function App() {
   const screen = useGame((state) => state.screen);
   const overlay = useGame((state) => state.overlay);
+  const cycleTime = useGame((state) => state.cycleTime);
+  const musicVolume = useGame((state) => state.settings.musicVolume);
+
+  const mood = musicMood(screen, cycleTime);
+  const ducked = overlay !== null;
+
+  useEffect(() => {
+    musicPlayer.setMood(mood);
+    musicPlayer.setVolume(musicVolume);
+    musicPlayer.setDucked(ducked);
+  }, [mood, musicVolume, ducked]);
 
   useEffect(() => {
     void useGame.getState().refreshSaveInfo();
-    const onFirstPointer = () => resumeAudio();
-    document.addEventListener('pointerdown', onFirstPointer, { once: true });
+
+    let audioStarted = false;
+    const startAudio = () => {
+      if (audioStarted) return;
+      audioStarted = true;
+      resumeAudio();
+      musicPlayer.start();
+      document.removeEventListener('pointerdown', startAudio);
+      window.removeEventListener('keydown', startAudio);
+    };
+    document.addEventListener('pointerdown', startAudio);
+    window.addEventListener('keydown', startAudio);
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
+      (window as unknown as { __VALLEY_MUSIC__?: unknown }).__VALLEY_MUSIC__ =
+        musicPlayer;
+    }
 
     const saveIfNeeded = () => {
       const state = useGame.getState();
@@ -38,7 +64,8 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      document.removeEventListener('pointerdown', onFirstPointer);
+      document.removeEventListener('pointerdown', startAudio);
+      window.removeEventListener('keydown', startAudio);
       window.removeEventListener('beforeunload', saveIfNeeded);
       document.removeEventListener('visibilitychange', onVisibility);
     };
