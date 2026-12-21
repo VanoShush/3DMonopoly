@@ -1,7 +1,10 @@
 export const QUEST_STAGE_TALK_NIKITA = 0;
 export const QUEST_STAGE_WORKSHOP = 1;
 export const QUEST_STAGE_BUY_PLOT = 2;
-export const QUEST_STAGE_DONE = 3;
+export const QUEST_STAGE_SPECIALTY = 3;
+export const QUEST_STAGE_SECOND_BUSINESS = 4;
+export const QUEST_STAGE_CAPITAL = 5;
+export const QUEST_STAGE_DONE = 6;
 
 export interface QuestDef {
   id: string;
@@ -33,6 +36,28 @@ export const QUESTS: QuestDef[] = [
     objective: 'Купите участок',
     rewardText: '$700 + бесплатная лицензия',
   },
+  {
+    id: 'specialty',
+    title: 'Свежий хлеб или вечерний свет',
+    description: 'Постройте пекарню или бар — деревне нужна новая точка притяжения.',
+    objective: 'Постройте пекарню или бар',
+    rewardText: '$1 200',
+  },
+  {
+    id: 'second_business',
+    title: 'Вторая точка',
+    description:
+      'Постройте второй из двух новых бизнесов: пекарню после бара или бар после пекарни.',
+    objective: 'Постройте второй новый бизнес',
+    rewardText: '$1 500',
+  },
+  {
+    id: 'tycoon',
+    title: 'Хозяин долины',
+    description: 'Достигните капитала $10 000 и закрепите успех.',
+    objective: 'Достигните капитала $10 000',
+    rewardText: '$2 500',
+  },
 ];
 
 export function activeQuest(stage: number): QuestDef | null {
@@ -63,4 +88,6 @@ export const MARINA_LINES = [
   'Я Марина, помощница мэра. Слежу за лицензиями и участками.',
   'Купишь участок — получишь лицензию на первый бизнес бесплатно. Дальше лицензии дорожают.',
   'Если построишь кофейню, люди потянутся. Ну а отель — это уже серьёзно.',
+  'Пекарня снабжает кофейни свежей выпечкой: их выручка растёт на 10%.',
+  'Бар собирает вечерних гостей, а отели рядом получают +10% выручки.',
 ];

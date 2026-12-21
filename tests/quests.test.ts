@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { QUEST_REWARDS } from '../src/data/balance';
+import { FINAL_CAPITAL_TARGET, QUEST_REWARDS } from '../src/data/balance';
+import { activeQuest } from '../src/data/quests';
 import {
   chooseWorkshop,
   completeFirstDeal,
+  completeSecondBusiness,
+  completeSpecialty,
+  completeTycoon,
   markWorkshopSnack,
   talkToNikita,
   workshopFoodAvailable,
@@ -123,5 +127,106 @@ describe('workshop snacks', () => {
       ),
     ).toBe(false);
     expect(workshopFoodAvailable(makeTestPlayer(), 4)).toBe(false);
+  });
+});
+
+describe('квесты 3–5', () => {
+  it('принимает пекарню или бар на стадии 3 и платит $1 200', () => {
+    const bakery = completeSpecialty(
+      makeTestPlayer({ cash: 500, questStage: 3 }),
+      'bakery',
+    );
+    expect(bakery.ok).toBe(true);
+    expect(bakery.player.cash).toBe(500 + QUEST_REWARDS.specialty);
+    expect(bakery.player.questStage).toBe(4);
+    expect(bakery.player.questFlags.specialty).toBe('bakery');
+
+    const bar = completeSpecialty(
+      makeTestPlayer({ cash: 500, questStage: 3 }),
+      'bar',
+    );
+    expect(bar.ok).toBe(true);
+    expect(bar.player.questFlags.specialty).toBe('bar');
+    expect(bar.player.questStage).toBe(4);
+  });
+
+  it('не двигает квест от кофейни, магазина или отеля', () => {
+    for (const type of ['cafe', 'shop', 'hotel'] as const) {
+      const result = completeSpecialty(
+        makeTestPlayer({ questStage: 3 }),
+        type,
+      );
+      expect(result.ok).toBe(false);
+      expect(result.player.questStage).toBe(3);
+    }
+  });
+
+  it('принимает второй новый бизнес в любом порядке', () => {
+    const afterBakery = completeSecondBusiness(
+      makeTestPlayer({
+        cash: 100,
+        questStage: 4,
+        questFlags: { specialty: 'bakery' },
+      }),
+      'bar',
+    );
+    expect(afterBakery.ok).toBe(true);
+    expect(afterBakery.player.cash).toBe(100 + QUEST_REWARDS.secondBusiness);
+    expect(afterBakery.player.questStage).toBe(5);
+    expect(afterBakery.player.questFlags.secondBusiness).toBe('done');
+
+    const afterBar = completeSecondBusiness(
+      makeTestPlayer({
+        cash: 100,
+        questStage: 4,
+        questFlags: { specialty: 'bar' },
+      }),
+      'bakery',
+    );
+    expect(afterBar.ok).toBe(true);
+    expect(afterBar.player.questStage).toBe(5);
+  });
+
+  it('не принимает повторную стройку того же типа', () => {
+    const result = completeSecondBusiness(
+      makeTestPlayer({
+        questStage: 4,
+        questFlags: { specialty: 'bakery' },
+      }),
+      'bakery',
+    );
+    expect(result.ok).toBe(false);
+    expect(result.player.questStage).toBe(4);
+    expect(result.message).toContain('второй');
+  });
+
+  it('даёт награду за капитал только на стадии 5 и при $10 000', () => {
+    const early = completeTycoon(
+      makeTestPlayer({ questStage: 4 }),
+      20000,
+    );
+    expect(early.ok).toBe(false);
+
+    const poor = completeTycoon(
+      makeTestPlayer({ cash: 100, questStage: 5 }),
+      FINAL_CAPITAL_TARGET - 1,
+    );
+    expect(poor.ok).toBe(false);
+    expect(poor.player.questStage).toBe(5);
+
+    const rich = completeTycoon(
+      makeTestPlayer({ cash: 100, questStage: 5 }),
+      FINAL_CAPITAL_TARGET,
+    );
+    expect(rich.ok).toBe(true);
+    expect(rich.player.cash).toBe(100 + QUEST_REWARDS.tycoon);
+    expect(rich.player.questStage).toBe(6);
+    expect(rich.player.questFlags.tycoon).toBe('done');
+  });
+
+  it('показывает старый сейв на стадии 3 как новый квест', () => {
+    expect(activeQuest(3)?.id).toBe('specialty');
+    expect(activeQuest(4)?.id).toBe('second_business');
+    expect(activeQuest(5)?.id).toBe('tycoon');
   });
 });
