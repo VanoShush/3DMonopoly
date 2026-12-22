@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 470" width="800" height="470">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3ea6ec"/>
+      <stop offset="0.5" stop-color="#84cdf1"/>
+      <stop offset="0.76" stop-color="#ffdfae"/>
+      <stop offset="1" stop-color="#ffd196"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff0c2" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#ffe2a0" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffe2a0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#11221a" stop-opacity="0.98"/>
+      <stop offset="0.32" stop-color="#14271d" stop-opacity="0.96"/>
+      <stop offset="0.5" stop-color="#173024" stop-opacity="0.82"/>
+      <stop offset="0.64" stop-color="#1a3325" stop-opacity="0.4"/>
+      <stop offset="0.74" stop-color="#1c3828" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="goldGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f2c46d" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#f2c46d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldText" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe8ad"/>
+      <stop offset="0.55" stop-color="#f8cb74"/>
+      <stop offset="1" stop-color="#eeb044"/>
+    </linearGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.46" r="0.8">
+      <stop offset="0.66" stop-color="#102218" stop-opacity="0"/>
+      <stop offset="1" stop-color="#102218" stop-opacity="0.32"/>
+    </radialGradient>
+    <g id="pine">
+      <rect x="-4" y="-14" width="8" height="16" rx="2" fill="#7a4e30"/>
+      <polygon points="0,-64 -20,-22 20,-22" fill="#2e7d4f"/>
+      <polygon points="0,-64 20,-22 2,-22" fill="#256b43"/>
+      <polygon points="0,-88 -16,-46 16,-46" fill="#38905a"/>
+      <polygon points="0,-88 16,-46 2,-46" fill="#2c7c4c"/>
+      <polygon points="0,-108 -12,-72 12,-72" fill="#47a367"/>
+      <polygon points="0,-108 12,-72 2,-72" fill="#398b58"/>
+    </g>
+    <g id="cloud">
+      <rect x="-52" y="-4" width="92" height="24" rx="12" fill="#fff8ea"/>
+      <circle cx="-32" cy="-2" r="18" fill="#fff8ea"/>
+      <circle cx="-6" cy="-12" r="24" fill="#fff8ea"/>
+      <circle cx="22" cy="-5" r="19" fill="#fff8ea"/>
+      <rect x="-52" y="12" width="92" height="8" rx="4" fill="#e3edf2" opacity="0.85"/>
+    </g>
+    <path id="river" d="M 596 336 C 630 352 648 378 632 402 C 616 426 640 450 676 458 C 708 465 732 476 746 498"/>
+    <path id="road" d="M 512 352 C 476 372 448 404 434 432 C 420 458 404 472 396 498"/>
+  </defs>
+
+  <!-- Небо и солнце -->
+  <rect width="800" height="470" fill="url(#sky)"/>
+  <circle cx="672" cy="104" r="142" fill="url(#sunGlow)"/>
+  <circle cx="672" cy="104" r="62" fill="#ffe6a0"/>
+  <circle cx="672" cy="104" r="48" fill="#fff3c9"/>
+  <use href="#cloud" transform="translate(548 64) scale(0.58)" opacity="0.92"/>
+  <use href="#cloud" transform="translate(752 188) scale(0.5)" opacity="0.9"/>
+  <g stroke="#35576b" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.55">
+    <path d="M 492 132 q 5 -6 10 0 q 5 -6 10 0"/>
+    <path d="M 520 118 q 4 -5 8 0 q 4 -5 8 0"/>
+  </g>
+
+  <!-- Горы -->
+  <polygon points="292,322 356,224 420,322" fill="#7fb0a2"/>
+  <polygon points="424,322 520,170 618,322" fill="#6a9e95"/>
+  <polygon points="520,170 618,322 552,322" fill="#89bcae"/>
+  <polygon points="424,322 520,170 474,322" fill="#7db1a3"/>
+  <polygon points="592,326 678,190 768,326" fill="#5d9088"/>
+  <polygon points="678,190 768,326 704,326" fill="#7eb0a2"/>
+
+  <!-- Холмы -->
+  <path d="M -20 332 C 120 272 260 272 380 312 C 480 344 620 324 820 294 L 820 500 L -20 500 Z" fill="#7cc45a"/>
+  <path d="M -20 332 C 120 272 260 272 380 312 C 300 298 130 296 -20 354 Z" fill="#98d76d" opacity="0.7"/>
+  <path d="M 340 402 C 440 344 640 324 820 342 L 820 500 L 330 500 Z" fill="#69b456"/>
+
+  <!-- Река -->
+  <use href="#river" fill="none" stroke="#2a90b8" stroke-width="58" stroke-linecap="round"/>
+  <use href="#river" fill="none" stroke="#3fc3d6" stroke-width="48" stroke-linecap="round"/>
+  <use href="#river" fill="none" stroke="#86e6ef" stroke-width="18" stroke-linecap="round" transform="translate(-5 -4)" opacity="0.9"/>
+  <use href="#river" fill="none" stroke="#effdff" stroke-width="5" stroke-linecap="round" stroke-dasharray="18 34" transform="translate(6 5)" opacity="0.85"/>
+
+  <!-- Дорога -->
+  <use href="#road" fill="none" stroke="#cfa978" stroke-width="32" stroke-linecap="round"/>
+  <use href="#road" fill="none" stroke="#e6d2a5" stroke-width="24" stroke-linecap="round"/>
+  <use href="#road" fill="none" stroke="#c6a877" stroke-width="5" stroke-linecap="round" stroke-dasharray="10 18" opacity="0.8"/>
+
+  <!-- Домики -->
+  <!-- Дальний домик справа -->
+  <g>
+    <rect x="766" y="312" width="38" height="30" fill="#ffe9bd"/>
+    <polygon points="758,315 785,288 812,315" fill="#ef7d6a"/>
+    <polygon points="785,288 812,315 785,315" fill="#d3655a"/>
+    <rect x="774" y="322" width="11" height="12" rx="2" fill="#ffd27a" stroke="#a86b42" stroke-width="2"/>
+  </g>
+
+  <!-- Домик с бирюзовой крышей -->
+  <g>
+    <rect x="690" y="314" width="52" height="34" fill="#f2cf94"/>
+    <rect x="728" y="314" width="14" height="34" fill="#dcb77c"/>
+    <polygon points="682,318 716,284 750,318" fill="#2fa7a0"/>
+    <polygon points="716,284 750,318 716,318" fill="#24857f"/>
+    <rect x="700" y="324" width="13" height="14" rx="2" fill="#ffd27a" stroke="#a86b42" stroke-width="2"/>
+    <path d="M 706.5 324 V 338 M 700 331 H 713" stroke="#a86b42" stroke-width="1.4"/>
+    <rect x="722" y="330" width="11" height="18" rx="2" fill="#8e5038"/>
+  </g>
+
+  <!-- Домик с красной крышей слева -->
+  <g>
+    <rect x="526" y="274" width="10" height="18" fill="#8e5038"/>
+    <rect x="524" y="272" width="14" height="5" rx="2" fill="#b86a4d"/>
+    <circle cx="532" cy="262" r="5" fill="#fff8ea" opacity="0.8"/>
+    <circle cx="539" cy="250" r="7" fill="#fff8ea" opacity="0.74"/>
+    <rect x="478" y="308" width="60" height="38" fill="#fff4dc"/>
+    <rect x="524" y="308" width="14" height="38" fill="#f1e2c2"/>
+    <polygon points="468,312 508,272 548,312" fill="#e2674a"/>
+    <polygon points="508,272 548,312 508,312" fill="#c9563d"/>
+    <rect x="488" y="320" width="15" height="16" rx="2" fill="#ffd27a" stroke="#6e452c" stroke-width="2.2"/>
+    <path d="M 495.5 320 V 336 M 488 328 H 503" stroke="#6e452c" stroke-width="1.5"/>
+    <rect x="510" y="324" width="14" height="22" rx="2" fill="#a86b42"/>
+    <circle cx="520" cy="335" r="1.7" fill="#ffd98a"/>
+  </g>
+
+  <!-- Ратуша -->
+  <g>
+    <line x1="603" y1="226" x2="603" y2="196" stroke="#6e452c" stroke-width="3"/>
+    <polygon points="605,196 632,203 605,211" fill="#f2b544"/>
+    <rect x="554" y="268" width="98" height="74" fill="#ffe9bd"/>
+    <rect x="634" y="268" width="18" height="74" fill="#ecd0a0"/>
+    <polygon points="540,272 603,224 666,272" fill="#e2674a"/>
+    <polygon points="603,224 666,272 603,272" fill="#c9563d"/>
+    <circle cx="603" cy="252" r="9" fill="#ffe9a8" stroke="#a86b42" stroke-width="2.4"/>
+    <path d="M 603 252 V 246 M 603 252 L 607 254" stroke="#6e452c" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="570" y="300" width="14" height="17" rx="2" fill="#ffd27a" stroke="#a86b42" stroke-width="2.2"/>
+    <path d="M 577 300 V 317 M 570 308.5 H 584" stroke="#a86b42" stroke-width="1.6"/>
+    <rect x="625" y="300" width="14" height="17" rx="2" fill="#ffd27a" stroke="#a86b42" stroke-width="2.2"/>
+    <path d="M 632 300 V 317 M 625 308.5 H 639" stroke="#a86b42" stroke-width="1.6"/>
+    <rect x="560" y="278" width="7" height="64" fill="#fff8e6"/>
+    <rect x="588" y="278" width="7" height="64" fill="#fff8e6"/>
+    <rect x="611" y="278" width="7" height="64" fill="#fff8e6"/>
+    <rect x="639" y="278" width="7" height="64" fill="#fff8e6"/>
+    <rect x="595" y="304" width="18" height="38" rx="2" fill="#6e452c"/>
+    <circle cx="609" cy="324" r="2" fill="#ffd98a"/>
+    <rect x="590" y="342" width="28" height="5" fill="#cfc4ae"/>
+    <rect x="586" y="347" width="36" height="4" fill="#b8ab93"/>
+  </g>
+
+  <!-- Деревья и кусты -->
+  <use href="#pine" transform="translate(452 368) scale(0.74)"/>
+  <use href="#pine" transform="translate(478 374) scale(0.54)"/>
+  <use href="#pine" transform="translate(544 372) scale(0.46)"/>
+  <use href="#pine" transform="translate(764 376) scale(0.7)"/>
+  <use href="#pine" transform="translate(788 360) scale(0.52)"/>
+  <g>
+    <circle cx="560" cy="358" r="10" fill="#4f9a45"/>
+    <circle cx="570" cy="362" r="6" fill="#62ad52"/>
+    <circle cx="662" cy="356" r="9" fill="#4f9a45"/>
+    <circle cx="671" cy="360" r="6" fill="#62ad52"/>
+  </g>
+
+  <!-- Передний план -->
+  <path d="M 330 500 C 420 444 540 444 640 456 C 710 464 770 448 830 436 L 830 500 Z" fill="#57a24d"/>
+  <path d="M 330 500 C 420 462 540 462 648 472 C 716 478 772 466 830 456 L 830 500 Z" fill="#4c9547"/>
+  <use href="#pine" transform="translate(486 478) scale(0.86)"/>
+  <use href="#pine" transform="translate(778 486) scale(0.92)"/>
+
+  <!-- Монеты и искры -->
+  <g transform="translate(586 430) scale(0.95)">
+    <rect x="-30" y="-8" width="60" height="14" rx="7" fill="#cf8f2d"/>
+    <ellipse cx="0" cy="-2" rx="30" ry="10" fill="#e8a83a"/>
+    <rect x="-30" y="-22" width="60" height="14" rx="7" fill="#d99a33"/>
+    <ellipse cx="0" cy="-16" rx="30" ry="10" fill="#f2b544"/>
+    <rect x="-30" y="-36" width="60" height="14" rx="7" fill="#e5a53a"/>
+    <ellipse cx="0" cy="-30" rx="30" ry="10" fill="#ffd98a"/>
+    <polygon points="0,-38 9,-30 0,-22 -9,-30" fill="#e8a83a"/>
+  </g>
+  <g fill="#fff3c4">
+    <path d="M 632 396 L 635 404 L 643 407 L 635 410 L 632 418 L 629 410 L 621 407 L 629 404 Z"/>
+    <path d="M 548 404 L 550 410 L 556 412 L 550 414 L 548 420 L 546 414 L 540 412 L 546 410 Z" opacity="0.9"/>
+    <circle cx="616" cy="444" r="2.6"/>
+    <circle cx="656" cy="442" r="2.2" opacity="0.85"/>
+  </g>
+
+  <!-- Виньетка -->
+  <rect width="800" height="470" fill="url(#vignette)"/>
+
+  <!-- Затемнение слева под текст -->
+  <rect width="800" height="470" fill="url(#leftShade)"/>
+  <circle cx="70" cy="70" r="300" fill="url(#goldGlow)"/>
+
+  <!-- Бренд и заголовок -->
+  <g>
+    <rect x="46" y="40" width="58" height="58" rx="16" fill="#e4c47c" fill-opacity="0.12" stroke="#e4c47c" stroke-opacity="0.6" stroke-width="2"/>
+    <text x="75" y="78" text-anchor="middle" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="800" font-size="24" letter-spacing="1" fill="#ffd98a">ДМ</text>
+    <text x="122" y="64" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="700" font-size="13.5" letter-spacing="3.6" fill="#f2c46d">ЭКОНОМИЧЕСКАЯ</text>
+    <text x="122" y="85" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="700" font-size="13.5" letter-spacing="3.6" fill="#f2c46d">ПЕСОЧНИЦА</text>
+
+    <text x="44" y="191" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="900" font-size="86" letter-spacing="-1" fill="#0b1711" opacity="0.55">ДОЛИНА</text>
+    <text x="44" y="187" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="900" font-size="86" letter-spacing="-1" fill="#f7edd6">ДОЛИНА</text>
+    <text x="44" y="276" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="900" font-size="86" letter-spacing="-1" fill="#0b1711" opacity="0.55">МАГНАТОВ</text>
+    <text x="44" y="272" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="900" font-size="86" letter-spacing="-1" fill="url(#goldText)">МАГНАТОВ</text>
+
+    <text x="47" y="314" font-family="Rubik, 'Segoe UI', sans-serif" font-weight="600" font-size="19" fill="#e7d8b4">3D-песочница в деревне Тихие Ключи</text>
+
+    <g font-family="Rubik, 'Segoe UI', sans-serif" font-weight="700" font-size="15" fill="#f4ead1">
+      <rect x="46" y="332" width="124" height="34" rx="17" fill="#f4ead1" fill-opacity="0.07" stroke="#ffecb4" stroke-opacity="0.32" stroke-width="1.2"/>
+      <text x="108" y="354" text-anchor="middle">40 участков</text>
+      <rect x="180" y="332" width="120" height="34" rx="17" fill="#f4ead1" fill-opacity="0.07" stroke="#ffecb4" stroke-opacity="0.32" stroke-width="1.2"/>
+      <text x="240" y="354" text-anchor="middle">5 бизнесов</text>
+      <rect x="310" y="332" width="118" height="34" rx="17" fill="#f4ead1" fill-opacity="0.07" stroke="#ffecb4" stroke-opacity="0.32" stroke-width="1.2"/>
+      <text x="369" y="354" text-anchor="middle">3D-долина</text>
+    </g>
+  </g>
+</svg>

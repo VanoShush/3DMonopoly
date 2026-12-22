@@ -1,7 +1,7 @@
 {
   "name": "valley-of-tycoons",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "Долина Магнатов — 3D-экономическая песочница",
   "scripts": {
@@ -10,7 +10,10 @@
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "screenshots": "node scripts/capture-screenshots.mjs"
+    "screenshots": "node scripts/capture-screenshots.mjs",
+    "store:screenshots": "node scripts/capture-store-screenshots.mjs",
+    "store:art": "node scripts/render-store-art.mjs",
+    "release:yandex": "node scripts/build-yandex-release.mjs"
   },
   "dependencies": {
     "@fontsource/rubik": "^5.1.0",

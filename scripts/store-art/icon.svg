@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3ea6ec"/>
+      <stop offset="0.42" stop-color="#82ccf1"/>
+      <stop offset="0.68" stop-color="#ffdfae"/>
+      <stop offset="1" stop-color="#ffd196"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff0c2" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#ffe2a0" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffe2a0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.46" r="0.78">
+      <stop offset="0.62" stop-color="#102218" stop-opacity="0"/>
+      <stop offset="1" stop-color="#102218" stop-opacity="0.36"/>
+    </radialGradient>
+    <g id="pine">
+      <rect x="-4" y="-14" width="8" height="16" rx="2" fill="#7a4e30"/>
+      <polygon points="0,-64 -20,-22 20,-22" fill="#2e7d4f"/>
+      <polygon points="0,-64 20,-22 2,-22" fill="#256b43"/>
+      <polygon points="0,-88 -16,-46 16,-46" fill="#38905a"/>
+      <polygon points="0,-88 16,-46 2,-46" fill="#2c7c4c"/>
+      <polygon points="0,-108 -12,-72 12,-72" fill="#47a367"/>
+      <polygon points="0,-108 12,-72 2,-72" fill="#398b58"/>
+    </g>
+    <g id="cloud">
+      <rect x="-52" y="-4" width="92" height="24" rx="12" fill="#fff8ea"/>
+      <circle cx="-32" cy="-2" r="18" fill="#fff8ea"/>
+      <circle cx="-6" cy="-12" r="24" fill="#fff8ea"/>
+      <circle cx="22" cy="-5" r="19" fill="#fff8ea"/>
+      <rect x="-52" y="12" width="92" height="8" rx="4" fill="#e3edf2" opacity="0.85"/>
+    </g>
+    <path id="river" d="M 392 340 C 420 358 434 380 416 406 C 398 432 420 458 458 470 C 490 480 506 496 516 520"/>
+    <path id="road" d="M 272 344 C 246 362 238 388 200 404 C 168 418 150 446 140 490"/>
+  </defs>
+
+  <!-- Небо и солнце -->
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="364" cy="110" r="132" fill="url(#sunGlow)"/>
+  <g stroke="#ffe08f" stroke-width="8" stroke-linecap="round" opacity="0.92">
+    <path d="M 364 28 V 14"/>
+    <path d="M 422 46 L 432 36"/>
+    <path d="M 448 110 H 462"/>
+    <path d="M 422 174 L 432 184"/>
+    <path d="M 306 174 L 296 184"/>
+    <path d="M 280 110 H 266"/>
+    <path d="M 306 46 L 296 36"/>
+  </g>
+  <circle cx="364" cy="110" r="58" fill="#ffe6a0"/>
+  <circle cx="364" cy="110" r="45" fill="#fff3c9"/>
+  <use href="#cloud" transform="translate(98 102) scale(1.05)"/>
+  <use href="#cloud" transform="translate(444 190) scale(0.6)" opacity="0.92"/>
+  <use href="#cloud" transform="translate(252 62) scale(0.5)" opacity="0.85"/>
+  <g stroke="#35576b" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.55">
+    <path d="M 272 138 q 5 -6 10 0 q 5 -6 10 0"/>
+    <path d="M 298 124 q 4 -5 8 0 q 4 -5 8 0"/>
+  </g>
+
+  <!-- Дальние горы -->
+  <polygon points="0,340 112,178 214,340" fill="#6a9e95"/>
+  <polygon points="112,178 214,340 144,340" fill="#89bcae"/>
+  <polygon points="0,340 112,178 76,340" fill="#7db1a3"/>
+  <polygon points="246,340 356,168 466,340" fill="#5d9088"/>
+  <polygon points="356,168 466,340 388,340" fill="#7eb0a2"/>
+
+  <!-- Холмы -->
+  <path d="M -20 340 C 60 290 150 284 250 318 C 330 342 420 318 532 300 L 532 532 L -20 532 Z" fill="#7cc45a"/>
+  <path d="M -20 340 C 60 290 150 284 250 318 C 180 302 80 304 -20 356 Z" fill="#98d76d" opacity="0.75"/>
+  <path d="M 210 384 C 300 334 420 322 532 340 L 532 532 L 200 532 Z" fill="#69b456"/>
+
+  <!-- Река -->
+  <use href="#river" fill="none" stroke="#2a90b8" stroke-width="48" stroke-linecap="round"/>
+  <use href="#river" fill="none" stroke="#3fc3d6" stroke-width="40" stroke-linecap="round"/>
+  <use href="#river" fill="none" stroke="#86e6ef" stroke-width="15" stroke-linecap="round" transform="translate(-4 -4)" opacity="0.9"/>
+  <use href="#river" fill="none" stroke="#effdff" stroke-width="4" stroke-linecap="round" stroke-dasharray="16 30" transform="translate(5 4)" opacity="0.85"/>
+
+  <!-- Дорога в деревню -->
+  <use href="#road" fill="none" stroke="#cfa978" stroke-width="30" stroke-linecap="round"/>
+  <use href="#road" fill="none" stroke="#e6d2a5" stroke-width="22" stroke-linecap="round"/>
+  <use href="#road" fill="none" stroke="#c6a877" stroke-width="5" stroke-linecap="round" stroke-dasharray="10 18" opacity="0.8"/>
+
+  <!-- Домики -->
+  <!-- Дальний домик на левом холме -->
+  <g>
+    <rect x="128" y="308" width="12" height="28" fill="#e5c187"/>
+    <rect x="96" y="308" width="44" height="28" fill="#ffe9bd"/>
+    <polygon points="88,311 118,282 148,311" fill="#b85f3f"/>
+    <polygon points="118,282 148,311 118,311" fill="#9e4d32"/>
+    <rect x="106" y="316" width="12" height="13" rx="2" fill="#ffd27a" stroke="#a86b42" stroke-width="2"/>
+    <path d="M 112 316 V 329 M 106 322.5 H 118" stroke="#a86b42" stroke-width="1.6"/>
+  </g>
+
+  <!-- Домик с бирюзовой крышей -->
+  <g>
+    <rect x="232" y="300" width="52" height="42" fill="#fff4dc"/>
+    <rect x="268" y="300" width="14" height="42" fill="#f1e2c2"/>
+    <polygon points="224,304 258,268 292,304" fill="#2fa7a0"/>
+    <polygon points="258,268 292,304 258,304" fill="#24857f"/>
+    <rect x="242" y="312" width="14" height="15" rx="2" fill="#ffd27a" stroke="#6e452c" stroke-width="2.2"/>
+    <path d="M 249 312 V 327 M 242 319.5 H 256" stroke="#6e452c" stroke-width="1.5"/>
+    <rect x="264" y="320" width="14" height="22" rx="2" fill="#a86b42"/>
+    <circle cx="274" cy="331" r="1.7" fill="#ffd98a"/>
+  </g>
+
+  <!-- Большой дом с красной крышей (пекарня) -->
+  <g>
+    <rect x="352" y="238" width="14" height="22" fill="#8e5038"/>
+    <rect x="349" y="236" width="20" height="6" rx="2" fill="#b86a4d"/>
+    <circle cx="360" cy="222" r="6" fill="#fff8ea" opacity="0.82"/>
+    <circle cx="368" cy="208" r="8" fill="#fff8ea" opacity="0.78"/>
+    <circle cx="378" cy="192" r="10" fill="#fff8ea" opacity="0.72"/>
+    <rect x="296" y="278" width="74" height="52" fill="#ffe9bd"/>
+    <rect x="352" y="278" width="18" height="52" fill="#f0d49f"/>
+    <polygon points="284,282 333,234 382,282" fill="#e2674a"/>
+    <polygon points="333,234 382,282 333,282" fill="#c9563d"/>
+    <circle cx="333" cy="262" r="6.5" fill="#ffd27a" stroke="#a86b42" stroke-width="2.4"/>
+    <rect x="307" y="292" width="18" height="19" rx="2" fill="#ffd27a" stroke="#a86b42" stroke-width="2.4"/>
+    <path d="M 316 292 V 311 M 307 301.5 H 325" stroke="#a86b42" stroke-width="1.8"/>
+    <rect x="336" y="298" width="18" height="32" rx="2" fill="#8e5038"/>
+    <circle cx="350" cy="316" r="2" fill="#ffd98a"/>
+    <rect x="332" y="328" width="26" height="4" rx="2" fill="#cfc4ae"/>
+  </g>
+
+  <!-- Домик с коралловой крышей -->
+  <g>
+    <rect x="412" y="308" width="50" height="34" fill="#f2cf94"/>
+    <rect x="448" y="308" width="14" height="34" fill="#dcb77c"/>
+    <polygon points="404,312 437,280 470,312" fill="#ef7d6a"/>
+    <polygon points="437,280 470,312 437,312" fill="#d3655a"/>
+    <rect x="422" y="318" width="13" height="14" rx="2" fill="#ffd27a" stroke="#a86b42" stroke-width="2"/>
+    <path d="M 428.5 318 V 332 M 422 325 H 435" stroke="#a86b42" stroke-width="1.4"/>
+    <rect x="440" y="326" width="11" height="16" rx="2" fill="#8e5038"/>
+  </g>
+
+  <!-- Деревья и кусты -->
+  <use href="#pine" transform="translate(56 364) scale(0.82)"/>
+  <use href="#pine" transform="translate(172 358) scale(0.66)"/>
+  <use href="#pine" transform="translate(320 356) scale(0.52)"/>
+  <use href="#pine" transform="translate(486 372) scale(0.78)"/>
+  <use href="#pine" transform="translate(202 386) scale(0.42)"/>
+  <g>
+    <circle cx="392" cy="350" r="11" fill="#4f9a45"/>
+    <circle cx="403" cy="354" r="7" fill="#62ad52"/>
+    <circle cx="383" cy="355" r="6" fill="#62ad52"/>
+    <circle cx="214" cy="342" r="9" fill="#4f9a45"/>
+    <circle cx="224" cy="346" r="6" fill="#62ad52"/>
+  </g>
+
+  <!-- Передний план -->
+  <path d="M -20 402 C 56 384 140 392 222 416 C 262 428 286 452 296 532 L -20 532 Z" fill="#6fbb56"/>
+  <path d="M -20 462 C 60 446 152 460 228 492 C 244 500 258 512 266 532 L -20 532 Z" fill="#57a24d"/>
+  <use href="#pine" transform="translate(36 452) scale(1.02)"/>
+  <use href="#pine" transform="translate(236 470) scale(0.6)"/>
+
+  <!-- Монеты и искры -->
+  <g transform="translate(112 466)">
+    <rect x="-30" y="-8" width="60" height="14" rx="7" fill="#cf8f2d"/>
+    <ellipse cx="0" cy="-2" rx="30" ry="10" fill="#e8a83a"/>
+    <rect x="-30" y="-22" width="60" height="14" rx="7" fill="#d99a33"/>
+    <ellipse cx="0" cy="-16" rx="30" ry="10" fill="#f2b544"/>
+    <rect x="-30" y="-36" width="60" height="14" rx="7" fill="#e5a53a"/>
+    <ellipse cx="0" cy="-30" rx="30" ry="10" fill="#ffd98a"/>
+    <polygon points="0,-38 9,-30 0,-22 -9,-30" fill="#e8a83a"/>
+  </g>
+  <g fill="#fff3c4">
+    <path d="M 158 430 L 161 438 L 169 441 L 161 444 L 158 452 L 155 444 L 147 441 L 155 438 Z"/>
+    <path d="M 76 426 L 78 432 L 84 434 L 78 436 L 76 442 L 74 436 L 68 434 L 74 432 Z" opacity="0.9"/>
+    <circle cx="146" cy="470" r="2.6"/>
+    <circle cx="182" cy="486" r="2.2" opacity="0.85"/>
+    <circle cx="62" cy="492" r="2.4" opacity="0.8"/>
+  </g>
+
+  <!-- Виньетка -->
+  <rect width="512" height="512" fill="url(#vignette)"/>
+</svg>
