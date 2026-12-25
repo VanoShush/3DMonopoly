@@ -49,7 +49,7 @@ export function toonMaterial(
     emissiveIntensity: options.emissiveIntensity ?? 0,
     transparent: options.transparent ?? false,
     opacity: options.opacity ?? 1,
-    side: options.side,
+    ...(options.side === undefined ? {} : { side: options.side }),
     map: options.map ?? null,
   });
 }
