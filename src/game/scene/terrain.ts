@@ -21,6 +21,10 @@ const GRASS_DARK = new Color(0x5f7c4d);
 const SAND = new Color(0xa89874);
 const ROCK = new Color(0x837f73);
 const HIGH = new Color(0x61705a);
+const FOREST_FLOOR = new Color(0x4c6b43);
+const MEADOW = new Color(0x9cbb68);
+const FLOWER_TINT = new Color(0xe4c96a);
+const WET_SAND = new Color(0x8f8467);
 
 function noise(x: number, z: number): number {
   return (
@@ -38,16 +42,30 @@ function terrainColor(
   target: Color,
 ): void {
   const variation = noise(x, z) * 0.5 + 0.5;
-  target.copy(GRASS).lerp(GRASS_LIGHT, variation * 0.55);
+  target.copy(GRASS).lerp(GRASS_LIGHT, variation * 0.6);
   target.lerp(GRASS_DARK, Math.max(0, -noise(x * 1.7, z * 1.5)) * 0.35);
+
+  const forest = Math.max(0, noise(x * 0.42 + 31, z * 0.38 - 17));
+  target.lerp(FOREST_FLOOR, Math.min(0.55, forest * 0.75));
+
+  const meadow = Math.max(0, noise(x * 0.31 - 47, z * 0.33 + 23) - 0.1);
+  target.lerp(MEADOW, Math.min(0.5, meadow * 0.8));
+
+  const flowerPatch =
+    Math.max(0, noise(x * 1.9 + 5, z * 1.8 - 9)) *
+    Math.max(0, 1 - slope);
+  if (flowerPatch > 0.52) {
+    target.lerp(FLOWER_TINT, Math.min(0.28, (flowerPatch - 0.52) * 0.9));
+  }
 
   if (height < WATER_LEVEL + 1.1) {
     const amount = Math.min(1, (WATER_LEVEL + 1.1 - height) / 1.6);
     target.lerp(SAND, amount * 0.9);
+    target.lerp(WET_SAND, Math.max(0, 0.4 - height - WATER_LEVEL) * 0.5);
   }
 
-  if (slope > 0.5) {
-    target.lerp(ROCK, Math.min(0.85, (slope - 0.5) * 1.5));
+  if (slope > 0.42) {
+    target.lerp(ROCK, Math.min(0.88, (slope - 0.42) * 1.55));
   }
 
   if (height > 11) {
