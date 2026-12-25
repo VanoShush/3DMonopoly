@@ -363,6 +363,9 @@ async function buildLibrary(): Promise<WorldAssetLibrary> {
   if (atlas) {
     atlas.colorSpace = SRGBColorSpace;
     atlas.name = 'kaykit-forest-atlas';
+    // UV-развёртка KayKit следует glTF-конвенции (v=0 — верх атласа),
+    // поэтому текстуру нельзя переворачивать, иначе трава попадает в тёмный градиент.
+    atlas.flipY = false;
   }
 
   const kaykitMaterial = toonMaterial(0xffffff, { map: atlas });
@@ -405,11 +408,17 @@ async function buildLibrary(): Promise<WorldAssetLibrary> {
     }
   }
 
+  const spriteTints = [
+    0x86c15c, 0x7ab552, 0x9acb62, 0x6faa4f, 0xa7c95a, 0x79b357,
+    0x8fc25e, 0x67a04b, 0xb8cc5f, 0x84bf5b, 0x74ae55, 0x9cc45c,
+  ];
   for (const def of SPRITE_ASSETS) {
     try {
       const texture = await textureLoader.loadAsync(assetUrl(def.path));
       texture.colorSpace = SRGBColorSpace;
-      const material = toonMaterial(0xffffff, {
+      const spriteIndex = Math.max(0, Number(def.id.slice(-4)) - 1);
+      // Спрайты — белые силуэты с альфа-маской; тонируем их в травяную палитру.
+      const material = toonMaterial(spriteTints[spriteIndex % spriteTints.length], {
         map: texture,
         side: DoubleSide,
       });

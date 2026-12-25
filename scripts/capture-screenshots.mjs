@@ -228,11 +228,23 @@ try {
   await page.waitForTimeout(900);
   await shot(page, '16-cartoon-character');
 
+  // 17. Именной NPC на площади: облачко реплики и живой мир.
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.setState({ cycleTime: 80, toasts: [] });
+    window.__VALLEY_SCENE__.teleport(-11.2, -74.2, Math.PI);
+  });
+  await page.waitForTimeout(900);
+  await page.keyboard.press('KeyE');
+  await page.waitForSelector('.ambient-speech');
+  await page.waitForTimeout(350);
+  await shot(page, '17-ambient-npc');
+
   await page.evaluate(() => {
     document.querySelector('.hud')?.style.removeProperty('display');
     document
       .querySelector('.interaction-hint')
       ?.style.removeProperty('display');
+    window.__VALLEY_GAME__.getState().dismissAmbientSpeech();
   });
 
   await page.evaluate(() => {
@@ -246,7 +258,7 @@ try {
 
   const state = await gameState(page);
   console.log(
-    `Готово. Снимков: 16 · цикл ${state.cycle} · наличные $${state.player.cash}`,
+    `Готово. Снимков: 17 · цикл ${state.cycle} · наличные $${state.player.cash}`,
   );
   await browser.close();
 } finally {

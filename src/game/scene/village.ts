@@ -768,7 +768,6 @@ export function createVillage(assets?: WorldAssetLibrary): WorldPart {
   placeGarland(group, -20, -58, -20, -70, 3.4);
   placeGarland(group, 20, -58, 20, -70, 3.4);
   placeGarland(group, -10, -81.2, 10, -81.2, 3.6);
-  placeGarland(group, -15, -44, 15, -44, 3.4);
 
   // Бельё во дворах.
   for (const [x, z, rotation, length] of [

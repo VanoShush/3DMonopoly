@@ -199,7 +199,7 @@ export function MainMenu() {
       </main>
 
       <footer className="menu-footer">
-        <span>Долина Магнатов · v0.6.0</span>
+        <span>Долина Магнатов · v0.7.0</span>
         <span>Three.js · React · IndexedDB</span>
       </footer>
 
