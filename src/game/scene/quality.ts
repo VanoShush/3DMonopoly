@@ -9,6 +9,9 @@ export interface QualityPreset {
   cloudCount: number;
   fogNear: number;
   fogFar: number;
+  streamNear: number;
+  streamFar: number;
+  ambientRatio: number;
 }
 
 export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
@@ -21,6 +24,9 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     cloudCount: 6,
     fogNear: 55,
     fogFar: 220,
+    streamNear: 30,
+    streamFar: 90,
+    ambientRatio: 0.5,
   },
   medium: {
     pixelRatio: 1.5,
@@ -31,6 +37,9 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     cloudCount: 10,
     fogNear: 75,
     fogFar: 300,
+    streamNear: 48,
+    streamFar: 135,
+    ambientRatio: 1,
   },
   high: {
     pixelRatio: 2,
@@ -41,6 +50,9 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     cloudCount: 14,
     fogNear: 90,
     fogFar: 340,
+    streamNear: 60,
+    streamFar: 180,
+    ambientRatio: 1.3,
   },
 };
 
