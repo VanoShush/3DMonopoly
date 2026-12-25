@@ -116,6 +116,11 @@ export default function App() {
     const unsubscribe = useGame.subscribe(() => {
       syncGameplay();
     });
+    const unsubscribeSpeech = useGame.subscribe((next) => {
+      if (next.ambientSpeech && (next.screen !== 'game' || next.overlay !== null)) {
+        next.dismissAmbientSpeech();
+      }
+    });
 
     void (async () => {
       await platform.init();
@@ -134,6 +139,7 @@ export default function App() {
       offPause();
       offResume();
       unsubscribe();
+      unsubscribeSpeech();
       if (gameplayActive) {
         gameplayActive = false;
         platform.gameplayStop();
@@ -157,6 +163,11 @@ export default function App() {
       if (event.code === 'Escape') {
         if (state.screen === 'death') return;
         if (state.overlay === 'summary') return;
+        if (state.screen === 'game' && state.overlay === null && state.ambientSpeech) {
+          event.preventDefault();
+          state.dismissAmbientSpeech();
+          return;
+        }
         if (state.overlay) {
           event.preventDefault();
           state.closeOverlay();

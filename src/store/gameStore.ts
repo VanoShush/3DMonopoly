@@ -28,6 +28,7 @@ import {
   repairCost,
   upgradeCost,
 } from '../data/businesses';
+import { AMBIENT_NPC_BY_ID, nextAmbientLine } from '../data/ambientNpcs';
 import { NPCS } from '../data/npcs';
 import {
   CLINIC_POSITION,
@@ -51,6 +52,7 @@ import {
   TUTORIAL_WALK_DISTANCE,
 } from '../data/tutorial';
 import type {
+  AmbientSpeechState,
   BusinessState,
   Character,
   DeathMode,
@@ -329,6 +331,7 @@ export interface GameStore {
   villageScore: number;
   overlay: Overlay;
   dialogue: DialogueState | null;
+  ambientSpeech: AmbientSpeechState | null;
   nearby: Nearby | null;
   selectedPlotId: string | null;
   summary: MonthSummary | null;
@@ -360,6 +363,8 @@ export interface GameStore {
     pose: { moving: boolean; running: boolean; x: number; z: number; yaw: number },
   ) => void;
   setNearby: (nearby: Nearby | null) => void;
+  talkToAmbientNpc: (npcId: string) => void;
+  dismissAmbientSpeech: () => void;
   interact: () => void;
   openOverlay: (overlay: Overlay) => void;
   closeOverlay: () => void;
@@ -496,6 +501,7 @@ export const useGame = create<GameStore>((set, get) => {
     villageScore: 0,
     overlay: null,
     dialogue: null,
+    ambientSpeech: null,
     nearby: null,
     selectedPlotId: null,
     summary: null,
@@ -628,6 +634,7 @@ export const useGame = create<GameStore>((set, get) => {
         villageScore: 0,
         overlay: null,
         dialogue: null,
+        ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
         summary: null,
@@ -669,6 +676,7 @@ export const useGame = create<GameStore>((set, get) => {
         villageScore: snapshot.villageScore ?? calculateVillageScore(plots),
         overlay: null,
         dialogue: null,
+        ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
         summary: null,
@@ -696,6 +704,7 @@ export const useGame = create<GameStore>((set, get) => {
         screen: 'menu',
         overlay: null,
         dialogue: null,
+        ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
         summary: null,
@@ -710,6 +719,9 @@ export const useGame = create<GameStore>((set, get) => {
       if (initial.screen !== 'game' || initial.overlay !== null) return;
       const step = Math.min(dt, 0.1);
       if (step <= 0) return;
+      if (initial.ambientSpeech && pose.moving) {
+        set({ ambientSpeech: null });
+      }
 
       if (initial.player.tutorialStep === 0) {
         if (tutorialLastX === null || tutorialLastZ === null) {
@@ -807,8 +819,42 @@ export const useGame = create<GameStore>((set, get) => {
     },
 
     setNearby: (nearby) => {
-      if (sameNearby(get().nearby, nearby)) return;
+      const state = get();
+      const speech = state.ambientSpeech;
+      if (
+        speech &&
+        (nearby?.kind !== 'ambientNpc' || nearby.npcId !== speech.npcId)
+      ) {
+        set({ ambientSpeech: null });
+      }
+      if (sameNearby(state.nearby, nearby)) return;
       set({ nearby });
+    },
+
+    talkToAmbientNpc: (npcId) => {
+      const state = get();
+      if (state.screen !== 'game' || state.overlay !== null) return;
+      const npc = AMBIENT_NPC_BY_ID.get(npcId);
+      if (!npc) return;
+      const current = state.ambientSpeech;
+      const lineIndex =
+        current && current.npcId === npcId
+          ? nextAmbientLine(current.lineIndex, npc.lines.length)
+          : 0;
+      set({
+        ambientSpeech: {
+          npcId,
+          speaker: npc.name,
+          text: npc.lines[lineIndex],
+          lineIndex,
+        },
+      });
+      sfx('notify');
+    },
+
+    dismissAmbientSpeech: () => {
+      if (get().ambientSpeech === null) return;
+      set({ ambientSpeech: null });
     },
 
     interact: () => {
@@ -816,6 +862,10 @@ export const useGame = create<GameStore>((set, get) => {
       if (state.screen !== 'game' || state.overlay !== null) return;
       const nearby = state.nearby;
       if (!nearby) return;
+      if (nearby.kind === 'ambientNpc') {
+        if (nearby.npcId) get().talkToAmbientNpc(nearby.npcId);
+        return;
+      }
       sfx('click');
 
       if (nearby.kind === 'plot' && nearby.plotId) {
@@ -934,7 +984,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       sfx(overlay === 'map' ? 'map' : 'click');
-      set({ overlay });
+      set({ overlay, ambientSpeech: null });
     },
 
     closeOverlay: () => {
@@ -1660,6 +1710,7 @@ export const useGame = create<GameStore>((set, get) => {
         summaryFinal: final,
         overlay: 'summary',
         dialogue: null,
+        ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
       });
@@ -1705,6 +1756,7 @@ export const useGame = create<GameStore>((set, get) => {
         player,
         overlay: null,
         dialogue: null,
+        ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
       });
@@ -1734,6 +1786,7 @@ export const useGame = create<GameStore>((set, get) => {
         villageScore: 0,
         overlay: null,
         dialogue: null,
+        ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
         adBusy: false,
@@ -1750,6 +1803,7 @@ export const useGame = create<GameStore>((set, get) => {
         screen: 'death',
         overlay: null,
         dialogue: null,
+        ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
         player: { ...state.player, health: 0 },

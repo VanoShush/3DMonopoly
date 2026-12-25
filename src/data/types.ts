@@ -47,6 +47,12 @@ export interface DialogueState {
   lineIndex: number;
   choices?: DialogueChoice[];
 }
+export interface AmbientSpeechState {
+  npcId: string;
+  speaker: string;
+  text: string;
+  lineIndex: number;
+}
 export type NearbyKind =
   | 'none'
   | 'plot'
