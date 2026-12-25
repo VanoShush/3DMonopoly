@@ -260,6 +260,13 @@ async function loadKaykit(
       }
     }
   }
+  if (Array.isArray(json.buffers)) {
+    for (const buffer of json.buffers) {
+      if (typeof buffer.uri === 'string') {
+        buffer.uri = buffer.uri.replace(/_Color1\.bin$/, '.bin');
+      }
+    }
+  }
   const basePath = url.slice(0, url.lastIndexOf('/') + 1);
   const gltf = await new Promise<{ scene: Group }>((resolve, reject) => {
     loader.parse(JSON.stringify(json), basePath, resolve, reject);

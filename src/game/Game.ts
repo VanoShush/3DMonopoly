@@ -22,9 +22,12 @@ import { useGame } from '../store/gameStore';
 import { CharacterRig } from './player/CharacterRig';
 import { PlayerController } from './player/PlayerController';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
+import type { WorldAssetLibrary } from './assets/worldAssets';
+import { AmbientLife, type AmbientLifeStats } from './scene/ambientLife';
+import { AmbientNpcs } from './scene/ambientNpcs';
 import { PlotBuildings } from './scene/buildings';
 import { createBridge } from './scene/bridge';
-import { GrassField } from './scene/grass';
+import { Flora } from './scene/flora';
 import { createLamps } from './scene/lamps';
 import { Lighting } from './scene/lighting';
 import { createMountains } from './scene/mountains';
@@ -46,11 +49,27 @@ import {
   type TorchState,
 } from './torchLogic';
 import { groundHeightAt, terrainHeightAt } from './world/heightfield';
-import type { Collider } from './worldTypes';
+import type { ChunkStats } from './world/streaming';
+import type { Collider, WorldPart } from './worldTypes';
 
 interface NpcView {
   rig: CharacterRig;
   nameTag: CanvasSprite;
+}
+
+const FLORA_DENSITY: Record<QualityLevel, number> = {
+  low: 0.4,
+  medium: 1,
+  high: 1.4,
+};
+
+export interface ValleySceneStats {
+  drawCalls: number;
+  triangles: number;
+  chunks: ChunkStats;
+  assetsLoaded: number;
+  fallback: boolean;
+  ambient: AmbientLifeStats & { npcs: number };
 }
 
 export class Game {
@@ -61,15 +80,18 @@ export class Game {
   private readonly clock = new Clock();
   private readonly sky: Sky;
   private readonly lighting: Lighting;
+  private readonly assets: WorldAssetLibrary;
   private readonly terrain = createTerrain();
   private readonly roads = createRoads();
   private readonly water = createWater();
   private readonly bridge = createBridge();
   private readonly mountains = createMountains();
-  private readonly nature = createNature();
-  private readonly grass = new GrassField();
+  private readonly nature: WorldPart;
+  private readonly flora: Flora;
   private readonly lamps = createLamps();
-  private readonly village = createVillage();
+  private readonly village: WorldPart;
+  private readonly ambientLife: AmbientLife;
+  private readonly ambientNpcs: AmbientNpcs;
   private readonly buildings = new PlotBuildings();
   private readonly signs = new PlotSigns();
   private readonly playerRig: CharacterRig;
@@ -101,8 +123,9 @@ export class Game {
   private lastQuality: QualityLevel = 'medium';
   private disposed = false;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, assets: WorldAssetLibrary) {
     this.container = container;
+    this.assets = assets;
     const state = useGame.getState();
 
     this.renderer = new WebGLRenderer({
@@ -115,8 +138,18 @@ export class Game {
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
+    this.renderer.info.autoReset = false;
     this.renderer.domElement.className = 'game-canvas-element';
     container.appendChild(this.renderer.domElement);
+
+    this.nature = createNature(assets);
+    this.village = createVillage(assets);
+    this.flora = new Flora(assets, {
+      streamNear: qualityPreset('medium').streamNear,
+      streamFar: qualityPreset('medium').streamFar,
+    });
+    this.ambientLife = new AmbientLife();
+    this.ambientNpcs = new AmbientNpcs();
 
     this.camera = new PerspectiveCamera(
       55,
@@ -134,9 +167,11 @@ export class Game {
     this.scene.add(this.bridge.group);
     this.scene.add(this.mountains.group);
     this.scene.add(this.nature.group);
-    this.scene.add(this.grass.group);
+    this.scene.add(this.flora.group);
     this.scene.add(this.lamps.group);
     this.scene.add(this.village.group);
+    this.scene.add(this.ambientLife.group);
+    this.scene.add(this.ambientNpcs.group);
     this.scene.add(this.buildings.root);
     this.scene.add(this.signs.group);
 
@@ -155,6 +190,7 @@ export class Game {
       state.player.yaw,
       BOUNDS,
     );
+    this.flora.prefetch(state.player.x, state.player.z);
     this.cameraController = new ThirdPersonCamera(
       this.camera,
       this.renderer.domElement,
@@ -186,6 +222,7 @@ export class Game {
             jump: () => void;
             isNight: () => boolean;
             isTorchOut: () => boolean;
+            getStats: () => ValleySceneStats;
           };
         }
       ).__VALLEY_SCENE__ = {
@@ -204,6 +241,7 @@ export class Game {
         jump: () => this.controller.jump(),
         isNight: () => this.nightFactor > 0.5,
         isTorchOut: () => this.torchState.out,
+        getStats: () => this.getStats(),
       };
     }
 
@@ -256,6 +294,7 @@ export class Game {
 
     this.buildings.update(state.plots);
     this.signs.update(state.plots);
+    this.ambientLife.syncBusinesses(state.plots);
     this.dynamicColliders = this.buildings.getColliders();
     this.lastPlots = state.plots;
     this.lastStage = state.player.questStage;
@@ -272,6 +311,7 @@ export class Game {
         this.lastPlots = next.plots;
         this.buildings.update(next.plots);
         this.signs.update(next.plots);
+        this.ambientLife.syncBusinesses(next.plots);
         this.dynamicColliders = this.buildings.getColliders();
       }
       if (
@@ -315,9 +355,24 @@ export class Game {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.update(dt);
+    this.renderer.info.reset();
     if (this.postfx) this.postfx.render();
     else this.renderer.render(this.scene, this.camera);
   };
+
+  private getStats(): ValleySceneStats {
+    return {
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      chunks: this.flora.getStats(),
+      assetsLoaded: this.assets.assetsLoaded,
+      fallback: this.assets.fallback,
+      ambient: {
+        ...this.ambientLife.getStats(),
+        npcs: this.ambientNpcs.getStats().count,
+      },
+    };
+  }
 
   private update(dt: number): void {
     this.elapsed += dt;
@@ -387,8 +442,14 @@ export class Game {
     this.cameraController.update(dt, this.controller.position, this.blockers);
     this.water.update?.(dt);
     this.nature.update?.(dt);
-    this.village.update?.(dt);
     this.updateSky(after.cycleTime / CYCLE_SECONDS, dt);
+
+    const px = this.controller.position.x;
+    const pz = this.controller.position.z;
+    this.flora.update(px, pz, dt);
+    this.ambientNpcs.update(dt, this.elapsed);
+    this.ambientLife.setViewer(px, pz);
+    this.ambientLife.update(dt, this.elapsed, this.nightFactor);
 
     const bob = Math.sin(this.elapsed * 2.4) * 0.13;
     this.nikitaMarker.sprite.position.y = this.nikitaMarkerBaseY + bob;
@@ -451,8 +512,12 @@ export class Game {
         item.needsUpdate = true;
       }
     });
-    this.nature.setDensity?.(preset.vegetation);
-    this.grass.setDensity(preset.vegetation);
+    this.flora.setStreamThresholds({
+      streamNear: preset.streamNear,
+      streamFar: preset.streamFar,
+    });
+    this.flora.setDensity(FLORA_DENSITY[level]);
+    this.ambientLife.setRatio(preset.ambientRatio);
     this.sky.setCloudCount(preset.cloudCount);
 
     const fog = this.scene.fog;
@@ -600,7 +665,9 @@ export class Game {
     this.scene.remove(this.workshopMarker.sprite);
     this.sky.dispose();
     this.lighting.dispose();
-    this.grass.dispose();
+    this.flora.dispose();
+    this.ambientLife.dispose();
+    this.ambientNpcs.dispose();
     this.postfx?.dispose();
     this.postfx = null;
     this.disposeSceneResources();
@@ -621,6 +688,11 @@ export class Game {
       if (!material) return;
       const materials = Array.isArray(material) ? material : [material];
       for (const item of materials) {
+        const shared = Boolean(
+          (item as Material & { userData?: { shared?: boolean } }).userData
+            ?.shared,
+        );
+        if (shared) continue;
         const map = (item as Material & { map?: Texture }).map;
         if (map) map.dispose();
         item.dispose();
