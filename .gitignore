@@ -4,6 +4,7 @@ test-results/
 playwright-report/
 .vite/
 release/
+scripts/.world-cache/
 *.local
 .DS_Store
 Thumbs.db
