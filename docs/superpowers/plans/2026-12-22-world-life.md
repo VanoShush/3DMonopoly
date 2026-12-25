@@ -7528,3 +7528,11 @@ Commit: `perf: batch static scenery, merge character rigs and trim shadow caster
 - [ ] **Step 8: Завершение ветки**
 
   После зелёных проверок — fast-forward merge `feat/world-life` в `main` и удаление ветки (по процессу `finishing-a-development-branch`).
+
+### Task 16 (полировка после релиза 0.7.0): процедурные текстуры земли, стен, крыш и дверей
+
+**Файлы:** `src/game/scene/textures.ts` (трава `detailTexture`, `plasterTexture`, `brickTexture`, `doorTexture`, нейтральные `roofTexture`/`woodTexture`, `fitShapeUv`), `terrain.ts` (repeat 120×120, anisotropy 8), `village.ts` (ратуша, мастерская, кафе, отель, клиника; карты у `box`/`cylinder`/`roundedBox`/`gableRoof`/`addDoor`), `buildings.ts` (стены/цоколи/крыши/трубы/двери пяти бизнесов, `gableWall` через `fitShapeUv`, газоны участков на клоне `detailTexture`), `batch.ts` (uuid карты в ключе бакета), `tests/batch.test.ts`, `tests/textures.test.ts`.
+
+**Проверки:** `npm test` (192), `npx tsc --noEmit`, `npx playwright test` (23), `npm run check:perf` (59,0 FPS, p95 16,8 мс, ≤265 draw calls, 317k треугольников), `npm run screenshots` / `npm run store:screenshots`, `npm run release:yandex` (2,96 МБ распакованными, 1,47 МБ архивом). Ветка `feat/textures` → fast-forward в `main`.
+
+Commit: `feat: add procedural grass, plaster, brick, shingle and wood textures`

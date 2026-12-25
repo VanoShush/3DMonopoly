@@ -45,11 +45,18 @@ import {
   type TemplatePlacement,
 } from './props';
 import { makeFacadeSign } from './text';
-import { roofTexture, woodTexture } from './textures';
+import {
+  brickTexture,
+  doorTexture,
+  fitShapeUv,
+  plasterTexture,
+  roofTexture,
+  woodTexture,
+} from './textures';
 import { WindowGlow } from './windows';
 
-function material(color: number): MeshToonMaterial {
-  return toonMaterial(color);
+function material(color: number, map: Texture | null = null): MeshToonMaterial {
+  return toonMaterial(color, { map });
 }
 
 function roundedBox(
@@ -84,8 +91,12 @@ function box(
   x: number,
   y: number,
   z: number,
+  map: Texture | null = null,
 ): Mesh {
-  const mesh = new Mesh(new BoxGeometry(width, height, depth), material(color));
+  const mesh = new Mesh(
+    new BoxGeometry(width, height, depth),
+    material(color, map),
+  );
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -102,10 +113,11 @@ function cylinder(
   x: number,
   y: number,
   z: number,
+  map: Texture | null = null,
 ): Mesh {
   const mesh = new Mesh(
     new CylinderGeometry(radiusTop, radiusBottom, height, 8),
-    material(color),
+    material(color, map),
   );
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
@@ -224,7 +236,7 @@ function addDoor(
   height = 2.2,
   side: 1 | -1 = 1,
 ): void {
-  box(group, width, height, 0.14, color, x, height / 2, z);
+  box(group, width, height, 0.14, color, x, height / 2, z, doorTexture());
   const handle = new Mesh(
     new SphereGeometry(0.055, 6, 5),
     material(0xd9b86c),
@@ -251,9 +263,9 @@ function townHall(): { group: Group; collider: Collider } {
   const group = new Group();
   group.name = 'town-hall';
 
-  roundedBox(group, 20, 6.4, 8, PALETTE.wallWhite, 0, 3.2, 0, 0.35);
-  box(group, 20.7, 0.9, 8.4, PALETTE.stone, 0, 0.45, 0);
-  box(group, 21, 0.4, 9, PALETTE.wall, 0, 6.5, 0);
+  roundedBox(group, 20, 6.4, 8, PALETTE.wallWhite, 0, 3.2, 0, 0.35, plasterTexture(4, 2));
+  box(group, 20.7, 0.9, 8.4, PALETTE.stone, 0, 0.45, 0, brickTexture(14, 1));
+  box(group, 21, 0.4, 9, PALETTE.wall, 0, 6.5, 0, plasterTexture(4, 2));
   gableRoof(group, 20.4, 8.4, 6.7, 2.3, PALETTE.roof, roofTexture());
 
   const pedimentShape = new Shape();
@@ -262,19 +274,19 @@ function townHall(): { group: Group; collider: Collider } {
   pedimentShape.lineTo(0, 2.3);
   pedimentShape.closePath();
   const pediment = new Mesh(
-    new ShapeGeometry(pedimentShape),
-    toonMaterial(PALETTE.wallWhite),
+    fitShapeUv(new ShapeGeometry(pedimentShape)),
+    material(PALETTE.wallWhite, plasterTexture(4, 2)),
   );
   pediment.position.set(0, 6.7, 4.02);
   group.add(pediment);
 
   for (const x of [-7.4, -2.5, 2.5, 7.4]) {
-    cylinder(group, 0.32, 0.34, 5.8, PALETTE.wall, x, 3, 4.25);
+    cylinder(group, 0.32, 0.34, 5.8, PALETTE.wall, x, 3, 4.25, plasterTexture());
     box(group, 0.9, 0.24, 0.55, PALETTE.mustard, x, 5.95, 4.25);
-    box(group, 0.95, 0.3, 0.6, PALETTE.stone, x, 0.6, 4.25);
+    box(group, 0.95, 0.3, 0.6, PALETTE.stone, x, 0.6, 4.25, brickTexture(1, 1));
   }
-  box(group, 21.5, 0.45, 1.2, PALETTE.stone, 0, 0.2, 4.6);
-  box(group, 20.5, 0.35, 1, PALETTE.wall, 0, 0.55, 4.9);
+  box(group, 21.5, 0.45, 1.2, PALETTE.stone, 0, 0.2, 4.6, brickTexture(14, 1));
+  box(group, 20.5, 0.35, 1, PALETTE.wall, 0, 0.55, 4.9, brickTexture(14, 1));
   addDoor(group, 0, 4.1, PALETTE.woodDark, 1.5, 2.6);
   addWindow(group, -4.9, 3.8, 4.05);
   addWindow(group, 4.9, 3.8, 4.05);
@@ -365,9 +377,9 @@ function workshop(): { group: Group; collider: Collider } {
     0.22,
     woodTexture(),
   );
-  box(group, 11.3, 0.35, 6.9, PALETTE.woodDark, 0, 4.55, 0);
-  gableRoof(group, 11.8, 7.3, 4.7, 2.1, PALETTE.roofDark);
-  roundedBox(group, 0.9, 2.4, 0.9, PALETTE.stoneDark, 3.5, 5.7, -1.4, 0.06);
+  box(group, 11.3, 0.35, 6.9, PALETTE.woodDark, 0, 4.55, 0, woodTexture(6, 1));
+  gableRoof(group, 11.8, 7.3, 4.7, 2.1, PALETTE.roofDark, roofTexture());
+  roundedBox(group, 0.9, 2.4, 0.9, PALETTE.stoneDark, 3.5, 5.7, -1.4, 0.06, brickTexture(1, 1));
   addDoor(group, -1.5, 3.35, PALETTE.woodDark, 1.4, 2.4);
   addWindow(group, 2.1, 2.6, 3.35, 1.3, 1);
   // Забитые досками окна.
@@ -413,9 +425,9 @@ function workshop(): { group: Group; collider: Collider } {
 function npcCafe(): { group: Group; collider: Collider } {
   const group = new Group();
   group.name = 'npc-cafe';
-  roundedBox(group, 10, 3.9, 6, PALETTE.wall, 0, 1.95, 0, 0.26);
-  box(group, 10.4, 0.34, 6.4, PALETTE.wallWhite, 0, 0.17, 0);
-  gableRoof(group, 10.8, 6.8, 3.95, 1.6, PALETTE.roof);
+  roundedBox(group, 10, 3.9, 6, PALETTE.wall, 0, 1.95, 0, 0.26, plasterTexture());
+  box(group, 10.4, 0.34, 6.4, PALETTE.wallWhite, 0, 0.17, 0, brickTexture(7, 1));
+  gableRoof(group, 10.8, 6.8, 3.95, 1.6, PALETTE.roof, roofTexture());
   addDoor(group, 0, 3.05, PALETTE.woodDark, 1.25, 2.25);
   addWindow(group, -3.1, 2.25, 3.05);
   addWindow(group, 3.1, 2.25, 3.05);
@@ -467,9 +479,9 @@ function npcCafe(): { group: Group; collider: Collider } {
 function npcHotel(): { group: Group; collider: Collider } {
   const group = new Group();
   group.name = 'npc-hotel';
-  roundedBox(group, 13, 7.4, 8, PALETTE.wall, 0, 3.7, 0, 0.3);
-  box(group, 13.4, 0.5, 8.2, PALETTE.stone, 0, 0.25, 0);
-  gableRoof(group, 13.8, 8.8, 7.55, 2.1, PALETTE.waterDeep);
+  roundedBox(group, 13, 7.4, 8, PALETTE.wall, 0, 3.7, 0, 0.3, plasterTexture());
+  box(group, 13.4, 0.5, 8.2, PALETTE.stone, 0, 0.25, 0, brickTexture(9, 1));
+  gableRoof(group, 13.8, 8.8, 7.55, 2.1, PALETTE.waterDeep, roofTexture());
   for (const y of [2.2, 4.8]) {
     for (const x of [-4.6, -1.55, 1.55, 4.6]) {
       addWindow(group, x, y, 4.05);
@@ -547,9 +559,9 @@ function npcHotel(): { group: Group; collider: Collider } {
 function clinic(): { group: Group; collider: Collider } {
   const group = new Group();
   group.name = 'clinic';
-  roundedBox(group, 9, 5, 6, PALETTE.wallWhite, 0, 2.5, 0, 0.28);
-  box(group, 9.4, 0.4, 6.2, PALETTE.stone, 0, 0.2, 0);
-  gableRoof(group, 9.8, 6.8, 5.05, 1.6, PALETTE.teal);
+  roundedBox(group, 9, 5, 6, PALETTE.wallWhite, 0, 2.5, 0, 0.28, plasterTexture());
+  box(group, 9.4, 0.4, 6.2, PALETTE.stone, 0, 0.2, 0, brickTexture(7, 1));
+  gableRoof(group, 9.8, 6.8, 5.05, 1.6, PALETTE.teal, roofTexture());
   addDoor(group, 0, 3.05, PALETTE.woodDark, 1.35, 2.35);
   addWindow(group, -2.9, 2.5, 3.05, 1.1, 1.2);
   addWindow(group, 2.9, 2.5, 3.05, 1.1, 1.2);

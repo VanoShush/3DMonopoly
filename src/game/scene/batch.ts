@@ -52,7 +52,7 @@ function materialKey(material: BatchableMaterial, windowLit: boolean): string {
   return [
     material.type,
     material.color.getHexString(),
-    material.map ? 'map' : 'nomap',
+    material.map ? material.map.uuid : 'nomap',
     material.transparent ? 1 : 0,
     material.opacity,
     material.side,

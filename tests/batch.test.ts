@@ -8,6 +8,7 @@ import {
   Object3D,
   Sprite,
   SpriteMaterial,
+  Texture,
 } from 'three';
 import { batchStaticGroup } from '../src/game/scene/batch';
 import { toonMaterial } from '../src/game/scene/materials';
@@ -90,6 +91,33 @@ describe('batchStaticGroup', () => {
     // склеенный красный + динамический + noBatch + общий + basic
     expect(meshes.length).toBe(5);
     expect(root.children).toContain(sprite);
+  });
+
+  it('не склеивает материалы с разными текстурами', () => {
+    const root = new Group();
+    const mapA = new Texture();
+    const mapB = new Texture();
+    const add = (map: Texture, x: number) => {
+      const material = toonMaterial(0xffffff);
+      material.map = map;
+      const mesh = new Mesh(new BoxGeometry(1, 1, 1), material);
+      mesh.position.set(x, 0.5, 0);
+      root.add(mesh);
+    };
+    add(mapA, 0);
+    add(mapA, 2);
+    add(mapB, 4);
+
+    const created = batchStaticGroup(root, { name: 'maps' });
+    expect(created.length).toBe(2);
+    const maps = created.map((mesh) => (mesh.material as MeshToonMaterial).map);
+    expect(new Set(maps).size).toBe(2);
+    expect(maps).toContain(mapA);
+    expect(maps).toContain(mapB);
+    const counts = created
+      .map((mesh) => mesh.geometry.getAttribute('position').count)
+      .sort((a, b) => a - b);
+    expect(counts).toEqual([36, 72]);
   });
 
   it('сохраняет мировые координаты при смещённом корне и флаг windowLit', () => {

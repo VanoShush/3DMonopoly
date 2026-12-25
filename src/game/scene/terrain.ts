@@ -172,7 +172,9 @@ export function createTerrain(): WorldPart {
   geometry.computeVertexNormals();
 
   const detail = detailTexture();
-  detail.repeat.set(90, 90);
+  detail.repeat.set(120, 120);
+  detail.anisotropy = 8;
+  detail.needsUpdate = true;
 
   const ground = new Mesh(
     geometry,

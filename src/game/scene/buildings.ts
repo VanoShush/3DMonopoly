@@ -30,7 +30,15 @@ import { flatStandard, toonMaterial } from './materials';
 import { PALETTE } from './palette';
 import { createBarrel, createCrate, createPottedPlant } from './props';
 import { makeFacadeSign } from './text';
-import { dirtTexture, grassTexture, roofTexture } from './textures';
+import {
+  brickTexture,
+  detailTexture,
+  dirtTexture,
+  doorTexture,
+  fitShapeUv,
+  plasterTexture,
+  roofTexture,
+} from './textures';
 import { WindowGlow } from './windows';
 
 function makeMaterial(color: number, map: Texture | null = null): MeshToonMaterial {
@@ -146,7 +154,7 @@ function gableWall(
   shape.lineTo(width / 2, 0);
   shape.lineTo(0, height);
   shape.closePath();
-  const mesh = new Mesh(new ShapeGeometry(shape), material);
+  const mesh = new Mesh(fitShapeUv(new ShapeGeometry(shape)), material);
   mesh.position.set(0, baseY, z);
   if (back) mesh.rotation.y = Math.PI;
   mesh.castShadow = true;
@@ -235,7 +243,7 @@ function door(
   box(group, width + 0.24, height + 0.14, 0.16, frame, x, (height + 0.14) / 2, z);
   const panel = new Mesh(
     new RoundedBoxGeometry(width, height, 0.14, 2, 0.05),
-    makeMaterial(color),
+    makeMaterial(color, doorTexture()),
   );
   panel.position.set(x, height / 2, z + 0.07);
   panel.castShadow = true;
@@ -326,8 +334,8 @@ function awning(
 }
 
 function chimney(group: Group, x: number, y: number, z: number): void {
-  box(group, 0.55, 1.7, 0.55, makeMaterial(PALETTE.stoneDark), x, y, z);
-  box(group, 0.7, 0.16, 0.7, makeMaterial(PALETTE.stone), x, y + 0.93, z);
+  box(group, 0.55, 1.7, 0.55, makeMaterial(PALETTE.stoneDark, brickTexture(1, 1)), x, y, z);
+  box(group, 0.7, 0.16, 0.7, makeMaterial(PALETTE.stone, brickTexture(1, 1)), x, y + 0.93, z);
 }
 
 function rooftopSign(
@@ -441,12 +449,15 @@ function conditionTint(hex: number, condition: number): number {
 
 function cafeModel(business: BusinessState): Group {
   const group = new Group();
-  const wall = makeMaterial(conditionTint(PALETTE.wall, business.condition));
+  const wall = makeMaterial(
+    conditionTint(PALETTE.wall, business.condition),
+    plasterTexture(),
+  );
   const trim = makeMaterial(PALETTE.woodDark);
   const roof = makeMaterial(PALETTE.roof, roofTexture());
 
   roundedBox(group, 7.2, 3.8, 4.8, wall, 0, 1.9, 0, 0.22);
-  box(group, 7.5, 0.32, 5.1, makeMaterial(PALETTE.stoneDark), 0, 0.16, 0);
+  box(group, 7.5, 0.32, 5.1, makeMaterial(PALETTE.stoneDark, brickTexture(5, 1)), 0, 0.16, 0);
   gableRoof(group, 7.8, 5.4, 3.85, 1.8, roof);
   gableWall(group, 7.8, 3.82, 1.78, 2.72, wall);
   gableWall(group, 7.8, 3.82, 1.78, -2.72, wall, true);
@@ -503,12 +514,15 @@ function cafeModel(business: BusinessState): Group {
 
 function shopModel(business: BusinessState): Group {
   const group = new Group();
-  const wall = makeMaterial(conditionTint(PALETTE.wallWhite, business.condition));
+  const wall = makeMaterial(
+    conditionTint(PALETTE.wallWhite, business.condition),
+    plasterTexture(),
+  );
   const trim = makeMaterial(PALETTE.woodDark);
-  const roof = makeMaterial(PALETTE.teal);
+  const roof = makeMaterial(PALETTE.teal, roofTexture());
 
   roundedBox(group, 8.6, 4.3, 5.6, wall, 0, 2.15, 0, 0.2);
-  box(group, 8.9, 0.32, 5.9, makeMaterial(PALETTE.stoneDark), 0, 0.16, 0);
+  box(group, 8.9, 0.32, 5.9, makeMaterial(PALETTE.stoneDark, brickTexture(6, 1)), 0, 0.16, 0);
   gableRoof(group, 9.2, 6.2, 4.32, 1.5, roof);
   gableWall(group, 9.2, 4.3, 1.48, 2.82, wall);
   gableWall(group, 9.2, 4.3, 1.48, -2.82, wall, true);
@@ -553,12 +567,15 @@ function shopModel(business: BusinessState): Group {
 
 function hotelModel(business: BusinessState): Group {
   const group = new Group();
-  const wall = makeMaterial(conditionTint(PALETTE.wall, business.condition));
+  const wall = makeMaterial(
+    conditionTint(PALETTE.wall, business.condition),
+    plasterTexture(),
+  );
   const trim = makeMaterial(PALETTE.woodDark);
-  const roof = makeMaterial(PALETTE.waterDeep);
+  const roof = makeMaterial(PALETTE.waterDeep, roofTexture());
 
   roundedBox(group, 11, 6.6, 7, wall, 0, 3.3, 0, 0.24);
-  box(group, 11.4, 0.4, 7.4, makeMaterial(PALETTE.stoneDark), 0, 0.2, 0);
+  box(group, 11.4, 0.4, 7.4, makeMaterial(PALETTE.stoneDark, brickTexture(8, 1)), 0, 0.2, 0);
   gableRoof(group, 11.8, 7.8, 6.55, 2, roof);
   gableWall(group, 11.8, 6.52, 1.98, 3.52, wall);
   gableWall(group, 11.8, 6.52, 1.98, -3.52, wall, true);
@@ -628,12 +645,13 @@ function bakeryModel(business: BusinessState): Group {
   const group = new Group();
   const wall = makeMaterial(
     conditionTint(PALETTE.bakeryWall, business.condition),
+    plasterTexture(),
   );
   const trim = makeMaterial(PALETTE.woodDark);
   const roof = makeMaterial(PALETTE.bakeryRoof, roofTexture());
 
   roundedBox(group, 7.2, 3.6, 4.8, wall, 0, 1.8, 0, 0.22);
-  box(group, 7.5, 0.32, 5.1, makeMaterial(PALETTE.stoneDark), 0, 0.16, 0);
+  box(group, 7.5, 0.32, 5.1, makeMaterial(PALETTE.stoneDark, brickTexture(5, 1)), 0, 0.16, 0);
   gableRoof(group, 7.8, 5.4, 3.65, 1.7, roof);
   gableWall(group, 7.8, 3.62, 1.68, 2.72, wall);
   gableWall(group, 7.8, 3.62, 1.68, -2.72, wall, true);
@@ -684,12 +702,15 @@ function bakeryModel(business: BusinessState): Group {
 
 function barModel(business: BusinessState): Group {
   const group = new Group();
-  const wall = makeMaterial(conditionTint(PALETTE.barWall, business.condition));
+  const wall = makeMaterial(
+    conditionTint(PALETTE.barWall, business.condition),
+    plasterTexture(),
+  );
   const trim = makeMaterial(PALETTE.woodDark);
-  const roof = makeMaterial(PALETTE.barRoof);
+  const roof = makeMaterial(PALETTE.barRoof, roofTexture());
 
   roundedBox(group, 8.4, 4.2, 5.2, wall, 0, 2.1, 0, 0.18);
-  box(group, 8.7, 0.32, 5.5, makeMaterial(PALETTE.stoneDark), 0, 0.16, 0);
+  box(group, 8.7, 0.32, 5.5, makeMaterial(PALETTE.stoneDark, brickTexture(6, 1)), 0, 0.16, 0);
   box(group, 8.8, 0.3, 5.6, roof, 0, 4.35, 0);
   box(group, 8.8, 0.5, 0.22, trim, 0, 4.75, 2.7);
   box(group, 8.8, 0.5, 0.22, trim, 0, 4.75, -2.7);
@@ -994,9 +1015,9 @@ export class PlotBuildings {
   }
 
   private buildPads(): void {
-    const padTexture = grassTexture().clone();
+    const padTexture = detailTexture().clone();
     padTexture.userData.shared = false;
-    padTexture.repeat.set(3, 3);
+    padTexture.repeat.set(5, 5);
     padTexture.needsUpdate = true;
 
     const geometry = new PlaneGeometry(1, 1);

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { hash2d } from '../src/game/scene/textures';
+import { BoxGeometry, Texture } from 'three';
+import {
+  brickTexture,
+  detailTexture,
+  doorTexture,
+  fitShapeUv,
+  hash2d,
+  plasterTexture,
+  roofTexture,
+  woodTexture,
+} from '../src/game/scene/textures';
 
 describe('texture noise', () => {
   it('is deterministic and stays in [0, 1]', () => {
@@ -10,5 +20,56 @@ describe('texture noise', () => {
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('процедурные текстуры мира', () => {
+  it('кешируются и различаются по параметрам повтора', () => {
+    expect(detailTexture()).toBe(detailTexture());
+    expect(plasterTexture()).toBe(plasterTexture());
+    expect(plasterTexture(4, 2)).not.toBe(plasterTexture());
+    expect(brickTexture(4, 1)).toBe(brickTexture(4, 1));
+    expect(brickTexture(4, 1)).not.toBe(brickTexture(6, 1));
+    expect(doorTexture()).toBe(doorTexture());
+    expect(roofTexture()).toBe(roofTexture());
+    expect(woodTexture()).toBe(woodTexture());
+    expect(woodTexture(6, 1)).not.toBe(woodTexture());
+    for (const texture of [
+      detailTexture(),
+      plasterTexture(),
+      brickTexture(),
+      doorTexture(),
+      roofTexture(),
+      woodTexture(),
+    ]) {
+      expect(texture).toBeInstanceOf(Texture);
+      expect(texture.userData.shared).toBe(true);
+    }
+  });
+
+  it('fitShapeUv нормирует UV фронтона в диапазон 0…1', () => {
+    const geometry = new BoxGeometry(8, 2, 1);
+    const position = geometry.getAttribute('position');
+    const before = geometry.getAttribute('uv');
+    // Эмулируем ShapeGeometry: UV равны локальным координатам вершины в метрах.
+    for (let i = 0; i < before.count; i += 1) {
+      before.setXY(i, position.getX(i), position.getY(i));
+    }
+    fitShapeUv(geometry);
+    const uv = geometry.getAttribute('uv');
+    let minU = Number.POSITIVE_INFINITY;
+    let maxU = Number.NEGATIVE_INFINITY;
+    let minV = Number.POSITIVE_INFINITY;
+    let maxV = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < uv.count; i += 1) {
+      minU = Math.min(minU, uv.getX(i));
+      maxU = Math.max(maxU, uv.getX(i));
+      minV = Math.min(minV, uv.getY(i));
+      maxV = Math.max(maxV, uv.getY(i));
+    }
+    expect(minU).toBeCloseTo(0, 5);
+    expect(maxU).toBeCloseTo(1, 5);
+    expect(minV).toBeCloseTo(0, 5);
+    expect(maxV).toBeCloseTo(1, 5);
   });
 });
