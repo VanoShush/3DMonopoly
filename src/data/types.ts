@@ -55,7 +55,8 @@ export type NearbyKind =
   | 'workshop'
   | 'npc_cafe'
   | 'npc_hotel'
-  | 'clinic';
+  | 'clinic'
+  | 'ambientNpc';
 
 export interface BusinessSynergy {
   target: BusinessType;
@@ -139,6 +140,7 @@ export interface PlayerState {
 export interface Nearby {
   kind: NearbyKind;
   plotId?: string;
+  npcId?: string;
   label: string;
 }
 

@@ -1,3 +1,4 @@
+import { AMBIENT_NPCS } from '../data/ambientNpcs';
 import { BUSINESS_DEFS } from '../data/balance';
 import { NPCS } from '../data/npcs';
 import {
@@ -17,6 +18,7 @@ interface Candidate {
   radius: number;
   label: string;
   plotId?: string;
+  npcId?: string;
 }
 
 export interface InteractionInput {
@@ -106,6 +108,16 @@ export function computeNearby(input: InteractionInput): Nearby | null {
     radius: 7,
     label: 'Клиника · лечение $50',
   });
+  for (const npc of AMBIENT_NPCS) {
+    candidates.push({
+      kind: 'ambientNpc',
+      npcId: npc.id,
+      x: npc.x,
+      z: npc.z,
+      radius: npc.radius,
+      label: `${npc.name} · поговорить`,
+    });
+  }
 
   let best: Candidate | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
@@ -122,6 +134,7 @@ export function computeNearby(input: InteractionInput): Nearby | null {
   return {
     kind: best.kind,
     plotId: best.plotId,
+    npcId: best.npcId,
     label: best.label,
   };
 }
@@ -129,5 +142,10 @@ export function computeNearby(input: InteractionInput): Nearby | null {
 export function sameNearby(a: Nearby | null, b: Nearby | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.kind === b.kind && a.plotId === b.plotId && a.label === b.label;
+  return (
+    a.kind === b.kind &&
+    a.plotId === b.plotId &&
+    a.npcId === b.npcId &&
+    a.label === b.label
+  );
 }
