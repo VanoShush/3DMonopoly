@@ -36,6 +36,7 @@ import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
 import { toonMaterial } from './materials';
 import { PALETTE } from './palette';
 import { buildFenceRun, buildTemplateBatch, createCampfire } from './props';
+import { batchStaticGroup } from './batch';
 
 function rngFactory(seed: number): () => number {
   let state = seed >>> 0;
@@ -338,6 +339,7 @@ function createWindmill(): { group: Group; collider: Collider; update: (dt: numb
 
   const blades = new Group();
   blades.position.set(0, 8.1, 2.9);
+  blades.userData.dynamic = true;
   for (let i = 0; i < 4; i += 1) {
     const arm = new Group();
     arm.rotation.z = (i * Math.PI) / 2;
@@ -362,6 +364,7 @@ function createWindmill(): { group: Group; collider: Collider; update: (dt: numb
 function createBoat(): { group: Group; update: (dt: number) => void } {
   const group = new Group();
   group.name = 'boat';
+  group.userData.dynamic = true;
   const x = -49;
   const z = 101;
   group.position.set(x, WATER_LEVEL + 0.05, z);
@@ -552,7 +555,7 @@ export function createNature(assets?: WorldAssetLibrary): WorldPart {
 
   group.add(createSignpost());
 
-  // ╨Ф╨╡╨║╨╛╤А ╤Г ╨┐╤А╨╕╤З╨░╨╗╨░ ╨╕ ╤Б╨╝╨╛╤В╤А╨╛╨▓╨╛╨╣: ╨║╨░╨╝╤Л╤И╨╕/╨╗╨╕╨╗╨╕╨╕ ╨╕ ╨║╨╛╤Б╤В╤А╨╕╤Й╨╡.
+  // Декор у причала и смотровой: камыши/лилии и кострище.
   const reeds = buildTemplateBatch(assets, [
     { templateId: 'grass_leafsLarge', x: -42.5, z: 93.5, scale: 1.5, rotation: 0.4 },
     { templateId: 'grass_leafsLarge', x: -43.2, z: 95.4, scale: 1.8, rotation: 1.7 },
@@ -577,6 +580,7 @@ export function createNature(assets?: WorldAssetLibrary): WorldPart {
     log.castShadow = true;
   }
 
+  batchStaticGroup(group, { name: 'nature', shadowMinCount: 20 });
   return {
     group,
     colliders,

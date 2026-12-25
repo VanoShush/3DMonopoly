@@ -1,17 +1,24 @@
 import {
   BoxGeometry,
+  BufferGeometry,
+  Color,
   CylinderGeometry,
+  Euler,
+  Float32BufferAttribute,
   Group,
   MathUtils,
+  Matrix4,
   Mesh,
+  MeshToonMaterial,
+  Quaternion,
   SphereGeometry,
   TorusGeometry,
-  type BufferGeometry,
-  type Material,
+  Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Character } from '../../data/types';
-import { toonMaterial } from '../scene/materials';
+import { toonMaterial, toonGradient } from '../scene/materials';
 import { PALETTE } from '../scene/palette';
 
 export interface CharacterRigOptions {
@@ -22,27 +29,71 @@ export interface CharacterRigOptions {
   pants?: number;
 }
 
-function mesh(
+function coloredPart(
   geometry: BufferGeometry,
-  material: Material,
-): Mesh {
-  const result = new Mesh(geometry, material);
-  result.castShadow = true;
-  result.receiveShadow = true;
-  return result;
+  color: number,
+  x = 0, y = 0, z = 0,
+  sx = 1, sy = 1, sz = 1,
+  rx = 0, ry = 0, rz = 0,
+): BufferGeometry {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  geometry.dispose();
+  const matrix = new Matrix4().compose(
+    new Vector3(x, y, z),
+    new Quaternion().setFromEuler(new Euler(rx, ry, rz)),
+    new Vector3(sx, sy, sz),
+  );
+  g.applyMatrix4(matrix);
+  for (const name of Object.keys(g.attributes)) {
+    if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+  }
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const count = g.getAttribute('position').count;
+  const c = new Color(color);
+  const data = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    data[i * 3] = c.r;
+    data[i * 3 + 1] = c.g;
+    data[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new Float32BufferAttribute(data, 3));
+  return g;
 }
 
+function mergeColored(parts: BufferGeometry[]): BufferGeometry {
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  return merged ?? new BufferGeometry();
+}
+
+function makeMesh(
+  geometry: BufferGeometry,
+  material: MeshToonMaterial,
+  castShadow = true,
+): Mesh {
+  const mesh = new Mesh(geometry, material);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Персонаж собран из шести жёстких частей (торс, голова, две руки, две ноги):
+ * каждая часть — один меш с запечёнными вершинными цветами. Это сохраняет
+ * анимацию (наклон торса, поворот головы, махи рук и ног), но снижает число
+ * draw calls с трёх десятков до шести на персонажа.
+ */
 export class CharacterRig {
   readonly root = new Group();
   private readonly poseRoot = new Group();
-  private readonly torso: Mesh;
+  private readonly torso = new Group();
   private readonly head = new Group();
   private readonly armLeft = new Group();
   private readonly armRight = new Group();
   private readonly legLeft = new Group();
   private readonly legRight = new Group();
   readonly torchAnchor = new Group();
-  private readonly bodyMaterials: Material[] = [];
+  private readonly material: MeshToonMaterial;
   private phase = 0;
   private lie = false;
   private lieAmount = 0;
@@ -52,189 +103,166 @@ export class CharacterRig {
 
   constructor(options: CharacterRigOptions) {
     const female = options.character === 'female';
-    const skinMaterial = toonMaterial(options.skin ?? 0xf0bd92);
-    const shirtMaterial = toonMaterial(
-      options.shirt ?? (female ? PALETTE.coral : PALETTE.teal),
-    );
-    const pantsMaterial = toonMaterial(
-      options.pants ?? (female ? 0x454b58 : 0x3b4250),
-    );
-    const hairMaterial = toonMaterial(
-      options.hair ?? (female ? 0x6b4028 : 0x3a2a20),
-    );
-    const leatherMaterial = toonMaterial(PALETTE.woodDark);
-    const collarMaterial = toonMaterial(PALETTE.wallWhite);
-    const darkMaterial = toonMaterial(0x2b2420);
-    const whiteMaterial = toonMaterial(0xffffff);
-    const buckleMaterial = toonMaterial(PALETTE.mustard);
-    this.bodyMaterials.push(
-      skinMaterial,
-      shirtMaterial,
-      pantsMaterial,
-      hairMaterial,
-      leatherMaterial,
-      collarMaterial,
-      darkMaterial,
-      whiteMaterial,
-      buckleMaterial,
-    );
+    const skin = options.skin ?? 0xf0bd92;
+    const shirt = options.shirt ?? (female ? PALETTE.coral : PALETTE.teal);
+    const pants = options.pants ?? (female ? 0x454b58 : 0x3b4250);
+    const hair = options.hair ?? (female ? 0x6b4028 : 0x3a2a20);
+    const leather = PALETTE.woodDark;
+    const collar = PALETTE.wallWhite;
+    const dark = 0x2b2420;
+    const white = 0xffffff;
+    const buckle = PALETTE.mustard;
+
+    this.material = toonMaterial(0xffffff);
+    this.material.vertexColors = true;
+    this.material.gradientMap = toonGradient();
 
     this.root.add(this.poseRoot);
 
-    const torso = mesh(
-      new RoundedBoxGeometry(0.62, 0.72, 0.36, 3, 0.14),
-      shirtMaterial,
-    );
-    torso.position.y = 1.18;
-    this.torso = torso;
-    this.poseRoot.add(torso);
-
-    const belt = mesh(
-      new RoundedBoxGeometry(0.64, 0.1, 0.38, 2, 0.03),
-      leatherMaterial,
-    );
-    belt.position.set(0, 0.93, 0);
-    this.poseRoot.add(belt);
-
-    const buckle = mesh(new BoxGeometry(0.11, 0.08, 0.03), buckleMaterial);
-    buckle.position.set(0, 0.93, 0.195);
-    this.poseRoot.add(buckle);
-
+    // Торс: корпус, ремень, пряжка, воротник, шея и (для женского образа) юбка.
+    const torsoParts: BufferGeometry[] = [
+      coloredPart(new RoundedBoxGeometry(0.62, 0.72, 0.36, 3, 0.14), shirt, 0, 0, 0),
+      coloredPart(new RoundedBoxGeometry(0.64, 0.1, 0.38, 2, 0.03), leather, 0, -0.25, 0),
+      coloredPart(new BoxGeometry(0.11, 0.08, 0.03), buckle, 0, -0.25, 0.195),
+      coloredPart(new CylinderGeometry(0.085, 0.1, 0.14, 9), skin, 0, 0.36, 0),
+    ];
     for (const side of [-1, 1]) {
-      const collar = mesh(new BoxGeometry(0.17, 0.055, 0.04), collarMaterial);
-      collar.position.set(side * 0.075, 1.51, 0.175);
-      collar.rotation.z = side * 0.55;
-      collar.rotation.y = -side * 0.18;
-      this.poseRoot.add(collar);
+      torsoParts.push(
+        coloredPart(
+          new BoxGeometry(0.17, 0.055, 0.04),
+          collar,
+          side * 0.075,
+          0.33,
+          0.175,
+          1, 1, 1,
+          0,
+          -side * 0.18,
+          side * 0.55,
+        ),
+      );
     }
+    if (female) {
+      torsoParts.push(
+        coloredPart(new CylinderGeometry(0.27, 0.43, 0.36, 10), shirt, 0, -0.51, 0),
+      );
+    }
+    this.torso.position.set(0, 1.18, 0);
+    this.torso.add(makeMesh(mergeColored(torsoParts), this.material));
+    this.poseRoot.add(this.torso);
 
-    const neck = mesh(new CylinderGeometry(0.085, 0.1, 0.14, 9), skinMaterial);
-    neck.position.y = 1.54;
-    this.poseRoot.add(neck);
-
+    // Голова: череп, черты лица, волосы и причёска.
+    const headParts: BufferGeometry[] = [
+      coloredPart(new SphereGeometry(0.28, 18, 14), skin, 0, 0, 0, 1, 1, 0.92),
+      coloredPart(new SphereGeometry(0.035, 8, 6), skin, 0, -0.045, 0.26),
+      coloredPart(new TorusGeometry(0.05, 0.009, 5, 12, Math.PI), dark, 0, -0.095, 0.243, 1, 1, 1, 0, 0, Math.PI),
+      coloredPart(
+        new SphereGeometry(0.295, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        hair,
+        0,
+        0.02,
+        0,
+        1.03,
+        0.95,
+        1.0,
+      ),
+      coloredPart(
+        new RoundedBoxGeometry(0.5, 0.4, 0.24, 2, 0.09),
+        hair,
+        0,
+        female ? -0.06 : -0.02,
+        -0.17,
+        female ? 1.08 : 1,
+        female ? 1.1 : 1,
+        female ? 1.05 : 1,
+      ),
+    ];
+    for (const side of [-1, 1]) {
+      headParts.push(
+        coloredPart(new SphereGeometry(0.055, 10, 8), white, side * 0.095, 0.04, 0.235, 1, 1, 0.55),
+        coloredPart(new SphereGeometry(0.03, 8, 6), dark, side * 0.09, 0.038, 0.262, 1, 1, 0.5),
+        coloredPart(new SphereGeometry(0.011, 6, 4), white, side * 0.078, 0.052, 0.273),
+        coloredPart(
+          new BoxGeometry(0.095, 0.022, 0.025),
+          hair,
+          side * 0.098,
+          0.135,
+          0.225,
+          1, 1, 1,
+          0, 0,
+          -side * 0.12,
+        ),
+      );
+    }
+    if (female) {
+      for (const side of [-1, 1]) {
+        headParts.push(
+          coloredPart(
+            new RoundedBoxGeometry(0.1, 0.36, 0.2, 2, 0.045),
+            hair,
+            side * 0.24,
+            -0.05,
+            0.03,
+          ),
+        );
+      }
+      headParts.push(
+        coloredPart(new SphereGeometry(0.15, 10, 8), hair, 0, -0.26, -0.3, 0.9, 1.5, 0.9),
+        coloredPart(
+          new CylinderGeometry(0.055, 0.055, 0.05, 8),
+          shirt,
+          0,
+          -0.13,
+          -0.28,
+          1, 1, 1,
+          Math.PI / 2,
+          0, 0,
+        ),
+      );
+    } else {
+      headParts.push(
+        coloredPart(
+          new RoundedBoxGeometry(0.34, 0.09, 0.16, 2, 0.035),
+          hair,
+          0.02,
+          0.14,
+          0.19,
+          1, 1, 1,
+          0, 0,
+          -0.08,
+        ),
+      );
+    }
     this.head.position.set(0, 1.78, 0);
+    this.head.add(makeMesh(mergeColored(headParts), this.material));
     this.poseRoot.add(this.head);
 
-    const skull = mesh(new SphereGeometry(0.28, 18, 14), skinMaterial);
-    skull.scale.z = 0.92;
-    this.head.add(skull);
-
-    const nose = mesh(new SphereGeometry(0.035, 8, 6), skinMaterial);
-    nose.position.set(0, -0.045, 0.26);
-    this.head.add(nose);
-
-    const mouth = mesh(new TorusGeometry(0.05, 0.009, 5, 12, Math.PI), darkMaterial);
-    mouth.position.set(0, -0.095, 0.243);
-    mouth.rotation.z = Math.PI;
-    this.head.add(mouth);
-
-    for (const side of [-1, 1]) {
-      const eye = mesh(new SphereGeometry(0.055, 10, 8), whiteMaterial);
-      eye.position.set(side * 0.095, 0.04, 0.235);
-      eye.scale.z = 0.55;
-      this.head.add(eye);
-
-      const pupil = mesh(new SphereGeometry(0.03, 8, 6), darkMaterial);
-      pupil.position.set(side * 0.09, 0.038, 0.262);
-      pupil.scale.z = 0.5;
-      this.head.add(pupil);
-
-      const glint = mesh(new SphereGeometry(0.011, 6, 4), whiteMaterial);
-      glint.position.set(side * 0.078, 0.052, 0.273);
-      this.head.add(glint);
-
-      const brow = mesh(new BoxGeometry(0.095, 0.022, 0.025), hairMaterial);
-      brow.position.set(side * 0.098, 0.135, 0.225);
-      brow.rotation.z = -side * 0.12;
-      this.head.add(brow);
-    }
-
-    const hairCap = mesh(
-      new SphereGeometry(0.295, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
-      hairMaterial,
-    );
-    hairCap.position.y = 0.02;
-    hairCap.scale.set(1.03, 0.95, 1.0);
-    this.head.add(hairCap);
-
-    const backHair = mesh(
-      new RoundedBoxGeometry(0.5, 0.4, 0.24, 2, 0.09),
-      hairMaterial,
-    );
-    backHair.position.set(0, -0.02, -0.17);
-    this.head.add(backHair);
-
-    if (female) {
-      backHair.scale.set(1.08, 1.1, 1.05);
-      backHair.position.y = -0.06;
-      for (const side of [-1, 1]) {
-        const lock = mesh(
-          new RoundedBoxGeometry(0.1, 0.36, 0.2, 2, 0.045),
-          hairMaterial,
-        );
-        lock.position.set(side * 0.24, -0.05, 0.03);
-        this.head.add(lock);
-      }
-      const tail = mesh(new SphereGeometry(0.15, 10, 8), hairMaterial);
-      tail.position.set(0, -0.26, -0.3);
-      tail.scale.set(0.9, 1.5, 0.9);
-      this.head.add(tail);
-      const tie = mesh(new CylinderGeometry(0.055, 0.055, 0.05, 8), shirtMaterial);
-      tie.position.set(0, -0.13, -0.28);
-      tie.rotation.x = Math.PI / 2;
-      this.head.add(tie);
-
-      const skirt = mesh(new CylinderGeometry(0.27, 0.43, 0.36, 10), shirtMaterial);
-      skirt.position.y = 0.67;
-      this.poseRoot.add(skirt);
-    } else {
-      const fringe = mesh(
-        new RoundedBoxGeometry(0.34, 0.09, 0.16, 2, 0.035),
-        hairMaterial,
-      );
-      fringe.position.set(0.02, 0.14, 0.19);
-      fringe.rotation.z = -0.08;
-      this.head.add(fringe);
-    }
-
-    for (const side of [-1, 1]) {
-      const arm = side === -1 ? this.armLeft : this.armRight;
-      arm.position.set(side * 0.37, 1.38, 0);
-      const shoulder = mesh(new SphereGeometry(0.09, 10, 8), shirtMaterial);
-      shoulder.position.y = -0.03;
-      arm.add(shoulder);
-      const limb = mesh(
-        new RoundedBoxGeometry(0.16, 0.52, 0.17, 2, 0.06),
-        shirtMaterial,
-      );
-      limb.position.y = -0.29;
-      arm.add(limb);
-      const hand = mesh(new SphereGeometry(0.1, 10, 8), skinMaterial);
-      hand.position.y = -0.6;
-      arm.add(hand);
-      this.poseRoot.add(arm);
-    }
+    // Руки: плечо, предплечье и кисть.
+    const armParts: BufferGeometry[] = [
+      coloredPart(new SphereGeometry(0.09, 10, 8), shirt, 0, -0.03, 0),
+      coloredPart(new RoundedBoxGeometry(0.16, 0.52, 0.17, 2, 0.06), shirt, 0, -0.29, 0),
+      coloredPart(new SphereGeometry(0.1, 10, 8), skin, 0, -0.6, 0),
+    ];
+    const armGeometry = mergeColored(armParts);
+    this.armLeft.position.set(-0.37, 1.38, 0);
+    this.armLeft.add(makeMesh(armGeometry, this.material, false));
+    this.armRight.position.set(0.37, 1.38, 0);
+    this.armRight.add(makeMesh(armGeometry, this.material, false));
+    this.poseRoot.add(this.armLeft, this.armRight);
 
     this.torchAnchor.position.set(0, -0.61, 0.14);
     this.armRight.add(this.torchAnchor);
 
-    for (const side of [-1, 1]) {
-      const leg = side === -1 ? this.legLeft : this.legRight;
-      leg.position.set(side * 0.15, 0.76, 0);
-      const limb = mesh(
-        new RoundedBoxGeometry(0.2, 0.56, 0.22, 2, 0.07),
-        pantsMaterial,
-      );
-      limb.position.y = -0.3;
-      leg.add(limb);
-      const foot = mesh(
-        new RoundedBoxGeometry(0.22, 0.14, 0.34, 2, 0.05),
-        leatherMaterial,
-      );
-      foot.position.set(0, -0.63, 0.05);
-      leg.add(foot);
-      this.poseRoot.add(leg);
-    }
+    // Ноги: штанина и ботинок.
+    const legParts: BufferGeometry[] = [
+      coloredPart(new RoundedBoxGeometry(0.2, 0.56, 0.22, 2, 0.07), pants, 0, -0.3, 0),
+      coloredPart(new RoundedBoxGeometry(0.22, 0.14, 0.34, 2, 0.05), leather, 0, -0.63, 0.05),
+    ];
+    const legGeometry = mergeColored(legParts);
+    this.legLeft.position.set(-0.15, 0.76, 0);
+    this.legLeft.add(makeMesh(legGeometry, this.material, false));
+    this.legRight.position.set(0.15, 0.76, 0);
+    this.legRight.add(makeMesh(legGeometry, this.material, false));
+    this.poseRoot.add(this.legLeft, this.legRight);
 
     // Лёгкое уменьшение удерживает общую высоту около 1.95 м.
     this.root.scale.setScalar(0.94);
@@ -323,17 +351,11 @@ export class CharacterRig {
   }
 
   dispose(): void {
+    const geometries = new Set<BufferGeometry>();
     this.root.traverse((object) => {
-      if (object instanceof Mesh) {
-        object.geometry.dispose();
-        const material = object.material as Material | Material[];
-        if (Array.isArray(material)) {
-          material.forEach((item) => item.dispose());
-        } else {
-          material.dispose();
-        }
-      }
+      if (object instanceof Mesh) geometries.add(object.geometry);
     });
-    this.bodyMaterials.forEach((material) => material.dispose());
+    for (const geometry of geometries) geometry.dispose();
+    this.material.dispose();
   }
 }

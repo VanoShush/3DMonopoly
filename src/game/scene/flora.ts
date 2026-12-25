@@ -203,7 +203,7 @@ export function buildChunkFlora(
     if (merged) {
       merged.computeBoundingSphere();
       const mesh = new Mesh(track(merged), assets.kenneyMaterial);
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       near.add(mesh);
     }

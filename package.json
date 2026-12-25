@@ -14,7 +14,8 @@
     "store:screenshots": "node scripts/capture-store-screenshots.mjs",
     "store:art": "node scripts/render-store-art.mjs",
     "release:yandex": "node scripts/build-yandex-release.mjs",
-    "vendor:world": "node scripts/vendor-world-assets.mjs"
+    "vendor:world": "node scripts/vendor-world-assets.mjs",
+    "check:perf": "node scripts/check-performance.mjs"
   },
   "dependencies": {
     "@fontsource/rubik": "^5.1.0",

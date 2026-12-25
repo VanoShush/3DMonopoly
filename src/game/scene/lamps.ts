@@ -6,10 +6,12 @@ import {
   MeshStandardMaterial,
   PointLight,
   SphereGeometry,
+  type Sprite,
   type SpriteMaterial,
 } from 'three';
 import { groundHeightAt } from '../world/heightfield';
 import { boxCollider, type Collider } from '../worldTypes';
+import { batchStaticGroup } from './batch';
 import { createGlowSprite, createGlowTexture } from './glow';
 
 /** Центр деревни и основные пути: площадь, ратуша, мост, пирс и NPC-объекты. */
@@ -31,8 +33,8 @@ const LAMP_POSITIONS: Array<[number, number]> = [
 
 interface LampView {
   light: PointLight;
-  glass: MeshStandardMaterial;
   glow: SpriteMaterial;
+  sprite: Sprite;
   phase: number;
 }
 
@@ -41,11 +43,19 @@ export class LampSystem {
   readonly colliders: Collider[] = [];
   private readonly texture = createGlowTexture();
   private readonly lamps: LampView[] = [];
+  private glassMaterial: MeshStandardMaterial | null = null;
 
   constructor() {
     this.group.name = 'street-lamps';
     for (const [x, z] of LAMP_POSITIONS) {
       this.addLamp(x, z);
+    }
+    batchStaticGroup(this.group, { name: 'street-lamps' });
+    const glassMesh = this.group.children.find(
+      (child) => child.userData.batchTag === 'lamp-glass',
+    );
+    if (glassMesh instanceof Mesh) {
+      this.glassMaterial = glassMesh.material as MeshStandardMaterial;
     }
   }
 
@@ -82,6 +92,7 @@ export class LampSystem {
     });
     const lantern = new Mesh(new CylinderGeometry(0.24, 0.3, 0.5, 6), glass);
     lantern.position.y = 3.48;
+    lantern.userData.batchTag = 'lamp-glass';
     lamp.add(lantern);
 
     const cap = new Mesh(new ConeGeometry(0.36, 0.26, 6), metal);
@@ -105,8 +116,8 @@ export class LampSystem {
     this.colliders.push(boxCollider(x, z, 0.55, 0.55));
     this.lamps.push({
       light,
-      glass,
       glow: glow.material as SpriteMaterial,
+      sprite: glow,
       phase: this.lamps.length * 1.37,
     });
   }
@@ -118,8 +129,14 @@ export class LampSystem {
         0.06 * Math.sin(time * 2.3 + lamp.phase) +
         0.04 * Math.sin(time * 7.9 + lamp.phase * 1.7);
       lamp.light.intensity = 26 * night * flicker;
-      lamp.glass.emissiveIntensity = 0.12 + 2.4 * night * flicker;
       lamp.glow.opacity = 0.55 * night * flicker;
+      lamp.sprite.visible = night > 0.02;
+    }
+    // Стекло фонарей склеено в один меш и светится общим материалом.
+    if (this.glassMaterial) {
+      const flicker =
+        0.9 + 0.06 * Math.sin(time * 2.3) + 0.04 * Math.sin(time * 7.9);
+      this.glassMaterial.emissiveIntensity = 0.12 + 2.4 * night * flicker;
     }
   }
 

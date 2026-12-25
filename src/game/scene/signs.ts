@@ -10,11 +10,13 @@ import { DISTRICT_LABELS, PLOT_DEFS, plotLocalToWorld } from '../../data/plots';
 import type { PlotState } from '../../data/types';
 import { terrainHeightAt } from '../world/heightfield';
 import { formatMoney } from '../../utils/format';
+import { batchStaticGroup } from './batch';
 import { CanvasSprite, roundedRect } from './text';
 
 export class PlotSigns {
   readonly group = new Group();
   private readonly sprites = new Map<string, CanvasSprite>();
+  private readonly spritePositions = new Map<string, { x: number; z: number }>();
 
   constructor() {
     this.group.name = 'plot-signs';
@@ -65,6 +67,18 @@ export class PlotSigns {
       sign.sprite.position.set(x, ground + 2.8, z);
       this.group.add(sign.sprite);
       this.sprites.set(plot.id, sign);
+      this.spritePositions.set(plot.id, { x, z });
+    }
+    batchStaticGroup(this.group, { name: 'plot-signs' });
+  }
+
+  /** Прячет таблички дальше радиуса, чтобы не тратить draw calls на мелочь вдали. */
+  cullByViewer(x: number, z: number, radius = 52): void {
+    for (const plot of PLOT_DEFS) {
+      const sign = this.sprites.get(plot.id);
+      const position = this.spritePositions.get(plot.id);
+      if (!sign || !position) continue;
+      sign.sprite.visible = Math.hypot(position.x - x, position.z - z) <= radius;
     }
   }
 

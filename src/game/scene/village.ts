@@ -25,6 +25,7 @@ import {
 import type { WorldAssetLibrary } from '../assets/worldAssets';
 import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
 import { groundHeightAt, terrainHeightAt } from '../world/heightfield';
+import { batchStaticGroup } from './batch';
 import { toonMaterial } from './materials';
 import { PALETTE } from './palette';
 import {
@@ -849,6 +850,9 @@ export function createVillage(assets?: WorldAssetLibrary): WorldPart {
   }
 
   const windows = new WindowGlow();
+  windows.collect(group);
+  batchStaticGroup(group, { name: 'village', shadowMinCount: 20 });
+  // Окна после склейки живут в общих бакетах — пересобираем ссылки на материалы.
   windows.collect(group);
 
   return {

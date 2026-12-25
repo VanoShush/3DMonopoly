@@ -7,6 +7,7 @@ import {
 import { BRIDGE } from '../../data/world';
 import { groundHeightAt, isOnBridge } from '../world/heightfield';
 import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
+import { batchStaticGroup } from './batch';
 
 function material(color: number, roughness = 0.95): MeshStandardMaterial {
   return new MeshStandardMaterial({ color, roughness, flatShading: true });
@@ -127,5 +128,6 @@ export function createBridge(): WorldPart {
     }
   }
 
+  batchStaticGroup(group, { name: 'bridge' });
   return { group, colliders };
 }

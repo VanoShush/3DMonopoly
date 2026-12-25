@@ -142,12 +142,21 @@ function headGeometry(look: AmbientLook): BufferGeometry {
   return mergeColored(parts);
 }
 
-function armGeometry(look: AmbientLook): BufferGeometry {
-  return mergeColored([
+function armWithItemGeometry(
+  look: AmbientLook,
+  side: 'left' | 'right',
+): BufferGeometry {
+  const parts: BufferGeometry[] = [
     coloredPart(new SphereGeometry(0.095, 8, 6), look.shirt, 0, -0.02, 0),
     coloredPart(new RoundedBoxGeometry(0.15, 0.5, 0.16, 2, 0.06), look.shirt, 0, -0.29, 0),
     coloredPart(new SphereGeometry(0.09, 8, 6), look.skin, 0, -0.58, 0),
-  ]);
+  ];
+  const item = side === 'left' ? leftHandItem(look) : rightHandItem(look);
+  if (item) {
+    item.translate(0, -0.58, 0.04);
+    parts.push(item);
+  }
+  return mergeColored(parts);
 }
 
 // Предметы в руках: координаты относительно кисти (0 — кисть, +Y вверх, +Z вперёд).
@@ -227,10 +236,14 @@ interface NpcRig {
   armRight: Group;
 }
 
-function makeMesh(geometry: BufferGeometry, material: MeshToonMaterial): Mesh {
+function makeMesh(
+  geometry: BufferGeometry,
+  material: MeshToonMaterial,
+  castShadow = true,
+): Mesh {
   const mesh = new Mesh(geometry, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = castShadow;
   return mesh;
 }
 
@@ -251,30 +264,16 @@ function buildRig(
 
   const head = new Group();
   head.position.set(0, 1.82, 0);
-  head.add(makeMesh(headGeometry(look), material));
+  head.add(makeMesh(headGeometry(look), material, false));
   pose.add(head);
 
-  const armShape = armGeometry(look);
   const armLeft = new Group();
   armLeft.position.set(-0.37 * width, 1.38, 0);
-  armLeft.add(makeMesh(armShape, material));
+  armLeft.add(makeMesh(armWithItemGeometry(look, 'left'), material, false));
   const armRight = new Group();
   armRight.position.set(0.37 * width, 1.38, 0);
-  armRight.add(makeMesh(armShape, material));
+  armRight.add(makeMesh(armWithItemGeometry(look, 'right'), material, false));
   pose.add(armLeft, armRight);
-
-  const rightItem = rightHandItem(look);
-  if (rightItem) {
-    const held = makeMesh(rightItem, material);
-    held.position.set(0, -0.58, 0.04);
-    armRight.add(held);
-  }
-  const leftItem = leftHandItem(look);
-  if (leftItem) {
-    const held = makeMesh(leftItem, material);
-    held.position.set(0, -0.58, 0.04);
-    armLeft.add(held);
-  }
 
   const { headYaw, gesture, bob } = npcIdlePose(phase, phase);
   head.rotation.y = headYaw * 0.2;

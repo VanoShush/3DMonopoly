@@ -447,6 +447,7 @@ export class Game {
     const px = this.controller.position.x;
     const pz = this.controller.position.z;
     this.flora.update(px, pz, dt);
+    this.signs.cullByViewer(px, pz);
     this.ambientNpcs.update(dt, this.elapsed);
     this.ambientLife.setViewer(px, pz);
     this.ambientLife.update(dt, this.elapsed, this.nightFactor);

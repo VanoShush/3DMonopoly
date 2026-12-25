@@ -29,7 +29,7 @@ describe('модели именных NPC', () => {
       model.traverse((object) => {
         if ((object as Mesh).isMesh) meshes.push(object as Mesh);
       });
-      expect(meshes.length, def.id).toBeGreaterThanOrEqual(5);
+      expect(meshes.length, def.id).toBeGreaterThanOrEqual(4);
       for (const mesh of meshes) {
         expect(mesh.geometry.getAttribute('color'), def.id).toBeTruthy();
       }

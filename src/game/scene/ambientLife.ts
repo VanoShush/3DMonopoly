@@ -888,7 +888,8 @@ export class AmbientLife {
     armRight.position.set(0.3 * width + 0.06, 1.45, 0);
     const meshes = [body, legLeft, legRight, armLeft, armRight];
     for (const mesh of meshes) {
-      mesh.castShadow = true;
+      // Тень отбрасывает только корпус: конечности маленькие и почти не видны в тени.
+      mesh.castShadow = mesh === body;
       mesh.receiveShadow = true;
       pose.add(mesh);
     }
@@ -897,7 +898,7 @@ export class AmbientLife {
     const start = route[def.start % route.length];
     root.position.set(start.x, terrainHeightAt(start.x, start.z), start.z);
     this.group.add(root);
-    this.shadowActors.push({ root, meshes });
+    this.shadowActors.push({ root, meshes: [body] });
     return {
       def,
       root,
@@ -1314,7 +1315,7 @@ export class AmbientLife {
       const homeX = CHICKEN_YARD.x + (random() - 0.5) * 5.2;
       const homeZ = CHICKEN_YARD.z + (random() - 0.5) * 4.2;
       const mesh = new Mesh(makeChickenGeometry(rooster), this.creatureMaterial);
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.scale.setScalar(rooster ? 1.3 : 1);
       const root = new Group();
@@ -1337,7 +1338,6 @@ export class AmbientLife {
         rooster,
         walkTime: 0,
       });
-      this.shadowActors.push({ root, meshes: [mesh] });
       this.animalCount += 1;
     }
   }
@@ -1517,7 +1517,7 @@ export class AmbientLife {
     const random = rngFactory(0xd0c);
     for (let i = 0; i < 4; i += 1) {
       const mesh = new Mesh(makeDuckGeometry(i === 0), this.creatureMaterial);
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       const root = new Group();
       root.add(mesh);
@@ -1529,7 +1529,6 @@ export class AmbientLife {
         phase: (i / 4) * Math.PI * 2 + random() * 0.5,
         zRatio: 0.75 + random() * 0.25,
       });
-      this.shadowActors.push({ root, meshes: [mesh] });
       this.animalCount += 1;
     }
   }
