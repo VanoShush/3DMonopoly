@@ -1,7 +1,6 @@
 import {
   BoxGeometry,
   CircleGeometry,
-  ConeGeometry,
   CylinderGeometry,
   Group,
   Mesh,
@@ -18,21 +17,31 @@ import {
   CLINIC_POSITION,
   NPC_CAFE_POSITION,
   NPC_HOTEL_POSITION,
+  PLOT_DEFS,
   TOWN_HALL_POSITION,
   WORKSHOP_POSITION,
+  plotAabb,
 } from '../../data/plots';
+import type { WorldAssetLibrary } from '../assets/worldAssets';
 import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
 import { groundHeightAt, terrainHeightAt } from '../world/heightfield';
 import { toonMaterial } from './materials';
 import { PALETTE } from './palette';
 import {
+  buildFenceRun,
+  buildTemplateBatch,
   createBarrel,
+  createBasket,
   createBench,
   createCart,
   createCrate,
   createFlowerBed,
+  createGarland,
+  createLaundryLine,
   createMarketStall,
   createPottedPlant,
+  createSackPile,
+  type TemplatePlacement,
 } from './props';
 import { makeFacadeSign } from './text';
 import { roofTexture, woodTexture } from './textures';
@@ -102,6 +111,53 @@ function cylinder(
   mesh.receiveShadow = true;
   group.add(mesh);
   return mesh;
+}
+
+function marketCanopy(
+  group: Group,
+  colliders: Collider[],
+  x: number,
+  z: number,
+  colorA: number,
+  colorB: number,
+): void {
+  const ground = terrainHeightAt(x, z);
+  for (const dx of [-1.05, 1.05]) {
+    for (const dz of [-0.65, 0.65]) {
+      cylinder(group, 0.07, 0.09, 2.2, PALETTE.woodDark, x + dx, ground + 1.1, z + dz);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const panel = new Mesh(
+      new BoxGeometry(1.95, 0.09, 1.05),
+      material(side < 0 ? colorA : colorB),
+    );
+    panel.position.set(x + side * 0.5, ground + 2.48, z);
+    panel.rotation.z = side * 0.42;
+    panel.castShadow = true;
+    group.add(panel);
+  }
+  box(group, 2.2, 0.75, 1.1, PALETTE.wood, x, ground + 0.375, z);
+  colliders.push(boxCollider(x, z, 2.3, 1.3));
+}
+
+function placeGarland(
+  group: Group,
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  height: number,
+): void {
+  const length = Math.hypot(x2 - x1, z2 - z1);
+  const garland = createGarland(length, Math.max(6, Math.round(length * 1.3)));
+  garland.position.set(
+    (x1 + x2) / 2,
+    (terrainHeightAt(x1, z1) + terrainHeightAt(x2, z2)) / 2 + height,
+    (z1 + z2) / 2,
+  );
+  garland.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
+  group.add(garland);
 }
 
 function gableRoof(
@@ -293,11 +349,7 @@ function townHall(): { group: Group; collider: Collider } {
   };
 }
 
-function workshop(): {
-  group: Group;
-  collider: Collider;
-  update: (dt: number) => void;
-} {
+function workshop(): { group: Group; collider: Collider } {
   const group = new Group();
   group.name = 'workshop';
   roundedBox(
@@ -341,26 +393,6 @@ function workshop(): {
   box(group, 1.1, 0.9, 1.1, PALETTE.wood, 3, 0.45, 4.5);
   cylinder(group, 0.5, 0.55, 1.2, PALETTE.wood, -4.5, 0.6, 3.9);
 
-  // Дым из трубы.
-  const smoke = new Group();
-  const puffs: Array<{
-    mesh: Mesh;
-    phase: number;
-    drift: number;
-  }> = [];
-  for (let i = 0; i < 3; i += 1) {
-    const puffMaterial = toonMaterial(PALETTE.cloudShade, {
-      transparent: true,
-      opacity: 0.3,
-    });
-    const puff = new Mesh(new SphereGeometry(0.34 + i * 0.08, 7, 5), puffMaterial);
-    puff.position.set(3.5, 7.2 + i * 0.45, -1.4);
-    smoke.add(puff);
-    puffs.push({ mesh: puff, phase: i / 3, drift: (i % 2 ? -1 : 1) * 0.16 });
-  }
-  group.add(smoke);
-  let smokeTime = 0;
-
   group.position.set(
     WORKSHOP_POSITION.x,
     terrainHeightAt(WORKSHOP_POSITION.x, WORKSHOP_POSITION.z),
@@ -374,18 +406,6 @@ function workshop(): {
       11,
       6.6,
     ),
-    update: (dt: number) => {
-      smokeTime += dt;
-      for (const puff of puffs) {
-        const progress = (smokeTime * 0.12 + puff.phase) % 1;
-        puff.mesh.position.y = 7.15 + progress * 2.4;
-        puff.mesh.position.x = 3.5 + progress * 0.9 + puff.drift * progress;
-        puff.mesh.position.z = -1.4 + Math.sin(progress * 5) * 0.1;
-        puff.mesh.scale.setScalar(0.7 + progress * 1.3);
-        (puff.mesh.material as MeshToonMaterial).opacity =
-          0.32 * (1 - progress) * Math.min(1, progress * 6);
-      }
-    },
   };
 }
 
@@ -638,14 +658,12 @@ function flowerBed(x: number, z: number): Group {
   return group;
 }
 
-export function createVillage(): WorldPart {
+export function createVillage(assets?: WorldAssetLibrary): WorldPart {
   const group = new Group();
   group.name = 'village';
   const colliders: Collider[] = [];
-  const updates: Array<(dt: number) => void> = [];
 
   const workshopPart = workshop();
-  updates.push(workshopPart.update);
   const buildings = [
     townHall(),
     workshopPart,
@@ -741,21 +759,93 @@ export function createVillage(): WorldPart {
     group.add(prop);
   }
 
-  // Небольшая ярмарочная зона у площади.
-  for (const [x, z] of [
-    [-18, -56],
-    [18, -56],
-  ]) {
-    const ground = terrainHeightAt(x, z);
-    cylinder(group, 0.08, 0.1, 2.1, 0x6a513a, x, ground + 1.05, z);
-    const awning = new Mesh(
-      new ConeGeometry(1.7, 0.8, 6),
-      material(x < 0 ? 0xc06b4d : 0x5f8469),
-    );
-    awning.position.set(x, ground + 2.3, z);
-    awning.rotation.y = Math.PI / 6;
-    group.add(awning);
-    box(group, 1.7, 0.7, 1, 0x8a6a4a, x, ground + 0.7, z);
+  // Ярмарочные навесы у площади.
+  marketCanopy(group, colliders, -18, -56, 0xc06b4d, 0xe8c987);
+  marketCanopy(group, colliders, 18, -56, 0x5f8469, 0xf2e2b8);
+
+  // Гирлянды и флажки над площадью.
+  placeGarland(group, -20, -58, -20, -70, 3.4);
+  placeGarland(group, 20, -58, 20, -70, 3.4);
+  placeGarland(group, -10, -81.2, 10, -81.2, 3.6);
+  placeGarland(group, -15, -44, 15, -44, 3.4);
+
+  // Бельё во дворах.
+  for (const [x, z, rotation, length] of [
+    [-27, -72.5, 0.35, 4.2],
+    [24.5, -73, -0.3, 4.4],
+    [-25.5, -53, 0.12, 3.6],
+  ] as Array<[number, number, number, number]>) {
+    const line = createLaundryLine(length);
+    line.position.set(x, terrainHeightAt(x, z), z);
+    line.rotation.y = rotation;
+    group.add(line);
+  }
+
+  // Мешки у мельницы и корзины у причала.
+  for (const [x, z, rotation] of [
+    [-108.4, 20.4, 0.4],
+    [-108.1, 18.3, 1.3],
+  ] as Array<[number, number, number]>) {
+    const sacks = createSackPile();
+    sacks.position.set(x, terrainHeightAt(x, z), z);
+    sacks.rotation.y = rotation;
+    group.add(sacks);
+  }
+  const windmillBarrel = createBarrel();
+  windmillBarrel.position.set(-108.9, terrainHeightAt(-108.9, 22.1), 22.1);
+  group.add(windmillBarrel);
+  for (const [x, z] of [[-38.4, 95.1], [-36.9, 95.6]] as Array<[number, number]>) {
+    const basket = createBasket();
+    basket.position.set(x, groundHeightAt(x, z), z);
+    group.add(basket);
+  }
+
+  // Овощи и корзины на прилавках.
+  if (assets) {
+    const produce: TemplatePlacement[] = [];
+    const stalls: Array<[number, number, number]> = [
+      [40.6, 1.8, -0.2],
+      [43.1, 4.2, 0.1],
+      [47.4, 1.8, -0.15],
+    ];
+    const crops = ['crop_pumpkin', 'crop_carrot', 'crop_melon', 'crop_turnip'];
+    stalls.forEach(([sx, sz, rot], stallIndex) => {
+      for (let i = 0; i < 4; i += 1) {
+        const along = -0.55 + i * 0.36;
+        const px = sx + Math.cos(rot) * along + Math.sin(rot) * 0.12;
+        const pz = sz - Math.sin(rot) * along + Math.cos(rot) * 0.12;
+        produce.push({
+          templateId: crops[(stallIndex + i) % crops.length],
+          x: px,
+          z: pz,
+          y: terrainHeightAt(sx, sz) + 1.02,
+          rotation: i * 1.3,
+          scale: 0.34,
+        });
+      }
+    });
+    group.add(buildTemplateBatch(assets, produce));
+  }
+
+  // Палисадники и ограды у части участков (без коллайдеров).
+  if (assets) {
+    group.add(buildFenceRun(assets, [
+      { x: -27, z: -75.5 },
+      { x: -22, z: -75.5 },
+      { x: -22, z: -71.5 },
+    ]));
+    group.add(buildFenceRun(assets, [
+      { x: 22, z: -71.5 },
+      { x: 22, z: -75.5 },
+      { x: 27, z: -75.5 },
+    ]));
+    for (const plot of PLOT_DEFS.slice(0, 4)) {
+      const boxAabb = plotAabb(plot);
+      group.add(buildFenceRun(assets, [
+        { x: boxAabb.minX + 1, z: boxAabb.minZ - 1.6 },
+        { x: boxAabb.maxX - 1, z: boxAabb.minZ - 1.6 },
+      ]));
+    }
   }
 
   const windows = new WindowGlow();
@@ -764,9 +854,6 @@ export function createVillage(): WorldPart {
   return {
     group,
     colliders,
-    update: (dt: number) => {
-      for (const update of updates) update(dt);
-    },
     setNight: (night: number) => windows.update(night),
   };
 }

@@ -328,18 +328,6 @@ function awning(
 function chimney(group: Group, x: number, y: number, z: number): void {
   box(group, 0.55, 1.7, 0.55, makeMaterial(PALETTE.stoneDark), x, y, z);
   box(group, 0.7, 0.16, 0.7, makeMaterial(PALETTE.stone), x, y + 0.93, z);
-  const smokeMaterial = toonMaterial(PALETTE.cloudShade, {
-    transparent: true,
-    opacity: 0.32,
-  });
-  for (let i = 0; i < 3; i += 1) {
-    const puff = new Mesh(
-      new SphereGeometry(0.22 + i * 0.08, 7, 5),
-      smokeMaterial,
-    );
-    puff.position.set(x + i * 0.16, y + 1.25 + i * 0.34, z - i * 0.05);
-    group.add(puff);
-  }
 }
 
 function rooftopSign(
