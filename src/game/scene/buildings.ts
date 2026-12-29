@@ -23,6 +23,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { BUSINESS_DEFS } from '../../data/balance';
 import { BUSINESS_FOOTPRINTS } from '../../data/businesses';
 import { PLOT_BY_ID, PLOT_DEFS, plotLocalToWorld } from '../../data/plots';
+import { PLOT_BACK_FENCE_OMIT } from '../../data/villageLayout';
 import type { BusinessState, BusinessType, PlotDef, PlotState } from '../../data/types';
 import { terrainHeightAt } from '../world/heightfield';
 import { boxCollider, type Collider } from '../worldTypes';
@@ -167,6 +168,30 @@ function gableWall(
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
+}
+
+/** Локальная стена: +Z наружу, +X вдоль стены; внутри работают те же door/windowRow. */
+function wallPanel(
+  parent: Group,
+  face: 'back' | 'left' | 'right',
+  halfWidth: number,
+  halfDepth: number,
+): Group {
+  const wall = new Group();
+  wall.name = `wall-${face}`;
+  const inset = 0.02;
+  if (face === 'back') {
+    wall.position.set(0, 0, -(halfDepth + inset));
+    wall.rotation.y = Math.PI;
+  } else if (face === 'left') {
+    wall.position.set(-(halfWidth + inset), 0, 0);
+    wall.rotation.y = -Math.PI / 2;
+  } else {
+    wall.position.set(halfWidth + inset, 0, 0);
+    wall.rotation.y = Math.PI / 2;
+  }
+  parent.add(wall);
+  return wall;
 }
 
 function flowerBoxAt(
@@ -515,6 +540,18 @@ function cafeModel(business: BusinessState): Group {
   downspout(group, 3.74, 2.55, 3.82, 0.1, trim);
   wallLantern(group, -3.28, 2.75, 2.46);
 
+  // Задняя и боковые стены: окна, служебная дверь, фонарь и водостоки.
+  const back = wallPanel(group, 'back', 3.6, 2.4);
+  door(back, 0, 0, PALETTE.woodDark, 0.95, 2);
+  windowRow(back, [-1.95, 1.95], 2, 0, business.open, 0.8, 0.95, business.level >= 2);
+  wallLantern(back, -1.12, 2.68, 0.02);
+  downspout(back, -3.4, 0.08, 3.82, 0.1, trim);
+  for (const face of ['left', 'right'] as const) {
+    const side = wallPanel(group, face, 3.6, 2.4);
+    windowRow(side, [-1.2, 1.2], 2, 0, business.open, 0.8, 0.95, business.level >= 2);
+    downspout(side, face === 'left' ? -2.3 : 2.3, 0.08, 3.82, 0.1, trim);
+  }
+
   cafeTable(group, -2.2, 3.55);
   cafeTable(group, 2.2, 3.55);
   for (const x of [-1.05, 1.05]) {
@@ -580,6 +617,20 @@ function shopModel(business: BusinessState): Group {
   chimney(group, 2.7, 5.6, -1.1);
   downspout(group, 4.42, 2.94, 4.28, 0.1, trim);
   wallLantern(group, -4.0, 2.8, 2.82);
+
+  // Задняя и боковые стены магазина.
+  const back = wallPanel(group, 'back', 4.3, 2.8);
+  door(back, 0, 0, PALETTE.woodDark, 1.2, 2.15);
+  windowRow(back, [-2.25, 2.25], 1.95, 0, business.open, 1.0, 1.2, business.level >= 2);
+  windowRow(back, [-2.25, 2.25], 3.5, 0, business.open, 0.72, 0.78);
+  wallLantern(back, -1.05, 2.8, 0.02);
+  downspout(back, -4.08, 0.08, 4.32, 0.1, trim);
+  for (const face of ['left', 'right'] as const) {
+    const side = wallPanel(group, face, 4.3, 2.8);
+    windowRow(side, [-1.35, 1.35], 2.0, 0, business.open, 0.85, 1.1, business.level >= 2);
+    windowRow(side, [-1.35, 1.35], 3.55, 0, business.open, 0.68, 0.75);
+    downspout(side, face === 'left' ? -2.66 : 2.66, 0.08, 4.32, 0.1, trim);
+  }
 
   const crate = createCrate();
   crate.position.set(-3.5, 0, 3.2);
@@ -660,6 +711,33 @@ function hotelModel(business: BusinessState): Group {
   wallLantern(group, -1.4, 3.05, 3.52);
   downspout(group, 5.62, 3.64, 6.5, 0.14, trim);
 
+  // Задняя стена отеля: служебный вход, окна двух этажей, аттик и фонари.
+  const back = wallPanel(group, 'back', 5.5, 3.52);
+  door(back, 0, 0, PALETTE.woodDark, 1.35, 2.3);
+  windowRow(
+    back,
+    [-4.2, -2.15, 2.15, 4.2],
+    2.1,
+    0,
+    business.open,
+    0.85,
+    1.05,
+    business.level >= 2,
+  );
+  windowRow(back, [-4.2, -2.15, 2.15, 4.2], 4.95, 0, business.open, 0.85, 1.05);
+  windowRow(back, [0], 7.1, 0, business.open, 0.8, 0.8);
+  wallLantern(back, -1.2, 3.05, 0.02);
+  wallLantern(back, 1.2, 3.05, 0.02);
+  downspout(back, -5.28, 0.08, 6.55, 0.14, trim);
+
+  // Боковые стены: два окна на этаж и труба у заднего угла.
+  for (const face of ['left', 'right'] as const) {
+    const side = wallPanel(group, face, 5.5, 3.52);
+    windowRow(side, [-1.75, 1.75], 2.1, 0, business.open, 0.85, 1.05, business.level >= 2);
+    windowRow(side, [-1.75, 1.75], 4.95, 0, business.open, 0.85, 1.05);
+    downspout(side, face === 'left' ? -3.34 : 3.34, 0.08, 6.55, 0.14, trim);
+  }
+
   if (business.level >= 2) {
     box(group, 3, 0.12, 1.4, makeMaterial(PALETTE.teal), 0, 3.3, 4.15);
     for (const x of [-1.3, 1.3]) {
@@ -721,6 +799,18 @@ function bakeryModel(business: BusinessState): Group {
   downspout(group, 3.74, 2.55, 3.62, 0.1, trim);
   wallLantern(group, -3.28, 2.7, 2.46);
 
+  // Задняя и боковые стены пекарни.
+  const back = wallPanel(group, 'back', 3.6, 2.4);
+  door(back, 0, 0, PALETTE.woodDark, 0.95, 2);
+  windowRow(back, [-1.95, 1.95], 1.95, 0, business.open, 0.8, 0.95, business.level >= 2);
+  wallLantern(back, -1.12, 2.65, 0.02);
+  downspout(back, -3.4, 0.08, 3.64, 0.1, trim);
+  for (const face of ['left', 'right'] as const) {
+    const side = wallPanel(group, face, 3.6, 2.4);
+    windowRow(side, [-1.2, 1.2], 1.95, 0, business.open, 0.8, 0.95, business.level >= 2);
+    downspout(side, face === 'left' ? -2.3 : 2.3, 0.08, 3.64, 0.1, trim);
+  }
+
   basket(group, -2.45, 3.35);
   basket(group, 2.45, 3.35);
 
@@ -781,6 +871,19 @@ function barModel(business: BusinessState): Group {
   wallLantern(group, -3.55, 2.55, 2.72);
   wallLantern(group, 3.55, 2.55, 2.72);
   downspout(group, 4.32, 2.68, 4.32, 0.1, trim);
+
+  // Задняя и боковые стены бара: вход, окна и фонари.
+  const back = wallPanel(group, 'back', 4.2, 2.6);
+  door(back, 0, 0, PALETTE.woodDark, 1.25, 2.2);
+  windowRow(back, [-2.05, 2.05], 1.9, 0, business.open, 0.95, 1.2);
+  wallLantern(back, -1.15, 2.65, 0.02);
+  wallLantern(back, 1.15, 2.65, 0.02);
+  downspout(back, -3.96, 0.08, 4.32, 0.1, trim);
+  for (const face of ['left', 'right'] as const) {
+    const side = wallPanel(group, face, 4.2, 2.6);
+    windowRow(side, [-1.25, 1.25], 1.9, 0, business.open, 0.85, 1.15);
+    downspout(side, face === 'left' ? -2.44 : 2.44, 0.08, 4.3, 0.1, trim);
+  }
 
   const barrelLeft = createBarrel();
   barrelLeft.position.set(-3.65, 0, 3.3);
@@ -1015,15 +1118,18 @@ function addEmptyPlotDecor(
   const halfDepth = plot.depth / 2;
   const backZ = -halfDepth + 0.7;
   const span = plot.width - 2.4;
-  const posts = Math.max(2, Math.round(span / 0.9) + 1);
-  for (let i = 0; i < posts; i += 1) {
-    const localX = -span / 2 + (span * i) / (posts - 1);
-    fences.push(
-      instanceMatrix(plot, ground + 0.35, localX, backZ, 0.08, 0.7, 0.08),
-    );
+  // Задние заборы, которые пересекали бы дорогу, не ставим (см. villageLayout).
+  if (!PLOT_BACK_FENCE_OMIT.has(plot.id)) {
+    const posts = Math.max(2, Math.round(span / 0.9) + 1);
+    for (let i = 0; i < posts; i += 1) {
+      const localX = -span / 2 + (span * i) / (posts - 1);
+      fences.push(
+        instanceMatrix(plot, ground + 0.35, localX, backZ, 0.08, 0.7, 0.08),
+      );
+    }
+    fences.push(instanceMatrix(plot, ground + 0.3, 0, backZ, span, 0.08, 0.06));
+    fences.push(instanceMatrix(plot, ground + 0.58, 0, backZ, span, 0.08, 0.06));
   }
-  fences.push(instanceMatrix(plot, ground + 0.3, 0, backZ, span, 0.08, 0.06));
-  fences.push(instanceMatrix(plot, ground + 0.58, 0, backZ, span, 0.08, 0.06));
 
   const frontZ = halfDepth - 1;
   for (const localX of [-halfWidth + 2.1, halfWidth - 2.1]) {

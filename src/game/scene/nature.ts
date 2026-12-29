@@ -19,6 +19,7 @@ import {
   WORKSHOP_POSITION,
   plotAabb,
 } from '../../data/plots';
+import { PADDOCK_CORNERS } from '../../data/villageLayout';
 import {
   BRIDGE,
   PLATFORMS,
@@ -426,12 +427,7 @@ function fenceLine(
 function createPaddock(assets?: WorldAssetLibrary): Group {
   const group = new Group();
   group.name = 'paddock';
-  const corners: Point[] = [
-    { x: -102, z: 38 },
-    { x: -82, z: 38 },
-    { x: -82, z: 58 },
-    { x: -102, z: 58 },
-  ];
+  const corners: Point[] = PADDOCK_CORNERS.map((corner) => ({ ...corner }));
   const run = buildFenceRun(
     assets,
     [...corners, corners[0]],

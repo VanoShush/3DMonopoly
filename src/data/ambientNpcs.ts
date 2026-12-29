@@ -122,8 +122,8 @@ export const AMBIENT_NPCS: AmbientNpcDef[] = [
     id: 'liza',
     name: 'Лиза',
     role: 'садовница',
-    x: -16.6,
-    z: -43.4,
+    x: -16.4,
+    z: -43.8,
     yaw: 1.55,
     radius: 2.6,
     look: {
@@ -144,9 +144,9 @@ export const AMBIENT_NPCS: AmbientNpcDef[] = [
     id: 'fedor',
     name: 'Фёдор',
     role: 'мастеровой',
-    x: -65.4,
-    z: -82.6,
-    yaw: 1.7,
+    x: -65.8,
+    z: -81.8,
+    yaw: 1.05,
     radius: 2.9,
     look: {
       build: 'tall',

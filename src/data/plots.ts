@@ -109,11 +109,15 @@ export const SQUARE = {
   depth: 40,
 };
 
-export const TOWN_HALL_POSITION = { x: 0, z: -86 };
-export const WORKSHOP_POSITION = { x: -58, z: -84 };
-export const NPC_CAFE_POSITION = { x: 44, z: -4 };
-export const NPC_HOTEL_POSITION = { x: 18, z: -30 };
-export const CLINIC_POSITION = { x: 27, z: -56 };
+// Общественные здания описаны в villageLayout.ts (позиция, поворот, вход).
+export {
+  CLINIC_POSITION,
+  NPC_CAFE_POSITION,
+  NPC_HOTEL_POSITION,
+  TOWN_HALL_POSITION,
+  WORKSHOP_POSITION,
+} from './villageLayout';
+
 export const SPAWN_POSITION = { x: 0, z: -46, yaw: Math.PI };
 
 export function plotLocalToWorld(

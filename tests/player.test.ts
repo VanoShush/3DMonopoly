@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PlayerController } from '../src/game/player/PlayerController';
-import { boxCollider } from '../src/game/worldTypes';
+import { boxCollider, orientedBoxCollider } from '../src/game/worldTypes';
 
 const BOUNDS = { minX: -122, maxX: 122, minZ: -142, maxZ: 108 };
 const IDLE = { forward: 0, strafe: 0, run: false };
@@ -58,5 +58,33 @@ describe('PlayerController: выход из геометрии', () => {
         controller.position.z - start.z,
       ),
     ).toBeGreaterThan(0.2);
+  });
+
+  it('повёрнутый коллайдер кафе не блокирует дорожку к двери', () => {
+    const rotation = -Math.PI / 4;
+    const cafe = orientedBoxCollider(47, -5.5, 10, 6, rotation);
+    // Точка в 1.5 м перед фасадом по центру входа: старый AABB её накрывал.
+    const localZ = 4.5;
+    const x = 47 + Math.sin(rotation) * localZ;
+    const z = -5.5 + Math.cos(rotation) * localZ;
+    const controller = new PlayerController(x, z, 0, BOUNDS);
+    update(controller, [cafe], 5);
+    expect(Math.hypot(controller.position.x - x, controller.position.z - z)).toBeLessThan(0.05);
+  });
+
+  it('выталкивает из повёрнутого корпуса вдоль ближайшей грани', () => {
+    const rotation = -Math.PI / 4;
+    const cafe = orientedBoxCollider(47, -5.5, 10, 6, rotation);
+    const insideLocalZ = 2.9;
+    const x = 47 + Math.sin(rotation) * insideLocalZ;
+    const z = -5.5 + Math.cos(rotation) * insideLocalZ;
+    const controller = new PlayerController(x, z, 0, BOUNDS);
+    update(controller, [cafe], 5);
+    const dx = controller.position.x - 47;
+    const dz = controller.position.z + 5.5;
+    const localX = dx * Math.cos(rotation) - dz * Math.sin(rotation);
+    const localZ = dx * Math.sin(rotation) + dz * Math.cos(rotation);
+    expect(localZ).toBeGreaterThanOrEqual(3 + RADIUS - 0.01);
+    expect(Math.abs(localX)).toBeLessThan(0.5);
   });
 });

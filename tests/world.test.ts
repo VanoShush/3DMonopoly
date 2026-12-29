@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLINIC_POSITION,
-  NPC_CAFE_POSITION,
-  NPC_HOTEL_POSITION,
+  BUILDINGS,
+  TOWN_HALL_POSITION,
+  buildingFootprint,
+} from '../src/data/villageLayout';
+import {
   PLOT_DEFS,
   PLOT_SIDES,
   SQUARE,
-  TOWN_HALL_POSITION,
-  WORKSHOP_POSITION,
   plotCorners,
   plotLocalToWorld,
 } from '../src/data/plots';
@@ -201,11 +201,10 @@ describe('раскладка мира', () => {
 
   it('не пересекает участки между собой и с общественными зданиями', () => {
     const others = [
-      { ...TOWN_HALL_POSITION, width: 21, depth: 9 },
-      { ...WORKSHOP_POSITION, width: 11, depth: 7 },
-      { ...NPC_CAFE_POSITION, width: 10, depth: 6 },
-      { ...NPC_HOTEL_POSITION, width: 13, depth: 8 },
-      { ...CLINIC_POSITION, width: 9, depth: 6 },
+      ...Object.values(BUILDINGS).map((def) => {
+        const footprint = buildingFootprint(def);
+        return { x: def.x, z: def.z, width: footprint.width, depth: footprint.depth };
+      }),
       { x: SQUARE.x, z: SQUARE.z, width: SQUARE.width, depth: SQUARE.depth },
     ];
     for (let i = 0; i < PLOT_DEFS.length; i += 1) {

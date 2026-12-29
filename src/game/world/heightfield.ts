@@ -1,12 +1,5 @@
-import {
-  CLINIC_POSITION,
-  NPC_CAFE_POSITION,
-  NPC_HOTEL_POSITION,
-  PLOT_DEFS,
-  SQUARE,
-  TOWN_HALL_POSITION,
-  WORKSHOP_POSITION,
-} from '../../data/plots';
+import { PLOT_DEFS, SQUARE } from '../../data/plots';
+import { BUILDING_LIST } from '../../data/villageLayout';
 import {
   BRIDGE,
   LAKE,
@@ -133,20 +126,18 @@ const SQUARE_TARGET = rawTerrainHeight(SQUARE.x, SQUARE.z) + 0.05;
 const SQUARE_TOP = SQUARE_TARGET + 0.08;
 
 const SITE_ZONES: FlatZone[] = [
-  // Ратуша примыкает к северному краю площади: её площадка должна быть
-  // на уровне площади, иначе игрок и Марина проваливаются под мостовую.
-  {
-    ...TOWN_HALL_POSITION,
-    width: 26,
-    depth: 15,
-    rotation: 0,
-    blend: SITE_BLEND,
-    targetY: SQUARE_TARGET,
-  },
-  { ...CLINIC_POSITION, width: 14, depth: 11, rotation: 0, blend: SITE_BLEND },
-  { ...NPC_HOTEL_POSITION, width: 18, depth: 13, rotation: 0, blend: SITE_BLEND },
-  { ...NPC_CAFE_POSITION, width: 15, depth: 11, rotation: 0, blend: SITE_BLEND },
-  { ...WORKSHOP_POSITION, width: 16, depth: 12, rotation: 0, blend: SITE_BLEND },
+  ...BUILDING_LIST.map((def) => ({
+    x: def.x,
+    z: def.z,
+    width: def.site.width,
+    depth: def.site.depth,
+    rotation: def.rotation,
+    blend: def.site.blend,
+    // Ратуша примыкает к северному краю площади: её площадка должна быть
+    // на уровне площади, иначе игрок и Марина проваливаются под мостовую.
+    targetY: def.site.squareLevel ? SQUARE_TARGET : undefined,
+  })),
+  // Ветряная мельница на западном холме (nature.ts).
   { x: -112, z: 20, width: 16, depth: 16, rotation: 0, blend: 5 },
 ];
 
@@ -177,11 +168,8 @@ function buildTerrainHeight(x: number, z: number): number {
   );
   height += (SQUARE_TARGET - height) * squareWeight;
 
-  for (let i = 0; i < SITE_ZONES.length; i += 1) {
-    const weight = zoneWeight(SITE_ZONES[i], x, z);
-    if (weight > 0) height += (SITE_TARGETS[i] - height) * weight;
-  }
-
+  // Сначала выравниваем участки, затем площадки зданий: корпус здания и его
+  // крыльцо не должны попадать в переходный склон соседнего участка.
   for (let i = 0; i < PLOT_DEFS.length; i += 1) {
     const plot = PLOT_DEFS[i];
     const weight = zoneWeight(
@@ -197,6 +185,11 @@ function buildTerrainHeight(x: number, z: number): number {
       z,
     );
     if (weight > 0) height += (PLOT_TARGETS[i] - height) * weight;
+  }
+
+  for (let i = 0; i < SITE_ZONES.length; i += 1) {
+    const weight = zoneWeight(SITE_ZONES[i], x, z);
+    if (weight > 0) height += (SITE_TARGETS[i] - height) * weight;
   }
 
   return height;

@@ -9,27 +9,11 @@ import {
   type Sprite,
   type SpriteMaterial,
 } from 'three';
+import { LAMP_POSITIONS } from '../../data/villageLayout';
 import { groundHeightAt } from '../world/heightfield';
 import { boxCollider, type Collider } from '../worldTypes';
 import { batchStaticGroup } from './batch';
 import { createGlowSprite, createGlowTexture } from './glow';
-
-/** Центр деревни и основные пути: площадь, ратуша, мост, пирс и NPC-объекты. */
-const LAMP_POSITIONS: Array<[number, number]> = [
-  [-22, -52],
-  [22, -52],
-  [-22, -68],
-  [22, -68],
-  [-9, -79],
-  [9, -79],
-  [-49, -77],
-  [20.5, -48],
-  [10, -24],
-  [36, -2],
-  [30, 22],
-  [74, 22],
-  [-32, 92],
-];
 
 interface LampView {
   light: PointLight;

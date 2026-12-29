@@ -28,15 +28,15 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PLOT_DEFS, plotLocalToWorld } from '../../data/plots';
 import {
-  CLINIC_POSITION,
-  NPC_CAFE_POSITION,
-  NPC_HOTEL_POSITION,
-  PLOT_DEFS,
-  TOWN_HALL_POSITION,
-  WORKSHOP_POSITION,
-  plotLocalToWorld,
-} from '../../data/plots';
+  BENCHES,
+  BUILDINGS,
+  FLOWER_BEDS,
+  SQUARE_RESIDENT_ROUTE,
+  buildingChimneyWorld,
+  type BuildingId,
+} from '../../data/villageLayout';
 import type { BusinessType, PlotState } from '../../data/types';
 import { LAKE, WATER_LEVEL } from '../../data/world';
 import { terrainHeightAt } from '../world/heightfield';
@@ -145,58 +145,26 @@ const CHIMNEY_BUSINESS: Partial<Record<BusinessType, { x: number; y: number; z: 
 };
 
 function baseSmokeSpecs(): SmokeSpec[] {
-  const ground = (x: number, z: number): number => terrainHeightAt(x, z);
+  // Дым поднимается ровно из труб на крышах (координаты — из villageLayout).
+  const at = (
+    id: BuildingId,
+    params: Pick<SmokeSpec, 'puffs' | 'interval' | 'driftX' | 'driftZ' | 'phase'>,
+  ): SmokeSpec => {
+    const building = BUILDINGS[id];
+    const point = buildingChimneyWorld(building);
+    return {
+      x: point.x,
+      y: terrainHeightAt(building.x, building.z) + building.chimney.y,
+      z: point.z,
+      ...params,
+    };
+  };
   return [
-    {
-      x: TOWN_HALL_POSITION.x,
-      y: ground(TOWN_HALL_POSITION.x, TOWN_HALL_POSITION.z) + 9.45,
-      z: TOWN_HALL_POSITION.z - 0.4,
-      puffs: 4,
-      interval: 1.1,
-      driftX: 0.9,
-      driftZ: -0.35,
-      phase: 0.1,
-    },
-    {
-      x: WORKSHOP_POSITION.x + 3.5,
-      y: ground(WORKSHOP_POSITION.x, WORKSHOP_POSITION.z) + 7.2,
-      z: WORKSHOP_POSITION.z - 1.4,
-      puffs: 4,
-      interval: 0.95,
-      driftX: 1.0,
-      driftZ: -0.35,
-      phase: 0.35,
-    },
-    {
-      x: NPC_CAFE_POSITION.x - 1.2,
-      y: ground(NPC_CAFE_POSITION.x, NPC_CAFE_POSITION.z) + 5.9,
-      z: NPC_CAFE_POSITION.z - 0.7,
-      puffs: 3,
-      interval: 1.25,
-      driftX: 0.7,
-      driftZ: -0.5,
-      phase: 0.6,
-    },
-    {
-      x: NPC_HOTEL_POSITION.x,
-      y: ground(NPC_HOTEL_POSITION.x, NPC_HOTEL_POSITION.z) + 10.05,
-      z: NPC_HOTEL_POSITION.z - 0.8,
-      puffs: 4,
-      interval: 1.35,
-      driftX: 0.85,
-      driftZ: -0.4,
-      phase: 0.85,
-    },
-    {
-      x: CLINIC_POSITION.x,
-      y: ground(CLINIC_POSITION.x, CLINIC_POSITION.z) + 7.0,
-      z: CLINIC_POSITION.z - 0.8,
-      puffs: 3,
-      interval: 1.15,
-      driftX: 0.65,
-      driftZ: -0.3,
-      phase: 0.2,
-    },
+    at('town-hall', { puffs: 4, interval: 1.1, driftX: 0.9, driftZ: -0.35, phase: 0.1 }),
+    at('workshop', { puffs: 4, interval: 0.95, driftX: 1.0, driftZ: -0.35, phase: 0.35 }),
+    at('npc-cafe', { puffs: 3, interval: 1.25, driftX: 0.7, driftZ: -0.5, phase: 0.6 }),
+    at('npc-hotel', { puffs: 4, interval: 1.35, driftX: 0.85, driftZ: -0.4, phase: 0.85 }),
+    at('clinic', { puffs: 3, interval: 1.15, driftX: 0.65, driftZ: -0.3, phase: 0.2 }),
   ];
 }
 
@@ -205,18 +173,18 @@ interface RoutePoint {
   z: number;
 }
 
-const SQUARE_ROUTE: RoutePoint[] = [
-  { x: -16, z: -49.2 },
-  { x: -10.5, z: -54 },
-  { x: -11.5, z: -63 },
-  { x: -5, z: -67.5 },
-  { x: 6, z: -67.5 },
-  { x: 14.8, z: -68.8 },
-  { x: 13, z: -59 },
-  { x: 8.5, z: -53.5 },
-  { x: -1, z: -46.5 },
-  { x: -10, z: -46.8 },
-];
+const BENCH = Object.fromEntries(BENCHES.map((bench) => [bench.id, bench])) as Record<
+  string,
+  (typeof BENCHES)[number]
+>;
+
+function benchSeatY(id: string): number {
+  const bench = BENCH[id];
+  return terrainHeightAt(bench.x, bench.z) + 0.62;
+}
+
+// Маршрут обходит колодец, навесы, скамейки, доску объявлений и клумбы.
+const SQUARE_ROUTE: RoutePoint[] = SQUARE_RESIDENT_ROUTE;
 
 const WEST_ROUTE: RoutePoint[] = [
   { x: -24, z: -44 },
@@ -259,7 +227,10 @@ const RESIDENT_DEFS: ResidentDef[] = [
     build: 'stout', shirt: PALETTE.coral, pants: 0x5e4a3c, hair: 0x9a9a9a,
     skin: 0xf0bd92, hat: 'kerchief', hatColor: PALETTE.teal, skirt: true,
     apron: PALETTE.wallWhite, route: 'square', start: 0, speed: 1.05, seed: 1,
-    sitIndex: 0, sitX: -16, sitZ: -50.1, sitYaw: 0,
+    sitIndex: 0,
+    sitX: BENCH['south-west'].x,
+    sitZ: BENCH['south-west'].z,
+    sitYaw: BENCH['south-west'].rotation,
   },
   {
     build: 'slim', shirt: 0x7d9a5b, pants: 0x3b4250, hair: 0x4b3626,
@@ -276,7 +247,10 @@ const RESIDENT_DEFS: ResidentDef[] = [
     build: 'tall', shirt: 0x5f8469, pants: 0x454b58, hair: 0x3a2a20,
     skin: 0xe9b58c, hat: 'cap', hatColor: 0x3d6668, skirt: false,
     apron: null, route: 'square', start: 6, speed: 1.25, seed: 4,
-    sitIndex: 5, sitX: 16, sitZ: -70.1, sitYaw: Math.PI,
+    sitIndex: 5,
+    sitX: BENCH['north-west'].x,
+    sitZ: BENCH['north-west'].z + 0.1,
+    sitYaw: BENCH['north-west'].rotation,
   },
   {
     build: 'slim', shirt: 0x9b7fe0, pants: 0x4f3f6e, hair: 0x8a5a3a,
@@ -348,7 +322,7 @@ interface BirdFlock {
 }
 
 const BUTTERFLY_SPOTS: Array<[number, number]> = [
-  [-19, -45], [19, -45], [-19, -75], [19, -75], [31.8, -52.4],
+  ...FLOWER_BEDS.map((bed) => [bed.x, bed.z] as [number, number]),
   [-30, 20], [28, 42], [-55, 62], [52, 72], [-15, -24], [8, 64], [-70, -12],
 ];
 const BUTTERFLY_COLORS = [0xef7d6a, 0xf2b544, 0x8fd3c7, 0xfff4dc, 0xb58be8, 0xff9e4f];
@@ -1458,16 +1432,30 @@ export class AmbientLife {
   }
 
   private buildPets(): void {
-    const benchCatY = terrainHeightAt(16, -50) + 0.62;
-    const benchCatY2 = terrainHeightAt(20, -60) + 0.62;
+    const southWest = BENCH['south-west'];
+    const northWest = BENCH['north-west'];
+    const southEast = BENCH['south-east'];
+    const east = BENCH['east'];
+    const catSeat = (bench: (typeof BENCHES)[number], along: number, yaw: number): PetSpot => {
+      // along — смещение вдоль скамьи в её локальной оси X.
+      const cos = Math.cos(bench.rotation);
+      const sin = Math.sin(bench.rotation);
+      return {
+        x: bench.x + cos * along,
+        z: bench.z - sin * along,
+        y: benchSeatY(bench.id),
+        yaw: bench.rotation + yaw,
+      };
+    };
     this.pets.push(
       this.createPet(
         'cat',
         [
-          { x: 15.3, z: -50, y: benchCatY, yaw: 0.4 },
-          { x: 16.6, z: -70.1, y: terrainHeightAt(16, -70) + 0.62, yaw: Math.PI - 0.3 },
-          { x: 21.2, z: -46.2, y: terrainHeightAt(21.2, -46.2), yaw: -0.6 },
-          { x: 20.1, z: -60.2, y: benchCatY2, yaw: -Math.PI / 2 },
+          catSeat(southWest, 0.6, 0.4),
+          catSeat(northWest, 0.5, -0.3),
+          catSeat(southEast, -0.7, 0.25),
+          catSeat(east, 0.8, -0.15),
+          { x: 9.5, z: -48.5, y: terrainHeightAt(9.5, -48.5), yaw: -0.6 },
         ],
         0.95,
         12,
@@ -1476,11 +1464,11 @@ export class AmbientLife {
       ),
     );
     const dogSpots: PetSpot[] = [
-      { x: -49.5, z: -82.5, y: terrainHeightAt(-49.5, -82.5), yaw: 1.4 },
-      { x: -50.2, z: -88, y: terrainHeightAt(-50.2, -88), yaw: 0.2 },
-      { x: -52.6, z: -76.8, y: terrainHeightAt(-52.6, -76.8), yaw: -0.8 },
-      { x: -46.5, z: -79.5, y: terrainHeightAt(-46.5, -79.5), yaw: 2.1 },
-      { x: -55.5, z: -78.4, y: terrainHeightAt(-55.5, -78.4), yaw: -1.2 },
+      { x: -50.4, z: -75.6, y: terrainHeightAt(-50.4, -75.6), yaw: 1.4 },
+      { x: -46.5, z: -84.5, y: terrainHeightAt(-46.5, -84.5), yaw: 0.2 },
+      { x: -57.0, z: -74.3, y: terrainHeightAt(-57.0, -74.3), yaw: -0.8 },
+      { x: -44.2, z: -80.8, y: terrainHeightAt(-44.2, -80.8), yaw: 2.1 },
+      { x: -66.2, z: -86.2, y: terrainHeightAt(-66.2, -86.2), yaw: -1.2 },
     ];
     this.pets.push(
       this.createPet('dog', dogSpots, 1.25, 14, 20, 2),

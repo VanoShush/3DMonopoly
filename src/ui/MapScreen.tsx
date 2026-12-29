@@ -1,15 +1,12 @@
 import { BUSINESS_DEFS } from '../data/balance';
 import { NPCS } from '../data/npcs';
 import {
-  CLINIC_POSITION,
-  NPC_CAFE_POSITION,
-  NPC_HOTEL_POSITION,
   PLOT_DEFS,
   SQUARE,
-  TOWN_HALL_POSITION,
   WORKSHOP_POSITION,
   plotCorners,
 } from '../data/plots';
+import { BUILDINGS } from '../data/villageLayout';
 import {
   BRIDGE,
   LAKE,
@@ -55,6 +52,7 @@ function BuildingBox({
   depth,
   label,
   tone,
+  rotation = 0,
 }: {
   x: number;
   z: number;
@@ -62,24 +60,41 @@ function BuildingBox({
   depth: number;
   label: string;
   tone: string;
+  rotation?: number;
 }) {
-  const px = mapX(x - width / 2);
-  const py = mapY(z - depth / 2);
+  const cx = mapX(x);
+  const cy = mapY(z);
+  const cx0 = mapX(x - width / 2);
+  const cy0 = mapY(z - depth / 2);
+  const w = width * SCALE_X;
+  const h = depth * SCALE_Z;
+  const degrees = (rotation * 180) / Math.PI;
   return (
-    <g>
+    <g transform={`rotate(${(-degrees).toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})`}>
       <rect
-        x={px}
-        y={py}
-        width={width * SCALE_X}
-        height={depth * SCALE_Z}
+        x={cx0}
+        y={cy0}
+        width={w}
+        height={h}
         rx={5}
         fill={tone}
         stroke="rgba(244, 232, 202, 0.5)"
         strokeWidth={1}
       />
+      {/* Фасадная сторона модели — локальный +Z, на мини-карте это нижняя грань. */}
+      <line
+        x1={cx0 + 3}
+        y1={cy0 + h}
+        x2={cx0 + w - 3}
+        y2={cy0 + h}
+        stroke="#f2d584"
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
       <text
-        x={px + (width * SCALE_X) / 2}
-        y={py + (depth * SCALE_Z) / 2 + 4}
+        transform={`rotate(${degrees.toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})`}
+        x={cx}
+        y={cy + 4}
         textAnchor="middle"
         fontSize={10}
         fontWeight={700}
@@ -359,42 +374,47 @@ export function MapScreen() {
             })}
 
             <BuildingBox
-              x={TOWN_HALL_POSITION.x}
-              z={TOWN_HALL_POSITION.z}
-              width={20}
-              depth={8}
+              x={BUILDINGS['town-hall'].x}
+              z={BUILDINGS['town-hall'].z}
+              width={BUILDINGS['town-hall'].width}
+              depth={BUILDINGS['town-hall'].depth}
+              rotation={BUILDINGS['town-hall'].rotation}
               label="РАТУША"
               tone="#5c7166"
             />
             <BuildingBox
-              x={WORKSHOP_POSITION.x}
-              z={WORKSHOP_POSITION.z}
-              width={11}
-              depth={6.6}
+              x={BUILDINGS.workshop.x}
+              z={BUILDINGS.workshop.z}
+              width={BUILDINGS.workshop.width}
+              depth={BUILDINGS.workshop.depth}
+              rotation={BUILDINGS.workshop.rotation}
               label="МАСТЕРСКАЯ"
               tone="#7c5a3d"
             />
             <BuildingBox
-              x={NPC_CAFE_POSITION.x}
-              z={NPC_CAFE_POSITION.z}
-              width={10}
-              depth={6}
+              x={BUILDINGS['npc-cafe'].x}
+              z={BUILDINGS['npc-cafe'].z}
+              width={BUILDINGS['npc-cafe'].width}
+              depth={BUILDINGS['npc-cafe'].depth}
+              rotation={BUILDINGS['npc-cafe'].rotation}
               label="КАФЕ"
               tone="#9a6344"
             />
             <BuildingBox
-              x={NPC_HOTEL_POSITION.x}
-              z={NPC_HOTEL_POSITION.z}
-              width={13}
-              depth={8}
+              x={BUILDINGS['npc-hotel'].x}
+              z={BUILDINGS['npc-hotel'].z}
+              width={BUILDINGS['npc-hotel'].width}
+              depth={BUILDINGS['npc-hotel'].depth}
+              rotation={BUILDINGS['npc-hotel'].rotation}
               label="ОТЕЛЬ"
               tone="#5c7484"
             />
             <BuildingBox
-              x={CLINIC_POSITION.x}
-              z={CLINIC_POSITION.z}
-              width={9}
-              depth={6}
+              x={BUILDINGS.clinic.x}
+              z={BUILDINGS.clinic.z}
+              width={BUILDINGS.clinic.width}
+              depth={BUILDINGS.clinic.depth}
+              rotation={BUILDINGS.clinic.rotation}
               label="КЛИНИКА"
               tone="#6f7a72"
             />

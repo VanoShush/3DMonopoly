@@ -14,16 +14,29 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
-  CLINIC_POSITION,
-  NPC_CAFE_POSITION,
-  NPC_HOTEL_POSITION,
-  PLOT_DEFS,
-  TOWN_HALL_POSITION,
-  WORKSHOP_POSITION,
-  plotAabb,
-} from '../../data/plots';
+  BENCHES,
+  BUILDINGS,
+  CANOPIES,
+  CART,
+  CLOTHESLINES,
+  FLOWER_BEDS,
+  GARLANDS,
+  GARDEN_FENCES,
+  NOTICE_BOARD,
+  POTTED_PLANTS,
+  STALLS,
+  WELL_COLLIDER,
+  WELL_POSITION,
+  localToWorld,
+  type BuildingDef,
+} from '../../data/villageLayout';
 import type { WorldAssetLibrary } from '../assets/worldAssets';
-import { boxCollider, type Collider, type WorldPart } from '../worldTypes';
+import {
+  boxCollider,
+  orientedBoxCollider,
+  type Collider,
+  type WorldPart,
+} from '../worldTypes';
 import { groundHeightAt, terrainHeightAt } from '../world/heightfield';
 import { batchStaticGroup } from './batch';
 import { toonMaterial } from './materials';
@@ -153,7 +166,19 @@ function marketCanopy(
     panel.rotation.z = side * 0.42;
     panel.castShadow = true;
     group.add(panel);
+    // Подшивка у карниза и конёк: навес читается как крыша, а не как каркас.
+    box(
+      group,
+      0.09,
+      0.22,
+      1.06,
+      side < 0 ? colorA : colorB,
+      x + side * 1.0,
+      ground + 2.13,
+      z,
+    );
   }
+  box(group, 0.54, 0.12, 1.1, PALETTE.woodDark, x, ground + 2.86, z);
   box(group, 2.2, 0.75, 1.1, PALETTE.wood, x, ground + 0.375, z);
   colliders.push(boxCollider(x, z, 2.3, 1.3));
 }
@@ -320,6 +345,119 @@ function addDownspout(
   box(group, 0.18, 0.12, 0.18, PALETTE.stoneDark, x, bottomY + 0.06, z);
 }
 
+type WallFace = 'back' | 'left' | 'right';
+
+/**
+ * Локальная группа стены: +Z группы смотрит наружу от корпуса, +X — вдоль
+ * стены. Внутри неё те же addWindow/addDoor/addWallLantern работают как на
+ * фасаде, поэтому окна и декор одинаково строятся на всех четырёх стенах.
+ */
+function addWallPanel(
+  parent: Group,
+  face: WallFace,
+  halfWidth: number,
+  halfDepth: number,
+): Group {
+  const wall = new Group();
+  wall.name = `wall-${face}`;
+  const inset = 0.02;
+  if (face === 'back') {
+    wall.position.set(0, 0, -(halfDepth + inset));
+    wall.rotation.y = Math.PI;
+  } else if (face === 'left') {
+    wall.position.set(-(halfWidth + inset), 0, 0);
+    wall.rotation.y = -Math.PI / 2;
+  } else {
+    wall.position.set(halfWidth + inset, 0, 0);
+    wall.rotation.y = Math.PI / 2;
+  }
+  parent.add(wall);
+  return wall;
+}
+
+/** Фронтон треугольником в локальных координатах стены (наружу +Z). */
+function addGableInfill(
+  wall: Group,
+  width: number,
+  height: number,
+  baseY: number,
+  color: number,
+  map: Texture | null = null,
+): void {
+  const shape = new Shape();
+  shape.moveTo(-width / 2, 0);
+  shape.lineTo(width / 2, 0);
+  shape.lineTo(0, height);
+  shape.closePath();
+  const mesh = new Mesh(
+    fitShapeUv(new ShapeGeometry(shape)),
+    material(color, map),
+  );
+  mesh.position.set(0, baseY, 0.015);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  wall.add(mesh);
+}
+
+/** Фронтонный треугольник на лицевой стене (за крышей, наружу +Z). */
+function addFrontGable(
+  group: Group,
+  halfDepth: number,
+  width: number,
+  height: number,
+  baseY: number,
+  color: number,
+  map: Texture | null = null,
+): void {
+  const gable = new Group();
+  gable.position.set(0, 0, halfDepth + 0.02);
+  group.add(gable);
+  addGableInfill(gable, width, height, baseY, color, map);
+}
+
+/** Кирпичная труба с колпаком; topY — верх колпака в локальных координатах. */
+function addChimney(
+  group: Group,
+  x: number,
+  topY: number,
+  z: number,
+  height = 1.7,
+  width = 0.72,
+): void {
+  box(
+    group,
+    width,
+    height,
+    width,
+    PALETTE.stone,
+    x,
+    topY - height / 2,
+    z,
+    brickTexture(1, 1),
+  );
+  box(
+    group,
+    width + 0.16,
+    0.15,
+    width + 0.16,
+    PALETTE.stoneDark,
+    x,
+    topY + 0.015,
+    z,
+  );
+}
+
+/** Точный повёрнутый коллайдер корпуса здания (без крыльца и декора). */
+function buildingCollider(def: BuildingDef): Collider {
+  return orientedBoxCollider(
+    def.x,
+    def.z,
+    def.width,
+    def.depth,
+    def.rotation,
+  );
+}
+
 function addFacade(
   group: Group,
   text: string,
@@ -335,6 +473,7 @@ function addFacade(
 }
 
 function townHall(): { group: Group; collider: Collider } {
+  const def = BUILDINGS['town-hall'];
   const group = new Group();
   group.name = 'town-hall';
 
@@ -342,6 +481,7 @@ function townHall(): { group: Group; collider: Collider } {
   box(group, 20.7, 0.9, 8.4, PALETTE.stone, 0, 0.45, 0, brickTexture(14, 1));
   box(group, 21, 0.4, 9, PALETTE.wall, 0, 6.5, 0, plasterTexture(4, 2));
   gableRoof(group, 20.4, 8.4, 6.7, 2.3, PALETTE.roof, roofTexture());
+  addChimney(group, -6.2, 9.25, -1.4, 1.8, 0.74);
 
   const pedimentShape = new Shape();
   pedimentShape.moveTo(-10.2, 0);
@@ -417,30 +557,44 @@ function townHall(): { group: Group; collider: Collider } {
   );
   flagStripe.rotation.z = -0.06;
 
-  // Северный (задний) вход виден с подъездной дороги и с холма.
-  box(group, 3.2, 0.22, 1.2, PALETTE.stone, 0, 0.11, -4.55);
-  box(group, 2.4, 0.22, 0.8, PALETTE.wall, 0, 0.33, -4.8);
-  addDoor(group, 0, -4.1, PALETTE.woodDark, 1.3, 2.3, -1);
-  addWindow(group, -4.9, 3.8, -4.05, 0.9, 1.15, -1);
-  addWindow(group, 4.9, 3.8, -4.05, 0.9, 1.15, -1);
+  // Задняя стена: фронтон, служебный вход, окна и фонари. Раньше здесь были
+  // только два окна, а фронтон оставался открытым.
+  const back = addWallPanel(group, 'back', 10, 4);
+  addGableInfill(back, 20, 2.3, 6.4, PALETTE.wallWhite, plasterTexture(4, 2));
+  box(back, 3.8, 0.2, 1.1, PALETTE.stone, 0, 0.1, 0.7, brickTexture(2, 1));
+  addDoor(back, 0, 0, PALETTE.woodDark, 1.3, 2.3);
+  for (const x of [-7.2, -3.8, 3.8, 7.2]) {
+    addWindow(back, x, 3.8, 0, 0.95, 1.15);
+  }
+  addWallLantern(back, -1.7, 3.15, 0.02);
+  addWallLantern(back, 1.7, 3.15, 0.02);
 
-  group.position.set(
-    TOWN_HALL_POSITION.x,
-    terrainHeightAt(TOWN_HALL_POSITION.x, TOWN_HALL_POSITION.z),
-    TOWN_HALL_POSITION.z,
-  );
+  // Боковые стены: по два окна со ставнями и водосточная труба у заднего угла.
+  for (const face of ['left', 'right'] as const) {
+    const side = addWallPanel(group, face, 10, 4);
+    for (const x of [-2.0, 2.0]) {
+      addWindow(side, x, 3.8, 0, 0.9, 1.15);
+    }
+    addDownspout(side, face === 'left' ? -3.78 : 3.78, 0.08, 6.62);
+    // Небольшая ниша-медальон по центру боковой стены.
+    const medallion = new Mesh(
+      new CircleGeometry(0.36, 16),
+      material(PALETTE.mustard),
+    );
+    medallion.position.set(0, 5.35, 0.04);
+    side.add(medallion);
+  }
+
+  group.position.set(def.x, terrainHeightAt(def.x, def.z), def.z);
+  group.rotation.y = def.rotation;
   return {
     group,
-    collider: boxCollider(
-      TOWN_HALL_POSITION.x,
-      TOWN_HALL_POSITION.z,
-      21,
-      9,
-    ),
+    collider: buildingCollider(def),
   };
 }
 
 function workshop(): { group: Group; collider: Collider } {
+  const def = BUILDINGS.workshop;
   const group = new Group();
   group.name = 'workshop';
   roundedBox(
@@ -457,7 +611,9 @@ function workshop(): { group: Group; collider: Collider } {
   );
   box(group, 11.3, 0.35, 6.9, PALETTE.woodDark, 0, 4.55, 0, woodTexture(6, 1));
   gableRoof(group, 11.8, 7.3, 4.7, 2.1, PALETTE.roofDark, roofTexture());
+  addFrontGable(group, 3.3, 11, 2.25, 4.4, PALETTE.wood, woodTexture());
   roundedBox(group, 0.9, 2.4, 0.9, PALETTE.stoneDark, 3.5, 5.7, -1.4, 0.06, brickTexture(1, 1));
+  box(group, 1.06, 0.16, 1.06, PALETTE.stone, 3.5, 6.98, -1.4, brickTexture(1, 1));
   addDoor(group, -1.5, 3.35, PALETTE.woodDark, 1.4, 2.4);
   addWindow(group, 2.1, 2.6, 3.35, 1.3, 1);
   // Забитые досками окна.
@@ -486,28 +642,56 @@ function workshop(): { group: Group; collider: Collider } {
   box(group, 1.1, 0.9, 1.1, PALETTE.wood, 3, 0.45, 4.5);
   cylinder(group, 0.5, 0.55, 1.2, PALETTE.wood, -4.5, 0.6, 3.9);
 
-  group.position.set(
-    WORKSHOP_POSITION.x,
-    terrainHeightAt(WORKSHOP_POSITION.x, WORKSHOP_POSITION.z),
-    WORKSHOP_POSITION.z,
-  );
+  // Задняя стена мастерской: фронтон, служебная дверь, окна и фонарь.
+  const back = addWallPanel(group, 'back', 5.5, 3.3);
+  addGableInfill(back, 11, 2.2, 4.4, PALETTE.wood, woodTexture());
+  box(back, 2.6, 0.16, 0.9, PALETTE.stone, 0, 0.08, 0.55, brickTexture(1, 1));
+  addDoor(back, 0, 0, PALETTE.woodDark, 1.05, 2.1);
+  for (const x of [-3.15, 3.15]) {
+    addWindow(back, x, 2.6, 0, 0.95, 1.0);
+  }
+  addWallLantern(back, -1.15, 2.75, 0.02);
+  // Сложенные у задней стены дрова.
+  for (let row = 0; row < 3; row += 1) {
+    for (let depth = 0; depth < 2; depth += 1) {
+      const log = new Mesh(
+        new CylinderGeometry(0.11, 0.11, 1.1, 7),
+        material(PALETTE.wood),
+      );
+      log.rotation.z = Math.PI / 2;
+      log.position.set(-3.75, 0.13 + row * 0.2, 0.24 + depth * 0.21);
+      log.castShadow = true;
+      back.add(log);
+    }
+  }
+
+  // Боковые стены: окна со ставнями и труба у заднего угла.
+  for (const face of ['left', 'right'] as const) {
+    const side = addWallPanel(group, face, 5.5, 3.3);
+    for (const x of [-1.45, 1.45]) {
+      addWindow(side, x, 2.6, 0, 0.95, 1.0);
+    }
+    addDownspout(side, face === 'left' ? -3.08 : 3.08, 0.08, 4.62);
+  }
+
+  group.position.set(def.x, terrainHeightAt(def.x, def.z), def.z);
+  group.rotation.y = def.rotation;
   return {
     group,
-    collider: boxCollider(
-      WORKSHOP_POSITION.x,
-      WORKSHOP_POSITION.z,
-      11,
-      6.6,
-    ),
+    collider: buildingCollider(def),
   };
 }
 
 function npcCafe(): { group: Group; collider: Collider } {
+  const def = BUILDINGS['npc-cafe'];
   const group = new Group();
   group.name = 'npc-cafe';
   roundedBox(group, 10, 3.9, 6, PALETTE.wall, 0, 1.95, 0, 0.26, plasterTexture());
   box(group, 10.4, 0.34, 6.4, PALETTE.wallWhite, 0, 0.17, 0, brickTexture(7, 1));
   gableRoof(group, 10.8, 6.8, 3.95, 1.6, PALETTE.roof, roofTexture());
+  addFrontGable(group, 3.0, 10, 1.67, 3.9, PALETTE.wall, plasterTexture());
+  roundedBox(group, 0.8, 2.2, 0.8, PALETTE.stoneDark, 3.5, 5.6, -1.4, 0.06, brickTexture(1, 1));
+  box(group, 0.96, 0.15, 0.96, PALETTE.stone, 3.5, 6.75, -1.4, brickTexture(1, 1));
   addDoor(group, 0, 3.05, PALETTE.woodDark, 1.25, 2.25);
   addWindow(group, -3.1, 2.25, 3.05);
   addWindow(group, 3.1, 2.25, 3.05);
@@ -529,7 +713,8 @@ function npcCafe(): { group: Group; collider: Collider } {
     );
     stripe.rotation.x = -0.22;
   }
-  for (const x of [-2.3, 2.4]) {
+  // Столики у входа раздвинуты к краям фасада, чтобы оставить проход к двери.
+  for (const x of [-3.35, 3.35]) {
     cylinder(group, 0.55, 0.55, 0.12, PALETTE.wood, x, 1.1, 4.6);
     cylinder(group, 0.12, 0.14, 1.05, PALETTE.woodDark, x, 0.55, 4.6);
     for (const offset of [-0.95, 0.95]) {
@@ -543,28 +728,44 @@ function npcCafe(): { group: Group; collider: Collider } {
   for (let i = 0; i < 3; i += 1) {
     box(group, 0.7, 0.04, 0.02, PALETTE.wallWhite, -3.9, 2.08 - i * 0.18, 3.16);
   }
-  group.position.set(
-    NPC_CAFE_POSITION.x,
-    terrainHeightAt(NPC_CAFE_POSITION.x, NPC_CAFE_POSITION.z),
-    NPC_CAFE_POSITION.z,
-  );
+
+  // Задняя стена кафе: фронтон, служебная дверь, окна и фонарь.
+  const back = addWallPanel(group, 'back', 5, 3);
+  addGableInfill(back, 10, 1.65, 3.9, PALETTE.wall, plasterTexture());
+  box(back, 2.6, 0.16, 0.9, PALETTE.stone, 0, 0.08, 0.55, brickTexture(1, 1));
+  addDoor(back, 0, 0, PALETTE.woodDark, 1.0, 2.05);
+  for (const x of [-3.05, 3.05]) {
+    addWindow(back, x, 2.25, 0, 0.9, 1.05);
+  }
+  addWallLantern(back, -1.1, 2.75, 0.02);
+  addDownspout(back, -4.9, 0.08, 3.94);
+
+  // Боковые стены: по два окна и труба у заднего угла.
+  for (const face of ['left', 'right'] as const) {
+    const side = addWallPanel(group, face, 5, 3);
+    for (const x of [-1.55, 1.55]) {
+      addWindow(side, x, 2.25, 0, 0.85, 1.0);
+    }
+    addDownspout(side, face === 'left' ? -2.78 : 2.78, 0.08, 3.94);
+  }
+
+  group.position.set(def.x, terrainHeightAt(def.x, def.z), def.z);
+  group.rotation.y = def.rotation;
   return {
     group,
-    collider: boxCollider(
-      NPC_CAFE_POSITION.x,
-      NPC_CAFE_POSITION.z,
-      10,
-      6,
-    ),
+    collider: buildingCollider(def),
   };
 }
 
 function npcHotel(): { group: Group; collider: Collider } {
+  const def = BUILDINGS['npc-hotel'];
   const group = new Group();
   group.name = 'npc-hotel';
   roundedBox(group, 13, 7.4, 8, PALETTE.wall, 0, 3.7, 0, 0.3, plasterTexture());
   box(group, 13.4, 0.5, 8.2, PALETTE.stone, 0, 0.25, 0, brickTexture(9, 1));
   gableRoof(group, 13.8, 8.8, 7.55, 2.1, PALETTE.waterDeep, roofTexture());
+  addFrontGable(group, 4.0, 13, 2.13, 7.4, PALETTE.wall, plasterTexture());
+  addChimney(group, 3.6, 10.2, -1.2, 1.9, 0.78);
   for (const y of [2.2, 4.8]) {
     for (const x of [-4.6, -1.55, 1.55, 4.6]) {
       addWindow(group, x, y, 4.05);
@@ -624,28 +825,52 @@ function npcHotel(): { group: Group; collider: Collider } {
 
   box(group, 2.2, 0.7, 0.8, PALETTE.wood, -5.4, 0.35, 4.7);
   cylinder(group, 0.5, 0.6, 0.8, PALETTE.grassDark, -5.4, 1.2, 4.7);
-  group.position.set(
-    NPC_HOTEL_POSITION.x,
-    terrainHeightAt(NPC_HOTEL_POSITION.x, NPC_HOTEL_POSITION.z),
-    NPC_HOTEL_POSITION.z,
-  );
+
+  // Задняя стена отеля: фронтон, служебный вход, окна двух этажей, фонари.
+  const back = addWallPanel(group, 'back', 6.5, 4);
+  addGableInfill(back, 13, 2.15, 7.4, PALETTE.wall, plasterTexture());
+  box(back, 3.8, 0.2, 1.1, PALETTE.stone, 0, 0.1, 0.7, brickTexture(2, 1));
+  addDoor(back, 0, 0, PALETTE.woodDark, 1.35, 2.3);
+  for (const y of [2.2, 4.8]) {
+    for (const x of [-4.3, -2.15, 2.15, 4.3]) {
+      addWindow(back, x, y, 0, 0.9, 1.1);
+    }
+  }
+  addWindow(back, 0, 7.05, 0, 0.8, 0.85);
+  addWallLantern(back, -1.25, 3.25, 0.02);
+  addWallLantern(back, 1.25, 3.25, 0.02);
+  addDownspout(back, -6.28, 0.08, 7.57);
+
+  // Боковые стены: окна на двух этажах, фонарь у фасада и труба у заднего угла.
+  for (const face of ['left', 'right'] as const) {
+    const side = addWallPanel(group, face, 6.5, 4);
+    for (const y of [2.2, 4.8]) {
+      for (const x of [-1.85, 1.85]) {
+        addWindow(side, x, y, 0, 0.85, 1.05);
+      }
+    }
+    addWindow(side, 0, 6.55, 0, 0.7, 0.75);
+    addWallLantern(side, face === 'left' ? 3.1 : -3.1, 3.2, 0.02);
+    addDownspout(side, face === 'left' ? -3.72 : 3.72, 0.08, 7.57);
+  }
+
+  group.position.set(def.x, terrainHeightAt(def.x, def.z), def.z);
+  group.rotation.y = def.rotation;
   return {
     group,
-    collider: boxCollider(
-      NPC_HOTEL_POSITION.x,
-      NPC_HOTEL_POSITION.z,
-      13,
-      8,
-    ),
+    collider: buildingCollider(def),
   };
 }
 
 function clinic(): { group: Group; collider: Collider } {
+  const def = BUILDINGS.clinic;
   const group = new Group();
   group.name = 'clinic';
   roundedBox(group, 9, 5, 6, PALETTE.wallWhite, 0, 2.5, 0, 0.28, plasterTexture());
   box(group, 9.4, 0.4, 6.2, PALETTE.stone, 0, 0.2, 0, brickTexture(7, 1));
   gableRoof(group, 9.8, 6.8, 5.05, 1.6, PALETTE.teal, roofTexture());
+  addFrontGable(group, 3.0, 9, 1.63, 5.0, PALETTE.wallWhite, plasterTexture());
+  addChimney(group, 2.0, 6.98, -1.0, 1.5, 0.64);
   addDoor(group, 0, 3.05, PALETTE.woodDark, 1.35, 2.35);
   addWindow(group, -2.9, 2.5, 3.05, 1.1, 1.2);
   addWindow(group, 2.9, 2.5, 3.05, 1.1, 1.2);
@@ -660,21 +885,38 @@ function clinic(): { group: Group; collider: Collider } {
   const crossH = new Mesh(new BoxGeometry(1.0, 0.34, 0.12), crossMat);
   crossH.position.set(0, 4.45, 3.06);
   group.add(crossH);
-  group.position.set(
-    CLINIC_POSITION.x,
-    terrainHeightAt(CLINIC_POSITION.x, CLINIC_POSITION.z),
-    CLINIC_POSITION.z,
-  );
+
+  // Задняя стена клиники: фронтон, служебный вход, окна и фонарь.
+  const back = addWallPanel(group, 'back', 4.5, 3);
+  addGableInfill(back, 9, 1.63, 5.0, PALETTE.wallWhite, plasterTexture());
+  box(back, 2.6, 0.16, 0.9, PALETTE.stone, 0, 0.08, 0.55, brickTexture(1, 1));
+  addDoor(back, 0, 0, PALETTE.woodDark, 1.0, 2.05);
+  for (const x of [-2.75, 2.75]) {
+    addWindow(back, x, 2.5, 0, 0.85, 1.05);
+  }
+  addWallLantern(back, -1.05, 2.8, 0.02);
+  addDownspout(back, -4.4, 0.08, 5.04);
+
+  // Боковые стены: по два окна и труба у заднего угла.
+  for (const face of ['left', 'right'] as const) {
+    const side = addWallPanel(group, face, 4.5, 3);
+    for (const x of [-1.5, 1.5]) {
+      addWindow(side, x, 2.5, 0, 0.85, 1.05);
+    }
+    addDownspout(side, face === 'left' ? -2.78 : 2.78, 0.08, 5.04);
+  }
+
+  group.position.set(def.x, terrainHeightAt(def.x, def.z), def.z);
+  group.rotation.y = def.rotation;
   return {
     group,
-    collider: boxCollider(CLINIC_POSITION.x, CLINIC_POSITION.z, 9, 6),
+    collider: buildingCollider(def),
   };
 }
 
 function well(): { group: Group; collider: Collider } {
   const group = new Group();
-  const x = -8;
-  const z = -58;
+  const { x, z } = WELL_POSITION;
   group.position.set(x, terrainHeightAt(x, z), z);
   cylinder(group, 1.55, 1.75, 0.9, PALETTE.stone, 0, 0.45, 0);
   cylinder(group, 1.72, 1.8, 0.16, PALETTE.stoneDark, 0, 0.94, 0);
@@ -714,14 +956,14 @@ function well(): { group: Group; collider: Collider } {
   );
   handle.position.set(0, 2.26, 0);
   group.add(handle);
-  return { group, collider: boxCollider(x, z, 3.6, 3.6) };
+  return { group, collider: boxCollider(x, z, WELL_COLLIDER, WELL_COLLIDER) };
 }
 
 function noticeBoard(): { group: Group; collider: Collider } {
   const group = new Group();
-  const x = 12;
-  const z = -50;
+  const { x, z, rotation } = NOTICE_BOARD;
   group.position.set(x, terrainHeightAt(x, z), z);
+  group.rotation.y = rotation;
   for (const side of [-1.1, 1.1]) {
     cylinder(group, 0.09, 0.11, 2.3, PALETTE.woodDark, side, 1.15, 0);
   }
@@ -741,7 +983,7 @@ function noticeBoard(): { group: Group; collider: Collider } {
     group.add(sheet);
   }
   addFacade(group, 'ОБЪЯВЛЕНИЯ', 1.9, 0.5, 0, 2.7, 0.09);
-  return { group, collider: boxCollider(x, z, 2.8, 0.8) };
+  return { group, collider: boxCollider(x, z, 3.2, 1.4) };
 }
 
 function bench(x: number, z: number, rotation = 0): Group {
@@ -784,67 +1026,60 @@ export function createVillage(assets?: WorldAssetLibrary): WorldPart {
   group.add(boardPart.group);
   colliders.push(boardPart.collider);
 
-  const benches: Array<[number, number, number]> = [
-    [-16, -50, 0],
-    [16, -50, 0],
-    [-16, -70, Math.PI],
-    [16, -70, Math.PI],
-    [-20, -60, Math.PI / 2],
-    [20, -60, -Math.PI / 2],
-  ];
-  for (const [x, z, rotation] of benches) {
-    group.add(bench(x, z, rotation));
-    colliders.push(boxCollider(x, z, rotation === 0 || rotation === Math.PI ? 2.5 : 0.8, rotation === 0 || rotation === Math.PI ? 0.8 : 2.5));
-  }
-
-  group.add(flowerBed(-19, -45));
-  group.add(flowerBed(19, -45));
-  group.add(flowerBed(-19, -75));
-  group.add(flowerBed(19, -75));
-  group.add(flowerBed(31.8, -52.4));
-
-  const cart = createCart();
-  cart.position.set(-6, terrainHeightAt(-6, -77), -77);
-  cart.rotation.y = 0.35;
-  group.add(cart);
-  colliders.push(boxCollider(-6, -77, 1.9, 1.1, 0, terrainHeightAt(-6, -77) + 1.2));
-
-  for (const [x, z, rotation] of [
-    [-52.8, -78.9, 0.2],
-    [-51.4, -79.7, -0.3],
-  ] as Array<[number, number, number]>) {
-    const crate = createCrate();
-    crate.position.set(x, terrainHeightAt(x, z), z);
-    crate.rotation.y = rotation;
-    group.add(crate);
-    const barrel = createBarrel();
-    barrel.position.set(x + 1.5, terrainHeightAt(x + 1.5, z - 0.4), z - 0.4);
-    group.add(barrel);
-  }
-
-  for (const [x, z, rotation] of [
-    [40.6, 1.8, -0.2],
-    [43.1, 4.2, 0.1],
-    [47.4, 1.8, -0.15],
-  ] as Array<[number, number, number]>) {
-    const table = createMarketStall();
-    table.scale.setScalar(0.55);
-    table.position.set(x, terrainHeightAt(x, z), z);
-    table.rotation.y = rotation;
-    group.add(table);
+  for (const spot of BENCHES) {
+    group.add(bench(spot.x, spot.z, spot.rotation));
+    const longAlongX = Math.abs(Math.sin(spot.rotation)) < 0.5;
+    const benchDepth = longAlongX ? 0.8 : 2.5;
     colliders.push(
-      boxCollider(x, z, 1.45, 0.8, 0, terrainHeightAt(x, z) + 1.5),
+      boxCollider(
+        spot.x,
+        spot.z,
+        longAlongX ? 2.5 : 0.8,
+        benchDepth,
+      ),
     );
   }
 
-  for (const [x, z] of [
-    [42.4, 0.4],
-    [45.7, 0.4],
-    [2.6, -80.8],
-    [-2.6, -80.8],
-  ] as Array<[number, number]>) {
+  for (const bed of FLOWER_BEDS) {
+    group.add(flowerBed(bed.x, bed.z));
+  }
+
+  const cart = createCart();
+  cart.position.set(CART.x, terrainHeightAt(CART.x, CART.z), CART.z);
+  cart.rotation.y = CART.rotation;
+  group.add(cart);
+  colliders.push(
+    boxCollider(
+      CART.x,
+      CART.z,
+      2.1,
+      1.4,
+      0,
+      terrainHeightAt(CART.x, CART.z) + 1.2,
+    ),
+  );
+
+  for (const stall of STALLS) {
+    const table = createMarketStall();
+    table.scale.setScalar(0.55);
+    table.position.set(stall.x, terrainHeightAt(stall.x, stall.z), stall.z);
+    table.rotation.y = stall.rotation;
+    group.add(table);
+    colliders.push(
+      boxCollider(
+        stall.x,
+        stall.z,
+        1.6,
+        1.6,
+        0,
+        terrainHeightAt(stall.x, stall.z) + 1.5,
+      ),
+    );
+  }
+
+  for (const spot of POTTED_PLANTS) {
     const pot = createPottedPlant();
-    pot.position.set(x, terrainHeightAt(x, z), z);
+    pot.position.set(spot.x, terrainHeightAt(spot.x, spot.z), spot.z);
     group.add(pot);
   }
 
@@ -859,24 +1094,39 @@ export function createVillage(assets?: WorldAssetLibrary): WorldPart {
     group.add(prop);
   }
 
-  // Ярмарочные навесы у площади.
-  marketCanopy(group, colliders, -18, -56, 0xc06b4d, 0xe8c987);
-  marketCanopy(group, colliders, 18, -56, 0x5f8469, 0xf2e2b8);
+  // Ярмарочные навесы на площади.
+  for (const canopy of CANOPIES) {
+    marketCanopy(
+      group,
+      colliders,
+      canopy.x,
+      canopy.z,
+      canopy.colorA,
+      canopy.colorB,
+    );
+  }
 
-  // Гирлянды и флажки над площадью.
-  placeGarland(group, -20, -58, -20, -70, 3.4);
-  placeGarland(group, 20, -58, 20, -70, 3.4);
-  placeGarland(group, -10, -81.2, 10, -81.2, 3.6);
+  // Гирлянды и флажки над площадью и у входа в отель.
+  for (const garland of GARLANDS) {
+    placeGarland(
+      group,
+      garland.x1,
+      garland.z1,
+      garland.x2,
+      garland.z2,
+      garland.height,
+    );
+  }
 
-  // Бельё во дворах.
-  for (const [x, z, rotation, length] of [
-    [-27, -72.5, 0.35, 4.2],
-    [24.5, -73, -0.3, 4.4],
-    [-25.5, -53, 0.12, 3.6],
-  ] as Array<[number, number, number, number]>) {
-    const line = createLaundryLine(length);
-    line.position.set(x, terrainHeightAt(x, z), z);
-    line.rotation.y = rotation;
+  // Бельё во дворах (в стороне от дорог и заборов).
+  for (const lineDef of CLOTHESLINES) {
+    const line = createLaundryLine(lineDef.length);
+    line.position.set(
+      lineDef.x,
+      terrainHeightAt(lineDef.x, lineDef.z),
+      lineDef.z,
+    );
+    line.rotation.y = lineDef.rotation;
     group.add(line);
   }
 
@@ -902,13 +1152,8 @@ export function createVillage(assets?: WorldAssetLibrary): WorldPart {
   // Овощи и корзины на прилавках.
   if (assets) {
     const produce: TemplatePlacement[] = [];
-    const stalls: Array<[number, number, number]> = [
-      [40.6, 1.8, -0.2],
-      [43.1, 4.2, 0.1],
-      [47.4, 1.8, -0.15],
-    ];
     const crops = ['crop_pumpkin', 'crop_carrot', 'crop_melon', 'crop_turnip'];
-    stalls.forEach(([sx, sz, rot], stallIndex) => {
+    STALLS.forEach(({ x: sx, z: sz, rotation: rot }, stallIndex) => {
       for (let i = 0; i < 4; i += 1) {
         const along = -0.55 + i * 0.36;
         const px = sx + Math.cos(rot) * along + Math.sin(rot) * 0.12;
@@ -926,24 +1171,11 @@ export function createVillage(assets?: WorldAssetLibrary): WorldPart {
     group.add(buildTemplateBatch(assets, produce));
   }
 
-  // Палисадники и ограды у части участков (без коллайдеров).
+  // Декоративные заборчики (без коллайдеров): только явные линии из
+  // villageLayout, без «автоограждений» по AABB повёрнутых участков.
   if (assets) {
-    group.add(buildFenceRun(assets, [
-      { x: -27, z: -75.5 },
-      { x: -22, z: -75.5 },
-      { x: -22, z: -71.5 },
-    ]));
-    group.add(buildFenceRun(assets, [
-      { x: 22, z: -71.5 },
-      { x: 22, z: -75.5 },
-      { x: 27, z: -75.5 },
-    ]));
-    for (const plot of PLOT_DEFS.slice(0, 4)) {
-      const boxAabb = plotAabb(plot);
-      group.add(buildFenceRun(assets, [
-        { x: boxAabb.minX + 1, z: boxAabb.minZ - 1.6 },
-        { x: boxAabb.maxX - 1, z: boxAabb.minZ - 1.6 },
-      ]));
+    for (const fence of GARDEN_FENCES) {
+      group.add(buildFenceRun(assets, fence.corners));
     }
   }
 

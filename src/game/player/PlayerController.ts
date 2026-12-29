@@ -206,7 +206,20 @@ export class PlayerController {
     if (collider.top !== undefined && this.position.y >= collider.top - 0.06) {
       return false;
     }
-    return true;
+    const obb = collider.obb;
+    if (!obb) return true;
+    // Точное расстояние от центра игрока до повёрнутого прямоугольника.
+    const cos = Math.cos(obb.rotation);
+    const sin = Math.sin(obb.rotation);
+    const dx = x - obb.x;
+    const dz = z - obb.z;
+    const localX = dx * cos - dz * sin;
+    const localZ = dx * sin + dz * cos;
+    const nearestX = Math.max(-obb.halfWidth, Math.min(obb.halfWidth, localX));
+    const nearestZ = Math.max(-obb.halfDepth, Math.min(obb.halfDepth, localZ));
+    const gapX = localX - nearestX;
+    const gapZ = localZ - nearestZ;
+    return gapX * gapX + gapZ * gapZ < RADIUS * RADIUS;
   }
 
   private collides(x: number, z: number, colliders: Collider[]): boolean {
@@ -230,28 +243,60 @@ export class PlayerController {
       );
       if (!blocker) return;
 
-      const candidates = [
-        {
-          x: blocker.minX - RADIUS - epsilon,
-          z: this.position.z,
-          distance: this.position.x - (blocker.minX - RADIUS),
-        },
-        {
-          x: blocker.maxX + RADIUS + epsilon,
-          z: this.position.z,
-          distance: blocker.maxX + RADIUS - this.position.x,
-        },
-        {
-          x: this.position.x,
-          z: blocker.minZ - RADIUS - epsilon,
-          distance: this.position.z - (blocker.minZ - RADIUS),
-        },
-        {
-          x: this.position.x,
-          z: blocker.maxZ + RADIUS + epsilon,
-          distance: blocker.maxZ + RADIUS - this.position.z,
-        },
-      ].sort((a, b) => a.distance - b.distance);
+      let candidates: Array<{ x: number; z: number; distance: number }>;
+      if (blocker.obb) {
+        // Выталкиваем вдоль ближайшей грани повёрнутого корпуса.
+        const obb = blocker.obb;
+        const cos = Math.cos(obb.rotation);
+        const sin = Math.sin(obb.rotation);
+        const dx = this.position.x - obb.x;
+        const dz = this.position.z - obb.z;
+        const localX = dx * cos - dz * sin;
+        const localZ = dx * sin + dz * cos;
+        const clearanceX = obb.halfWidth + RADIUS + epsilon;
+        const clearanceZ = obb.halfDepth + RADIUS + epsilon;
+        const toWorld = (lx: number, lz: number) => ({
+          x: obb.x + lx * cos + lz * sin,
+          z: obb.z - lx * sin + lz * cos,
+        });
+        candidates = [
+          toWorld(-clearanceX, localZ),
+          toWorld(clearanceX, localZ),
+          toWorld(localX, -clearanceZ),
+          toWorld(localX, clearanceZ),
+        ]
+          .map((candidate) => ({
+            ...candidate,
+            distance: Math.hypot(
+              candidate.x - this.position.x,
+              candidate.z - this.position.z,
+            ),
+          }))
+          .sort((a, b) => a.distance - b.distance);
+      } else {
+        candidates = [
+          {
+            x: blocker.minX - RADIUS - epsilon,
+            z: this.position.z,
+            distance: this.position.x - (blocker.minX - RADIUS),
+          },
+          {
+            x: blocker.maxX + RADIUS + epsilon,
+            z: this.position.z,
+            distance: blocker.maxX + RADIUS - this.position.x,
+          },
+          {
+            x: this.position.x,
+            z: blocker.minZ - RADIUS - epsilon,
+            distance: this.position.z - (blocker.minZ - RADIUS),
+          },
+          {
+            x: this.position.x,
+            z: blocker.maxZ + RADIUS + epsilon,
+            distance: blocker.maxZ + RADIUS - this.position.z,
+          },
+        ].sort((a, b) => a.distance - b.distance);
+      }
 
       const target = candidates.find(
         (candidate) =>

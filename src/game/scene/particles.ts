@@ -14,7 +14,7 @@ import {
   SRGBColorSpace,
   type Blending,
 } from 'three';
-import { WORKSHOP_POSITION } from '../../data/plots';
+import { BUILDINGS, buildingChimneyWorld } from '../../data/villageLayout';
 import { LAKE, WATER_LEVEL } from '../../data/world';
 import { groundHeightAt } from '../world/heightfield';
 import { isInsidePuddle, type PuddleSpot } from './puddles';
@@ -323,11 +323,15 @@ export class ParticleEffects {
   private rippleTimer = 0.35;
   private lakeTimer = 1.1;
   private sparksTimer = 0.6;
-  private readonly chimney = {
-    x: WORKSHOP_POSITION.x + 3.5,
-    y: groundHeightAt(WORKSHOP_POSITION.x, WORKSHOP_POSITION.z) + 7.0,
-    z: WORKSHOP_POSITION.z - 1.4,
-  };
+  private readonly chimney = (() => {
+    const workshop = BUILDINGS.workshop;
+    const point = buildingChimneyWorld(workshop);
+    return {
+      x: point.x,
+      y: groundHeightAt(workshop.x, workshop.z) + workshop.chimney.y - 0.1,
+      z: point.z,
+    };
+  })();
 
   constructor(spots: PuddleSpot[]) {
     this.spots = spots;

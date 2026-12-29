@@ -36,6 +36,7 @@ import { createMountains } from './scene/mountains';
 import { createNature } from './scene/nature';
 import { createPostFX, type PostFX } from './scene/postprocessing';
 import { ParticleEffects } from './scene/particles';
+import { createPaths } from './scene/paths';
 import { createPuddles, type Puddles } from './scene/puddles';
 import { qualityPreset } from './scene/quality';
 import { createRoads } from './scene/roads';
@@ -88,6 +89,7 @@ export class Game {
   private readonly assets: WorldAssetLibrary;
   private readonly terrain = createTerrain();
   private readonly roads = createRoads();
+  private readonly paths = createPaths();
   private readonly puddles: Puddles = createPuddles();
   private readonly effects = new ParticleEffects(this.puddles.spots);
   private readonly water = createWater();
@@ -172,6 +174,7 @@ export class Game {
 
     this.scene.add(this.terrain.group);
     this.scene.add(this.roads.group);
+    this.scene.add(this.paths.group);
     this.scene.add(this.puddles.group);
     this.scene.add(this.effects.group);
     this.scene.add(this.water.group);
