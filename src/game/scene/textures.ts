@@ -1,20 +1,15 @@
 import {
   BufferGeometry,
   CanvasTexture,
+  NoColorSpace,
   RepeatWrapping,
   SRGBColorSpace,
   Texture,
 } from 'three';
+import { fbm2d, hash2d, smoothstep, valueNoise2d } from './noise';
 import { PALETTE } from './palette';
 
-export function hash2d(x: number, y: number, seed: number): number {
-  let h =
-    Math.imul(x | 0, 374761393) ^
-    Math.imul(y | 0, 668265263) ^
-    Math.imul(seed | 0, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+export { hash2d } from './noise';
 
 const cache = new Map<string, Texture>();
 
@@ -36,7 +31,9 @@ function makeTexture(
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  // Карты нормалей читают пиксели готовых текстур, поэтому сразу просим
+  // программный canvas — так readback быстрее и без предупреждений браузера.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Canvas 2D недоступен');
   ctx.clearRect(0, 0, size, size);
   draw(ctx, size);
@@ -505,4 +502,266 @@ export function foamTexture(): Texture {
       ctx.stroke();
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Карты нормалей, шероховатости и процедурная грязь
+// ---------------------------------------------------------------------------
+
+type Rgb = [number, number, number, number?];
+
+function makePixelTexture(
+  key: string,
+  size: number,
+  repeat: [number, number],
+  colorSpace: string,
+  pixel: (u: number, v: number) => Rgb,
+): Texture {
+  const cached = cache.get(key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') {
+    const fallback = new Texture();
+    fallback.userData.shared = true;
+    cache.set(key, fallback);
+    return fallback;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D недоступен');
+  const image = ctx.createImageData(size, size);
+  const data = image.data;
+  for (let y = 0; y < size; y += 1) {
+    const v = 1 - (y + 0.5) / size;
+    for (let x = 0; x < size; x += 1) {
+      const u = (x + 0.5) / size;
+      const [r, g, b, a] = pixel(u, v);
+      const index = (y * size + x) * 4;
+      data[index] = Math.max(0, Math.min(255, Math.round(r)));
+      data[index + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      data[index + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      data[index + 3] = Math.max(0, Math.min(255, Math.round(a ?? 255)));
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = new CanvasTexture(canvas);
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.repeat.set(repeat[0], repeat[1]);
+  texture.colorSpace = colorSpace as typeof SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.userData.shared = true;
+  cache.set(key, texture);
+  return texture;
+}
+
+function encodeNormal(nx: number, ny: number, nz: number): [number, number, number] {
+  const length = Math.hypot(nx, ny, nz) || 1;
+  return [
+    (nx / length) * 127.5 + 127.5,
+    (ny / length) * 127.5 + 127.5,
+    (nz / length) * 127.5 + 127.5,
+  ];
+}
+
+/** Карта нормалей из функции высоты (u, v ∈ [0, 1]); тайл бесшовный. */
+function heightNormalTexture(
+  key: string,
+  size: number,
+  repeat: [number, number],
+  heightAt: (u: number, v: number) => number,
+  strength: number,
+): Texture {
+  const cached = cache.get(key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') {
+    const fallback = new Texture();
+    fallback.userData.shared = true;
+    cache.set(key, fallback);
+    return fallback;
+  }
+  const heights = new Float32Array(size * size);
+  for (let y = 0; y < size; y += 1) {
+    const v = 1 - (y + 0.5) / size;
+    for (let x = 0; x < size; x += 1) {
+      heights[y * size + x] = heightAt((x + 0.5) / size, v);
+    }
+  }
+  const wrap = (value: number): number => ((value % size) + size) % size;
+  const texture = makePixelTexture(key, size, repeat, NoColorSpace, (u, v) => {
+    // u, v — центры пикселей; индекс строки считается сверху (v = 1 — верх).
+    const px = Math.min(size - 1, Math.max(0, Math.floor(u * size)));
+    const py = Math.min(size - 1, Math.max(0, Math.floor((1 - v) * size)));
+    const xl = wrap(px - 1);
+    const xr = wrap(px + 1);
+    const yt = wrap(py - 1);
+    const yb = wrap(py + 1);
+    const dx = (heights[py * size + xr] - heights[py * size + xl]) * 0.5;
+    // v растёт вверх, строка — вниз.
+    const dv = (heights[yt * size + px] - heights[yb * size + px]) * 0.5;
+    const [r, g, b] = encodeNormal(-dx * strength, -dv * strength, 1);
+    return [r, g, b];
+  });
+  return texture;
+}
+
+const normalCache = new WeakMap<Texture, Map<number, Texture>>();
+
+/**
+ * Карта нормалей, выведенная из яркости готовой Canvas-текстуры (Sobel).
+ * Повтор и анизотропия наследуются от исходной карты; результат кешируется.
+ */
+export function normalOf(source: Texture, strength = 2): Texture {
+  let byStrength = normalCache.get(source);
+  if (!byStrength) {
+    byStrength = new Map();
+    normalCache.set(source, byStrength);
+  }
+  const cached = byStrength.get(strength);
+  if (cached) return cached;
+
+  if (typeof document === 'undefined') {
+    const fallback = new Texture();
+    fallback.repeat.copy(source.repeat);
+    fallback.userData.shared = true;
+    byStrength.set(strength, fallback);
+    return fallback;
+  }
+  const canvas = source.image as HTMLCanvasElement | undefined;
+  if (!canvas || typeof canvas.getContext !== 'function') {
+    const fallback = new Texture();
+    fallback.repeat.copy(source.repeat);
+    fallback.userData.shared = true;
+    byStrength.set(strength, fallback);
+    return fallback;
+  }
+  const size = canvas.width;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Canvas 2D недоступен');
+  const pixels = ctx.getImageData(0, 0, size, size).data;
+  const height = (x: number, y: number): number => {
+    const wrappedX = ((x % size) + size) % size;
+    const wrappedY = ((y % size) + size) % size;
+    const index = (wrappedY * size + wrappedX) * 4;
+    // Прозрачные пиксели (например, пена) не должны давать ложный рельеф.
+    const alpha = pixels[index + 3] / 255;
+    const luma =
+      (0.299 * pixels[index] + 0.587 * pixels[index + 1] + 0.114 * pixels[index + 2]) /
+      255;
+    return luma * alpha;
+  };
+  const result = new CanvasTexture(
+    document.createElement('canvas'),
+  );
+  if (typeof document !== 'undefined') {
+    const target = result.image as HTMLCanvasElement;
+    target.width = size;
+    target.height = size;
+    const targetCtx = target.getContext('2d');
+    if (!targetCtx) throw new Error('Canvas 2D недоступен');
+    const image = targetCtx.createImageData(size, size);
+    const data = image.data;
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const tl = height(x - 1, y - 1);
+        const tc = height(x, y - 1);
+        const tr = height(x + 1, y - 1);
+        const ml = height(x - 1, y);
+        const mr = height(x + 1, y);
+        const bl = height(x - 1, y + 1);
+        const bc = height(x, y + 1);
+        const br = height(x + 1, y + 1);
+        const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) / 8;
+        const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) / 8;
+        const [r, g, b] = encodeNormal(-dx * strength, dy * strength, 1);
+        const index = (y * size + x) * 4;
+        data[index] = r;
+        data[index + 1] = g;
+        data[index + 2] = b;
+        data[index + 3] = 255;
+      }
+    }
+    targetCtx.putImageData(image, 0, 0);
+  }
+  result.wrapS = RepeatWrapping;
+  result.wrapT = RepeatWrapping;
+  result.repeat.copy(source.repeat);
+  result.colorSpace = NoColorSpace;
+  result.anisotropy = source.anisotropy;
+  result.userData.shared = true;
+  byStrength.set(strength, result);
+  return result;
+}
+
+/**
+ * Грязь для дорог: нейтральная светло-земляная карта с пятнами, камешками и
+ * мокрыми разводами. Умножается на цвет покрытия (road / lane / dirt).
+ */
+export function mudTexture(): Texture {
+  return makePixelTexture('mud', 256, [1, 1], SRGBColorSpace, (u, v) => {
+    const large = fbm2d(u * 4, v * 4, 4, 4, 11);
+    const detail = fbm2d(u * 16, v * 16, 16, 3, 29);
+    const puddle = smoothstep(0.56, 0.68, fbm2d(u * 3 + 4, v * 3 + 2, 3, 3, 53));
+    const stone = smoothstep(0.76, 0.84, valueNoise2d(u * 26, v * 26, 26, 71));
+    const brightness = 0.72 + large * 0.22 + detail * 0.14 + stone * 0.14;
+    const wet = 1 - puddle * 0.34;
+    const r = 226 * brightness * wet;
+    const g = 212 * brightness * wet;
+    const b = 186 * brightness * wet * (1 - puddle * 0.06);
+    return [r, g, b];
+  });
+}
+
+function mudHeight(u: number, v: number): number {
+  const large = fbm2d(u * 4, v * 4, 4, 4, 11);
+  const detail = fbm2d(u * 16, v * 16, 16, 3, 29);
+  const puddle = smoothstep(0.56, 0.68, fbm2d(u * 3 + 4, v * 3 + 2, 3, 3, 53));
+  const stone = smoothstep(0.76, 0.84, valueNoise2d(u * 26, v * 26, 26, 71));
+  return large * 0.55 + detail * 0.3 + stone * 0.5 - puddle * 0.35;
+}
+
+export function mudNormalTexture(): Texture {
+  return heightNormalTexture('mud-normal', 256, [1, 1], mudHeight, 5);
+}
+
+/** Карта шероховатости грязи: сухая земля матовая, мокрые пятна блестят. */
+export function mudRoughnessTexture(): Texture {
+  return makePixelTexture('mud-rough', 128, [1, 1], NoColorSpace, (u, v) => {
+    const large = fbm2d(u * 4, v * 4, 4, 4, 11);
+    const detail = fbm2d(u * 16, v * 16, 16, 3, 29);
+    const puddle = smoothstep(0.56, 0.68, fbm2d(u * 3 + 4, v * 3 + 2, 3, 3, 53));
+    const dry = 0.9 - large * 0.14 + detail * 0.1;
+    const wet = 0.2 + detail * 0.16;
+    const value = Math.min(1, Math.max(0, dry + (wet - dry) * puddle));
+    const channel = value * 255;
+    return [channel, channel, channel];
+  });
+}
+
+/** Шероховатость брусчатки площади: сухие камни и мокрые разводы. */
+export function cobbleRoughnessTexture(): Texture {
+  return makePixelTexture('cobble-rough', 128, [1, 1], NoColorSpace, (u, v) => {
+    const wet = smoothstep(0.53, 0.66, fbm2d(u * 3 + 2, v * 3 + 4, 3, 3, 61));
+    const grain = fbm2d(u * 12, v * 12, 12, 3, 67);
+    const dry = 0.72 + grain * 0.24;
+    const wetValue = 0.16 + grain * 0.16;
+    const value = Math.min(1, Math.max(0, dry + (wetValue - dry) * wet));
+    const channel = value * 255;
+    return [channel, channel, channel];
+  });
+}
+
+/** Волны для лужиц: мягкий бесшовный рельеф, UV анимируется в рантайме. */
+export function puddleNormalTexture(): Texture {
+  return heightNormalTexture(
+    'puddle-normal',
+    128,
+    [1, 1],
+    (u, v) =>
+      fbm2d(u * 3, v * 3, 3, 3, 83) * 0.7 +
+      Math.sin((u * 2 + v * 3) * Math.PI * 2) * 0.12 +
+      Math.sin((u * 3 - v * 2) * Math.PI * 2) * 0.08,
+    2.4,
+  );
 }

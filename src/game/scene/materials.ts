@@ -36,13 +36,15 @@ export interface ToonOptions {
   opacity?: number;
   side?: Side;
   map?: Texture | null;
+  normalMap?: Texture | null;
+  normalScale?: number;
 }
 
 export function toonMaterial(
   color: ColorRepresentation,
   options: ToonOptions = {},
 ): MeshToonMaterial {
-  return new MeshToonMaterial({
+  const material = new MeshToonMaterial({
     color,
     gradientMap: toonGradient(),
     emissive: options.emissive ?? 0x000000,
@@ -51,7 +53,12 @@ export function toonMaterial(
     opacity: options.opacity ?? 1,
     ...(options.side === undefined ? {} : { side: options.side }),
     map: options.map ?? null,
+    normalMap: options.normalMap ?? null,
   });
+  if (options.normalScale !== undefined) {
+    material.normalScale.setScalar(options.normalScale);
+  }
+  return material;
 }
 
 export function flatStandard(

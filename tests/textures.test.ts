@@ -2,11 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Texture } from 'three';
 import {
   brickTexture,
+  cobbleRoughnessTexture,
+  cobbleTexture,
   detailTexture,
   doorTexture,
   fitShapeUv,
   hash2d,
+  mudNormalTexture,
+  mudRoughnessTexture,
+  mudTexture,
+  normalOf,
   plasterTexture,
+  puddleNormalTexture,
   roofTexture,
   woodTexture,
 } from '../src/game/scene/textures';
@@ -34,6 +41,14 @@ describe('процедурные текстуры мира', () => {
     expect(roofTexture()).toBe(roofTexture());
     expect(woodTexture()).toBe(woodTexture());
     expect(woodTexture(6, 1)).not.toBe(woodTexture());
+    expect(mudTexture()).toBe(mudTexture());
+    expect(mudNormalTexture()).toBe(mudNormalTexture());
+    expect(mudRoughnessTexture()).toBe(mudRoughnessTexture());
+    expect(cobbleTexture()).toBe(cobbleTexture());
+    expect(cobbleRoughnessTexture()).toBe(cobbleRoughnessTexture());
+    expect(puddleNormalTexture()).toBe(puddleNormalTexture());
+    expect(normalOf(roofTexture())).toBe(normalOf(roofTexture()));
+    expect(normalOf(roofTexture(), 3)).not.toBe(normalOf(roofTexture(), 2));
     for (const texture of [
       detailTexture(),
       plasterTexture(),

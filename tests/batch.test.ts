@@ -4,6 +4,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   MeshToonMaterial,
   Object3D,
   Sprite,
@@ -118,6 +119,42 @@ describe('batchStaticGroup', () => {
       .map((mesh) => mesh.geometry.getAttribute('position').count)
       .sort((a, b) => a - b);
     expect(counts).toEqual([36, 72]);
+  });
+
+  it('учитывает карты нормалей и шероховатости в ключе бакета и переносит их', () => {
+    const root = new Group();
+    const map = new Texture();
+    const normalA = new Texture();
+    const normalB = new Texture();
+    const roughness = new Texture();
+    const add = (normalMap: Texture, x: number) => {
+      const material = new MeshStandardMaterial({
+        map,
+        normalMap,
+        roughnessMap: roughness,
+        roughness: 1,
+      });
+      const mesh = new Mesh(new BoxGeometry(1, 1, 1), material);
+      mesh.position.set(x, 0.5, 0);
+      root.add(mesh);
+    };
+    add(normalA, 0);
+    add(normalA, 2);
+    add(normalB, 4);
+
+    const created = batchStaticGroup(root, { name: 'normal-maps' });
+    expect(created.length).toBe(2);
+    const normals = created.map(
+      (mesh) => (mesh.material as MeshStandardMaterial).normalMap,
+    );
+    expect(normals).toContain(normalA);
+    expect(normals).toContain(normalB);
+    for (const mesh of created) {
+      const material = mesh.material as MeshStandardMaterial;
+      expect(material.roughnessMap).toBe(roughness);
+      expect(material.map).toBeTruthy();
+      expect(mesh.geometry.getAttribute('uv')).toBeTruthy();
+    }
   });
 
   it('сохраняет мировые координаты при смещённом корне и флаг windowLit', () => {

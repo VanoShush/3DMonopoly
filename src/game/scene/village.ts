@@ -49,6 +49,7 @@ import {
   brickTexture,
   doorTexture,
   fitShapeUv,
+  normalOf,
   plasterTexture,
   roofTexture,
   woodTexture,
@@ -56,7 +57,10 @@ import {
 import { WindowGlow } from './windows';
 
 function material(color: number, map: Texture | null = null): MeshToonMaterial {
-  return toonMaterial(color, { map });
+  return toonMaterial(color, {
+    map,
+    normalMap: map ? normalOf(map) : null,
+  });
 }
 
 function roundedBox(
@@ -184,7 +188,10 @@ function gableRoof(
 ): void {
   const angle = Math.atan2(height, width / 2);
   const slopeLength = Math.hypot(width / 2, height) + 0.5;
-  const roofMaterial = toonMaterial(color, { map });
+  const roofMaterial = toonMaterial(color, {
+    map,
+    normalMap: map ? normalOf(map) : null,
+  });
   const left = new Mesh(
     new BoxGeometry(slopeLength, 0.22, depth + 0.7),
     roofMaterial,

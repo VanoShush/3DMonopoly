@@ -13,7 +13,12 @@ import { TERRAIN_SIZE, WATER_LEVEL, WORLD_BOUNDS } from '../../data/world';
 import { boxCollider, type WorldPart } from '../worldTypes';
 import { terrainHeightAt, terrainSlopeAt } from '../world/heightfield';
 import { PALETTE } from './palette';
-import { cobbleTexture, detailTexture } from './textures';
+import {
+  cobbleRoughnessTexture,
+  cobbleTexture,
+  detailTexture,
+  normalOf,
+} from './textures';
 
 const GRASS = new Color(0x78965c);
 const GRASS_LIGHT = new Color(0x8fa96c);
@@ -102,6 +107,14 @@ function plaza(): Mesh[] {
   const innerCobble = cobble.clone();
   innerCobble.repeat.set(0.13, 0.13);
   innerCobble.needsUpdate = true;
+  const stoneRough = cobbleRoughnessTexture().clone();
+  stoneRough.userData.shared = false;
+  stoneRough.repeat.copy(cobble.repeat);
+  stoneRough.needsUpdate = true;
+  const innerRough = cobbleRoughnessTexture().clone();
+  innerRough.userData.shared = false;
+  innerRough.repeat.copy(innerCobble.repeat);
+  innerRough.needsUpdate = true;
 
   const border = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width + 2.4, SQUARE.depth + 2.4, 7)),
@@ -116,7 +129,10 @@ function plaza(): Mesh[] {
     new MeshStandardMaterial({
       color: 0xffffff,
       map: cobble,
-      roughness: 0.95,
+      normalMap: normalOf(cobble, 2.4),
+      roughnessMap: stoneRough,
+      roughness: 1,
+      metalness: 0,
     }),
   );
   stone.rotation.x = -Math.PI / 2;
@@ -128,7 +144,10 @@ function plaza(): Mesh[] {
     new MeshStandardMaterial({
       color: 0xffffff,
       map: innerCobble,
-      roughness: 0.92,
+      normalMap: normalOf(innerCobble, 2.4),
+      roughnessMap: innerRough,
+      roughness: 1,
+      metalness: 0,
     }),
   );
   inner.rotation.x = -Math.PI / 2;
@@ -175,12 +194,14 @@ export function createTerrain(): WorldPart {
   detail.repeat.set(120, 120);
   detail.anisotropy = 8;
   detail.needsUpdate = true;
+  const detailNormal = normalOf(detail, 1.2);
 
   const ground = new Mesh(
     geometry,
     new MeshStandardMaterial({
       vertexColors: true,
       map: detail,
+      normalMap: detailNormal,
       roughness: 1,
       metalness: 0,
     }),

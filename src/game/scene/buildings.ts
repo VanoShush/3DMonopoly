@@ -36,13 +36,17 @@ import {
   dirtTexture,
   doorTexture,
   fitShapeUv,
+  normalOf,
   plasterTexture,
   roofTexture,
 } from './textures';
 import { WindowGlow } from './windows';
 
 function makeMaterial(color: number, map: Texture | null = null): MeshToonMaterial {
-  return toonMaterial(color, { map });
+  return toonMaterial(color, {
+    map,
+    normalMap: map ? normalOf(map) : null,
+  });
 }
 
 function box(

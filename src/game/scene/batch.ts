@@ -53,6 +53,8 @@ function materialKey(material: BatchableMaterial, windowLit: boolean): string {
     material.type,
     material.color.getHexString(),
     material.map ? material.map.uuid : 'nomap',
+    material.normalMap ? material.normalMap.uuid : 'nonormal',
+    standard?.roughnessMap ? standard.roughnessMap.uuid : 'noroughtmap',
     material.transparent ? 1 : 0,
     material.opacity,
     material.side,
@@ -62,11 +64,24 @@ function materialKey(material: BatchableMaterial, windowLit: boolean): string {
     material.alphaTest,
     material.emissive ? material.emissive.getHexString() : '',
     material.emissiveIntensity ?? '',
+    material.normalScale.x,
+    material.normalScale.y,
     standard ? standard.roughness : '',
     standard ? standard.metalness : '',
     standard ? (standard.flatShading ? 1 : 0) : '',
+    standard ? standard.envMapIntensity : '',
     windowLit ? 1 : 0,
   ].join('|');
+}
+
+function needsUv(material: BatchableMaterial): boolean {
+  const standard = material instanceof MeshStandardMaterial ? material : null;
+  return Boolean(
+    material.map ||
+      material.normalMap ||
+      standard?.roughnessMap ||
+      standard?.metalnessMap,
+  );
 }
 
 function cloneTransformed(
@@ -139,7 +154,7 @@ export function batchStaticGroup(
       !isSharedMaterial(mesh.material)
     ) {
       const material = mesh.material;
-      const hasMap = Boolean(material.map);
+      const hasMap = needsUv(material);
       const hasUv = Boolean(mesh.geometry.getAttribute('uv'));
       if (!hasMap || hasUv) {
         const windowLit = mesh.userData?.windowLit === true;
@@ -189,10 +204,13 @@ export function batchStaticGroup(
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
     const src = bucket.source;
+    const standardSrc = src instanceof MeshStandardMaterial ? src : null;
     const common = {
       color: 0xffffff,
       vertexColors: true,
       map: src.map ?? null,
+      normalMap: src.normalMap ?? null,
+      normalScale: src.normalScale ? src.normalScale.clone() : undefined,
       transparent: src.transparent,
       opacity: src.opacity,
       side: src.side,
@@ -211,9 +229,12 @@ export function batchStaticGroup(
           })
         : new MeshStandardMaterial({
             ...common,
-            roughness: (src as MeshStandardMaterial).roughness,
-            metalness: (src as MeshStandardMaterial).metalness,
-            flatShading: (src as MeshStandardMaterial).flatShading,
+            roughness: standardSrc?.roughness ?? 1,
+            metalness: standardSrc?.metalness ?? 0,
+            roughnessMap: standardSrc?.roughnessMap ?? null,
+            metalnessMap: standardSrc?.metalnessMap ?? null,
+            envMapIntensity: standardSrc?.envMapIntensity ?? 1,
+            flatShading: standardSrc?.flatShading ?? false,
           });
     const mesh = new Mesh(merged, material);
     mesh.name = `${options.name ?? (root.name || 'static')}-batch-${index}`;
