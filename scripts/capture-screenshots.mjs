@@ -80,6 +80,11 @@ try {
   await page.getByLabel('Имя персонажа').fill('Иван');
   await page.getByRole('button', { name: 'Приехать в деревню' }).click();
   await page.waitForSelector('.hud');
+  await page.waitForFunction(
+    () => (window.__VALLEY_SCENE__?.getStats().assetsLoaded ?? 0) > 0,
+    undefined,
+    { timeout: 30_000 },
+  );
   await page.waitForTimeout(1200);
   await shot(page, '02-village-hud');
 
@@ -153,6 +158,11 @@ try {
 
   await page.getByRole('button', { name: 'Продолжить' }).click();
   await page.waitForSelector('.hud');
+  await page.waitForFunction(
+    () => (window.__VALLEY_SCENE__?.getStats().assetsLoaded ?? 0) > 0,
+    undefined,
+    { timeout: 30_000 },
+  );
   await page.evaluate(() => {
     window.__VALLEY_GAME__.getState().inspectPlot('p0');
   });

@@ -77,6 +77,11 @@ try {
   await page.getByLabel('Имя персонажа').fill('Иван');
   await page.getByRole('button', { name: 'Приехать в деревню' }).click();
   await page.waitForSelector('.hud');
+  await page.waitForFunction(
+    () => (window.__VALLEY_SCENE__?.getStats().assetsLoaded ?? 0) > 0,
+    undefined,
+    { timeout: 30_000 },
+  );
   await page.waitForTimeout(1200);
 
   // Богатая долина: пять бизнесов разных типов и один купленный пустой участок.
