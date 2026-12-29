@@ -163,7 +163,8 @@ function marketCanopy(
       material(side < 0 ? colorA : colorB),
     );
     panel.position.set(x + side * 0.5, ground + 2.48, z);
-    panel.rotation.z = side * 0.42;
+    // Подъём к коньку: у левого ската (side=-1) наклон положительный.
+    panel.rotation.z = -side * 0.42;
     panel.castShadow = true;
     group.add(panel);
     // Подшивка у карниза и конёк: навес читается как крыша, а не как каркас.
@@ -178,7 +179,7 @@ function marketCanopy(
       z,
     );
   }
-  box(group, 0.54, 0.12, 1.1, PALETTE.woodDark, x, ground + 2.86, z);
+  box(group, 0.58, 0.12, 1.1, PALETTE.woodDark, x, ground + 2.7, z);
   box(group, 2.2, 0.75, 1.1, PALETTE.wood, x, ground + 0.375, z);
   colliders.push(boxCollider(x, z, 2.3, 1.3));
 }

@@ -32,7 +32,26 @@ async function clearToasts(page) {
   await page.evaluate(() => window.__VALLEY_GAME__.setState({ toasts: [] }));
 }
 
+async function settleFrames(page, frames = 36) {
+  // В headless-режиме requestAnimationFrame может засыпать между действиями;
+  // явно прокручиваем кадры, чтобы камера и частицы догнали новое состояние.
+  await page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        let left = count;
+        const tick = () => {
+          left -= 1;
+          if (left <= 0) resolve(true);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    frames,
+  );
+}
+
 async function shot(page, name) {
+  await settleFrames(page);
   await page.waitForTimeout(350);
   await page.screenshot({ path: path.join(OUT_DIR, `${name}.png`) });
   console.log(`  ✓ ${name}.png`);
