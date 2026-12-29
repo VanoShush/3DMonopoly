@@ -102,7 +102,9 @@ function ribbonGeometry(
     }
     if (i < steps) {
       const base = i * 2;
-      indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+      // Обход против часовой при взгляде сверху: нормаль полотна смотрит в +Y,
+      // иначе FrontSide-материал отсекает дорогу при взгляде сверху.
+      indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
   }
 

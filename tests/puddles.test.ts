@@ -1,7 +1,7 @@
 import { Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createPuddles, isInsidePuddle } from '../src/game/scene/puddles';
-import { roadTopOffsetAt } from '../src/game/scene/roads';
+import { createRoads, roadTopOffsetAt } from '../src/game/scene/roads';
 import { ROADS } from '../src/data/world';
 import { groundHeightAt } from '../src/game/world/heightfield';
 
@@ -14,6 +14,20 @@ describe('лужи и дорожное полотно', () => {
     const mz = (az + bz) / 2;
     expect(roadTopOffsetAt(mx, mz)).toBeCloseTo(0.06, 6);
     expect(roadTopOffsetAt(mx + 200, mz + 200)).toBe(0);
+  });
+
+  it('полотно дороги обращено нормалью вверх и склеено по видам покрытия', () => {
+    const roads = createRoads();
+    const names = roads.group.children.map((child) => child.name);
+    expect(names).toEqual(
+      expect.arrayContaining(['road-road', 'road-road-shoulder', 'road-lane', 'road-dirt']),
+    );
+    const dirt = roads.group.getObjectByName('road-dirt') as Mesh;
+    const normal = dirt.geometry.getAttribute('normal');
+    const n = new Vector3(normal.getX(0), normal.getY(0), normal.getZ(0));
+    expect(n.y).toBeGreaterThan(0.5);
+    expect((dirt.material as MeshStandardMaterial).roughnessMap).toBeTruthy();
+    expect((dirt.material as MeshStandardMaterial).normalMap).toBeTruthy();
   });
 
   it('лужи собраны в один меш с низкой шероховатостью и нормалью вверх', () => {

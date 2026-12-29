@@ -35,6 +35,7 @@ import { Lighting } from './scene/lighting';
 import { createMountains } from './scene/mountains';
 import { createNature } from './scene/nature';
 import { createPostFX, type PostFX } from './scene/postprocessing';
+import { ParticleEffects } from './scene/particles';
 import { createPuddles, type Puddles } from './scene/puddles';
 import { qualityPreset } from './scene/quality';
 import { createRoads } from './scene/roads';
@@ -88,6 +89,7 @@ export class Game {
   private readonly terrain = createTerrain();
   private readonly roads = createRoads();
   private readonly puddles: Puddles = createPuddles();
+  private readonly effects = new ParticleEffects(this.puddles.spots);
   private readonly water = createWater();
   private readonly bridge = createBridge();
   private readonly mountains = createMountains();
@@ -171,6 +173,7 @@ export class Game {
     this.scene.add(this.terrain.group);
     this.scene.add(this.roads.group);
     this.scene.add(this.puddles.group);
+    this.scene.add(this.effects.group);
     this.scene.add(this.water.group);
     this.scene.add(this.bridge.group);
     this.scene.add(this.mountains.group);
@@ -427,6 +430,11 @@ export class Game {
       });
       if (result.stepped) {
         playSound('step', state.settings.volume * 0.55);
+        this.effects.footstep(
+          this.controller.position.x,
+          this.controller.position.z,
+          result.running,
+        );
       }
       if (result.jumped) {
         playSound('jump', state.settings.volume * 0.7);
@@ -469,6 +477,8 @@ export class Game {
     this.ambientNpcs.update(dt, this.elapsed);
     this.ambientLife.setViewer(px, pz);
     this.ambientLife.update(dt, this.elapsed, this.nightFactor);
+    this.effects.setViewport(this.renderer.domElement.height, this.camera.fov);
+    this.effects.update(dt, this.elapsed);
     this.contactShadows.update();
 
     const bob = Math.sin(this.elapsed * 2.4) * 0.13;
@@ -677,6 +687,7 @@ export class Game {
     this.torch.dispose();
     this.playerRig.dispose();
     this.contactShadows.dispose();
+    this.effects.dispose();
     for (const npc of this.npcViews) {
       npc.rig.dispose();
       npc.nameTag.dispose();

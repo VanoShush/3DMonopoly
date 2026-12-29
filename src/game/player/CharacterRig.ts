@@ -66,6 +66,13 @@ function mergeColored(parts: BufferGeometry[]): BufferGeometry {
   return merged ?? new BufferGeometry();
 }
 
+/** Пуговицы чуть темнее латунной пряжки, чтобы не рябить в глазах. */
+function beltColor(hex: number): number {
+  const c = new Color(hex);
+  c.multiplyScalar(0.62);
+  return c.getHex();
+}
+
 function makeMesh(
   geometry: BufferGeometry,
   material: MeshToonMaterial,
@@ -146,6 +153,68 @@ export class CharacterRig {
         coloredPart(new CylinderGeometry(0.27, 0.43, 0.36, 10), shirt, 0, -0.51, 0),
       );
     }
+    // Дорожная сумка на поясе сзади и диагональный ремень через плечо:
+    // читается со спины (основной ракурс) и не мешает анимации рук.
+    torsoParts.push(
+      coloredPart(
+        new BoxGeometry(0.05, 0.84, 0.024),
+        leather,
+        0,
+        -0.01,
+        0.186,
+        1, 1, 1,
+        0, 0, 0.62,
+      ),
+      coloredPart(
+        new BoxGeometry(0.05, 0.84, 0.024),
+        leather,
+        0,
+        -0.01,
+        -0.186,
+        1, 1, 1,
+        0, 0, -0.62,
+      ),
+      coloredPart(
+        new RoundedBoxGeometry(0.25, 0.23, 0.11, 2, 0.045),
+        leather,
+        0.16,
+        -0.32,
+        -0.22,
+        1, 1, 1,
+        0.08, 0.28, -0.08,
+      ),
+      coloredPart(
+        new BoxGeometry(0.22, 0.085, 0.035),
+        PALETTE.wood,
+        0.16,
+        -0.245,
+        -0.272,
+        1, 1, 1,
+        0.08, 0.28, -0.08,
+      ),
+      coloredPart(
+        new BoxGeometry(0.055, 0.055, 0.025),
+        buckle,
+        0.175,
+        -0.27,
+        -0.292,
+        1, 1, 1,
+        0.08, 0.28, -0.08,
+      ),
+    );
+    // Пара пуговиц на груди для читаемости силуэта спереди.
+    for (let i = 0; i < 3; i += 1) {
+      torsoParts.push(
+        coloredPart(
+          new SphereGeometry(0.022, 6, 4),
+          beltColor(buckle),
+          -0.13,
+          0.18 - i * 0.11,
+          0.188,
+          1, 1, 0.5,
+        ),
+      );
+    }
     this.torso.position.set(0, 1.18, 0);
     this.torso.add(makeMesh(mergeColored(torsoParts), this.material));
     this.poseRoot.add(this.torso);
@@ -190,6 +259,35 @@ export class CharacterRig {
           1, 1, 1,
           0, 0,
           -side * 0.12,
+        ),
+        // Уши добавляют голове объём в профиль и три четверти.
+        coloredPart(
+          new SphereGeometry(0.06, 8, 6),
+          skin,
+          side * 0.265,
+          -0.012,
+          -0.005,
+          0.55, 1, 0.85,
+        ),
+      );
+    }
+    if (female) {
+      headParts.push(
+        coloredPart(
+          new SphereGeometry(0.045, 7, 5),
+          PALETTE.mustard,
+          0.205,
+          0.115,
+          0.165,
+          1, 0.8, 0.6,
+        ),
+        coloredPart(
+          new SphereGeometry(0.025, 6, 4),
+          PALETTE.coral,
+          0.245,
+          0.095,
+          0.145,
+          1, 1, 0.8,
         ),
       );
     }
@@ -240,6 +338,9 @@ export class CharacterRig {
     const armParts: BufferGeometry[] = [
       coloredPart(new SphereGeometry(0.09, 10, 8), shirt, 0, -0.03, 0),
       coloredPart(new RoundedBoxGeometry(0.16, 0.52, 0.17, 2, 0.06), shirt, 0, -0.29, 0),
+      // Подвёрнутый рукав и кожаный нарукавный ремешок.
+      coloredPart(new CylinderGeometry(0.092, 0.095, 0.075, 8), collar, 0, -0.5, 0),
+      coloredPart(new CylinderGeometry(0.088, 0.09, 0.035, 8), leather, 0, -0.548, 0),
       coloredPart(new SphereGeometry(0.1, 10, 8), skin, 0, -0.6, 0),
     ];
     const armGeometry = mergeColored(armParts);
@@ -256,6 +357,9 @@ export class CharacterRig {
     const legParts: BufferGeometry[] = [
       coloredPart(new RoundedBoxGeometry(0.2, 0.56, 0.22, 2, 0.07), pants, 0, -0.3, 0),
       coloredPart(new RoundedBoxGeometry(0.22, 0.14, 0.34, 2, 0.05), leather, 0, -0.63, 0.05),
+      // Отворот голенища и тёмная подошва.
+      coloredPart(new CylinderGeometry(0.108, 0.116, 0.065, 8), PALETTE.wood, 0, -0.565, 0.01),
+      coloredPart(new BoxGeometry(0.23, 0.035, 0.36), dark, 0, -0.705, 0.05),
     ];
     const legGeometry = mergeColored(legParts);
     this.legLeft.position.set(-0.15, 0.76, 0);

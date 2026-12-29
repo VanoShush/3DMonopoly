@@ -232,6 +232,31 @@ function addWindow(
   bar2.position.set(x, y, z + 0.03 * side);
   group.add(bar2);
   glass.castShadow = false;
+  // Подоконник и ставни: фасад перестаёт быть плоской коробкой.
+  box(
+    group,
+    width + 0.38,
+    0.09,
+    0.24,
+    PALETTE.wallWhite,
+    x,
+    y - height / 2 - 0.09,
+    z + 0.07 * side,
+  );
+  const shutterWidth = width * 0.4;
+  const shutterOffset = width / 2 + 0.16 + shutterWidth / 2;
+  for (const shutterSide of [-1, 1]) {
+    box(
+      group,
+      shutterWidth,
+      height + 0.06,
+      0.08,
+      PALETTE.woodDark,
+      x + shutterSide * shutterOffset,
+      y,
+      z + 0.035 * side,
+    );
+  }
 }
 
 function addDoor(
@@ -244,12 +269,55 @@ function addDoor(
   side: 1 | -1 = 1,
 ): void {
   box(group, width, height, 0.14, color, x, height / 2, z, doorTexture());
+  // Наличник и порог.
+  box(group, 0.15, height + 0.16, 0.2, PALETTE.woodDark, x - width / 2 - 0.075, (height + 0.1) / 2, z + 0.02 * side);
+  box(group, 0.15, height + 0.16, 0.2, PALETTE.woodDark, x + width / 2 + 0.075, (height + 0.1) / 2, z + 0.02 * side);
+  box(group, width + 0.46, 0.16, 0.22, PALETTE.woodDark, x, height + 0.08, z + 0.02 * side);
+  box(group, width + 0.5, 0.12, 0.5, PALETTE.stone, x, 0.06, z + 0.26 * side);
   const handle = new Mesh(
     new SphereGeometry(0.055, 6, 5),
     material(0xd9b86c),
   );
   handle.position.set(x + width * 0.28, height * 0.48, z + 0.1 * side);
   group.add(handle);
+}
+
+/** Настенный фонарь: светится ночью через общий WindowGlow. */
+function addWallLantern(
+  group: Group,
+  x: number,
+  y: number,
+  z: number,
+  side: 1 | -1 = 1,
+): void {
+  const metal = PALETTE.woodDark;
+  box(group, 0.07, 0.38, 0.07, metal, x, y + 0.26, z + 0.05 * side);
+  box(group, 0.32, 0.08, 0.32, metal, x, y + 0.21, z + 0.17 * side);
+  box(group, 0.32, 0.08, 0.32, metal, x, y - 0.2, z + 0.17 * side);
+  const pane = box(
+    group,
+    0.25,
+    0.32,
+    0.25,
+    PALETTE.lampGlow,
+    x,
+    y,
+    z + 0.17 * side,
+  );
+  pane.userData.windowLit = true;
+}
+
+/** Водосточная труба по углу дома: пара хомутов и вертикальная труба. */
+function addDownspout(
+  group: Group,
+  x: number,
+  z: number,
+  topY: number,
+  bottomY = 0.1,
+): void {
+  box(group, 0.11, topY - bottomY, 0.11, PALETTE.stoneDark, x, (topY + bottomY) / 2, z);
+  box(group, 0.2, 0.12, 0.2, PALETTE.stoneDark, x, topY, z);
+  box(group, 0.18, 0.12, 0.18, PALETTE.stoneDark, x, bottomY + 0.06, z);
 }
 
 function addFacade(
@@ -298,6 +366,9 @@ function townHall(): { group: Group; collider: Collider } {
   addWindow(group, -4.9, 3.8, 4.05);
   addWindow(group, 4.9, 3.8, 4.05);
   addFacade(group, 'РАТУША', 5.6, 1.5, 0, 5.25, 4.08);
+  addWallLantern(group, -1.75, 3.3, 4.08);
+  addWallLantern(group, 1.75, 3.3, 4.08);
+  addDownspout(group, 10.25, 4.15, 6.62);
 
   // Цветочные ящики под окнами.
   for (const x of [-4.9, 4.9]) {
@@ -398,6 +469,8 @@ function workshop(): { group: Group; collider: Collider } {
     group.add(board);
   }
   addFacade(group, 'МАСТЕРСКАЯ', 4.4, 1.1, 0, 3.85, 3.36);
+  addWallLantern(group, -2.7, 3.05, 3.36);
+  addDownspout(group, 5.62, 3.36, 4.62);
 
   // Верстак у входа.
   box(group, 2.8, 0.16, 1.05, PALETTE.wood, -3.8, 1.0, 4.35);
@@ -439,6 +512,9 @@ function npcCafe(): { group: Group; collider: Collider } {
   addWindow(group, -3.1, 2.25, 3.05);
   addWindow(group, 3.1, 2.25, 3.05);
   addFacade(group, 'КАФЕ «КЛЮЧ»', 5.2, 1.2, 0, 3.15, 3.06);
+  addWallLantern(group, -1.25, 2.75, 3.04);
+  addWallLantern(group, 1.25, 2.75, 3.04);
+  addDownspout(group, 5.12, 3.12, 3.92);
 
   for (let i = 0; i < 7; i += 1) {
     const stripe = box(
@@ -500,6 +576,7 @@ function npcHotel(): { group: Group; collider: Collider } {
     cylinder(group, 0.08, 0.1, 3, PALETTE.woodDark, x, 1.5, 5.55);
   }
   addFacade(group, 'ОТЕЛЬ «ТИХИЙ»', 6.5, 1.4, 0, 5.95, 4.08);
+  addDownspout(group, 6.62, 4.16, 7.55);
 
   // Балкон второго этажа.
   box(group, 12.4, 0.18, 1.3, PALETTE.wallWhite, 0, 4.2, 4.5);
@@ -573,6 +650,9 @@ function clinic(): { group: Group; collider: Collider } {
   addWindow(group, -2.9, 2.5, 3.05, 1.1, 1.2);
   addWindow(group, 2.9, 2.5, 3.05, 1.1, 1.2);
   addFacade(group, 'КЛИНИКА', 4.1, 1.0, 0, 3.55, 3.06);
+  addWallLantern(group, -1.1, 2.85, 3.04);
+  addWallLantern(group, 1.1, 2.85, 3.04);
+  addDownspout(group, 4.62, 3.12, 5.02);
   const crossMat = material(PALETTE.teal);
   const crossV = new Mesh(new BoxGeometry(0.34, 1.0, 0.12), crossMat);
   crossV.position.set(0, 4.45, 3.06);

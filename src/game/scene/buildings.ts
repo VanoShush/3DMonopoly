@@ -26,6 +26,7 @@ import { PLOT_BY_ID, PLOT_DEFS, plotLocalToWorld } from '../../data/plots';
 import type { BusinessState, BusinessType, PlotDef, PlotState } from '../../data/types';
 import { terrainHeightAt } from '../world/heightfield';
 import { boxCollider, type Collider } from '../worldTypes';
+import { batchStaticGroup } from './batch';
 import { flatStandard, toonMaterial } from './materials';
 import { PALETTE } from './palette';
 import { createBarrel, createCrate, createPottedPlant } from './props';
@@ -142,6 +143,8 @@ function gableRoof(
     0,
   );
   right.rotation.z = -angle;
+  // Коньковый брус закрывает стык скатов и даёт тень на черепице.
+  box(group, 0.36, 0.22, depth + 0.62, material, 0, baseY + height + 0.02, 0);
 }
 
 function gableWall(
@@ -229,10 +232,38 @@ function windowRow(
       y - height / 2 - 0.11,
       z + 0.12,
     );
+    // Ставни по бокам окна: добавляют фасаду масштаб и глубину.
+    const shutterWidth = width * 0.42;
+    const shutterOffset = (width + 0.26) / 2 + shutterWidth / 2 + 0.03;
+    for (const side of [-1, 1]) {
+      box(
+        group,
+        shutterWidth,
+        height + 0.1,
+        0.08,
+        frame,
+        x + side * shutterOffset,
+        y,
+        z + 0.03,
+      );
+    }
     if (withFlowers) {
       flowerBoxAt(group, x, y - height / 2 - 0.27, z + 0.2);
     }
   }
+}
+
+function downspout(
+  group: Group,
+  x: number,
+  z: number,
+  topY: number,
+  bottomY: number,
+  material: Material,
+): void {
+  box(group, 0.11, topY - bottomY, 0.11, material, x, (topY + bottomY) / 2, z);
+  box(group, 0.2, 0.12, 0.2, material, x, topY, z);
+  box(group, 0.18, 0.14, 0.18, material, x, bottomY + 0.07, z);
 }
 
 function door(
@@ -481,6 +512,8 @@ function cafeModel(business: BusinessState): Group {
   awning(group, 5.2, 3.02, 2.95, PALETTE.coral, PALETTE.wallWhite);
   facadeSign(group, 'КОФЕЙНЯ', 4, 0.8, 3.5, 2.5);
   chimney(group, 2.35, 5.15, -0.9);
+  downspout(group, 3.74, 2.55, 3.82, 0.1, trim);
+  wallLantern(group, -3.28, 2.75, 2.46);
 
   cafeTable(group, -2.2, 3.55);
   cafeTable(group, 2.2, 3.55);
@@ -545,6 +578,8 @@ function shopModel(business: BusinessState): Group {
     2.86,
   );
   chimney(group, 2.7, 5.6, -1.1);
+  downspout(group, 4.42, 2.94, 4.28, 0.1, trim);
+  wallLantern(group, -4.0, 2.8, 2.82);
 
   const crate = createCrate();
   crate.position.set(-3.5, 0, 3.2);
@@ -623,6 +658,7 @@ function hotelModel(business: BusinessState): Group {
   suitcase(group, 1.3, 3.85, PALETTE.coral);
   suitcase(group, 1.9, 3.75, PALETTE.teal);
   wallLantern(group, -1.4, 3.05, 3.52);
+  downspout(group, 5.62, 3.64, 6.5, 0.14, trim);
 
   if (business.level >= 2) {
     box(group, 3, 0.12, 1.4, makeMaterial(PALETTE.teal), 0, 3.3, 4.15);
@@ -682,6 +718,8 @@ function bakeryModel(business: BusinessState): Group {
     2.5,
   );
   chimney(group, 2.35, 4.85, -0.9);
+  downspout(group, 3.74, 2.55, 3.62, 0.1, trim);
+  wallLantern(group, -3.28, 2.7, 2.46);
 
   basket(group, -2.45, 3.35);
   basket(group, 2.45, 3.35);
@@ -742,6 +780,7 @@ function barModel(business: BusinessState): Group {
   );
   wallLantern(group, -3.55, 2.55, 2.72);
   wallLantern(group, 3.55, 2.55, 2.72);
+  downspout(group, 4.32, 2.68, 4.32, 0.1, trim);
 
   const barrelLeft = createBarrel();
   barrelLeft.position.set(-3.65, 0, 3.3);
@@ -808,11 +847,16 @@ function barModel(business: BusinessState): Group {
 }
 
 function businessModel(type: BusinessType, business: BusinessState): Group {
-  if (type === 'cafe') return cafeModel(business);
-  if (type === 'shop') return shopModel(business);
-  if (type === 'hotel') return hotelModel(business);
-  if (type === 'bakery') return bakeryModel(business);
-  return barModel(business);
+  let group: Group;
+  if (type === 'cafe') group = cafeModel(business);
+  else if (type === 'shop') group = shopModel(business);
+  else if (type === 'hotel') group = hotelModel(business);
+  else if (type === 'bakery') group = bakeryModel(business);
+  else group = barModel(business);
+  // Бизнес — статичная модель до перестройки: склейка по материалам держит
+  // число draw calls в бюджете даже когда застроены все участки.
+  batchStaticGroup(group, { name: `business-${type}` });
+  return group;
 }
 
 function constructionModel(): Group {
@@ -862,6 +906,7 @@ function constructionModel(): Group {
   const sign = makeFacadeSign('СТРОЙКА', 4.2, 1.2, '#4a3b2a', '#f2dfb1');
   sign.position.set(0, 2.7, 4.75);
   group.add(sign);
+  batchStaticGroup(group, { name: 'construction' });
   return group;
 }
 
