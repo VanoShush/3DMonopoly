@@ -38,6 +38,15 @@ export function nightAmount(t: number): number {
   return 1 - k * k * (3 - 2 * k);
 }
 
+/** Насколько выражен закат/рассвет: 1 у горизонта, 0 днём и ночью. */
+export function sunsetAmount(t: number): number {
+  const altitude = sunAltitude(t);
+  return (
+    Math.max(0, Math.min(1, 1 - Math.abs(altitude) / 0.24)) *
+    Math.max(0, Math.min(1, (altitude + 0.35) / 0.6))
+  );
+}
+
 function sunDirection(t: number): Vector3 {
   const angle = (t + 0.08) * Math.PI * 2;
   return new Vector3(
@@ -158,10 +167,7 @@ export class Sky {
   update(t: number, scene: Scene, dt = 0): void {
     const altitude = sunAltitude(t);
     const day = daylight(t);
-    const sunset = Math.max(
-      0,
-      Math.min(1, 1 - Math.abs(altitude) / 0.24),
-    ) * Math.max(0, Math.min(1, (altitude + 0.35) / 0.6));
+    const sunset = sunsetAmount(t);
 
     const top = NIGHT_TOP.clone().lerp(DAY_TOP, day);
     const horizon = NIGHT_HORIZON.clone()

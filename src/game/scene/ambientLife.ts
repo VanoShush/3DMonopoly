@@ -777,6 +777,24 @@ export class AmbientLife {
     this.updateGrazers(time);
   }
 
+  /** Опорные точки для контактных теней: жители, птицы, питомцы и пастбищные животные. */
+  getContactAnchors(): Array<{ object: Object3D; radius: number }> {
+    const anchors: Array<{ object: Object3D; radius: number }> = [];
+    for (const resident of this.residents) {
+      anchors.push({ object: resident.root, radius: 0.5 });
+    }
+    for (const bird of this.chickens) {
+      anchors.push({ object: bird.root, radius: bird.rooster ? 0.24 : 0.2 });
+    }
+    for (const pet of this.pets) {
+      anchors.push({ object: pet.root, radius: pet.kind === 'dog' ? 0.36 : 0.28 });
+    }
+    for (const grazer of this.grazers) {
+      anchors.push({ object: grazer.root, radius: 1.05 });
+    }
+    return anchors;
+  }
+
   getStats(): AmbientLifeStats {
     return {
       residents: this.residents.length,

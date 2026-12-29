@@ -27,6 +27,7 @@ import { AmbientLife, type AmbientLifeStats } from './scene/ambientLife';
 import { AmbientNpcs } from './scene/ambientNpcs';
 import { PlotBuildings } from './scene/buildings';
 import { createBridge } from './scene/bridge';
+import { ContactShadows } from './scene/contactShadows';
 import { Flora } from './scene/flora';
 import { createLamps } from './scene/lamps';
 import { Lighting } from './scene/lighting';
@@ -36,7 +37,7 @@ import { createPostFX, type PostFX } from './scene/postprocessing';
 import { qualityPreset } from './scene/quality';
 import { createRoads } from './scene/roads';
 import { PlotSigns } from './scene/signs';
-import { nightAmount, Sky } from './scene/sky';
+import { daylight, nightAmount, Sky, sunsetAmount } from './scene/sky';
 import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
 import { BOUNDS, createTerrain } from './scene/terrain';
 import { HandTorch } from './scene/torch';
@@ -94,6 +95,7 @@ export class Game {
   private readonly ambientNpcs: AmbientNpcs;
   private readonly buildings = new PlotBuildings();
   private readonly signs = new PlotSigns();
+  private readonly contactShadows: ContactShadows;
   private readonly playerRig: CharacterRig;
   private readonly torch = new HandTorch();
   private torchState: TorchState = initialTorchState;
@@ -292,6 +294,15 @@ export class Game {
     );
     this.scene.add(this.workshopMarker.sprite);
 
+    // Контактные тени: один инстанс на игрока, NPC, жителей и животных.
+    this.contactShadows = new ContactShadows([
+      { object: this.playerRig.root, radius: 0.5 },
+      ...this.npcViews.map((npc) => ({ object: npc.rig.root, radius: 0.55 })),
+      ...this.ambientNpcs.getContactAnchors(),
+      ...this.ambientLife.getContactAnchors(),
+    ]);
+    this.scene.add(this.contactShadows.group);
+
     this.buildings.update(state.plots);
     this.signs.update(state.plots);
     this.ambientLife.syncBusinesses(state.plots);
@@ -451,6 +462,7 @@ export class Game {
     this.ambientNpcs.update(dt, this.elapsed);
     this.ambientLife.setViewer(px, pz);
     this.ambientLife.update(dt, this.elapsed, this.nightFactor);
+    this.contactShadows.update();
 
     const bob = Math.sin(this.elapsed * 2.4) * 0.13;
     this.nikitaMarker.sprite.position.y = this.nikitaMarkerBaseY + bob;
@@ -479,6 +491,7 @@ export class Game {
 
     const night = nightAmount(t);
     this.nightFactor = night;
+    this.postfx?.setGrade(daylight(t), sunsetAmount(t), night);
     this.lamps.update(night, this.elapsed);
     this.village.setNight?.(night);
     this.buildings.setNight(night);
@@ -655,6 +668,7 @@ export class Game {
     this.lamps.dispose();
     this.torch.dispose();
     this.playerRig.dispose();
+    this.contactShadows.dispose();
     for (const npc of this.npcViews) {
       npc.rig.dispose();
       npc.nameTag.dispose();

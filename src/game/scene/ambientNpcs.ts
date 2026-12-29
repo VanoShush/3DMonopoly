@@ -236,6 +236,11 @@ interface NpcRig {
   armRight: Group;
 }
 
+export interface AmbientNpcAnchor {
+  object: Group;
+  radius: number;
+}
+
 function makeMesh(
   geometry: BufferGeometry,
   material: MeshToonMaterial,
@@ -291,6 +296,7 @@ export function createAmbientNpcModel(def: AmbientNpcDef): Group {
 
 interface AmbientNpcView {
   def: AmbientNpcDef;
+  root: Group;
   pose: Group;
   head: Group;
   armLeft: Group;
@@ -319,6 +325,7 @@ export class AmbientNpcs {
       this.group.add(rig.root, tag.sprite);
       this.views.push({
         def,
+        root: rig.root,
         pose: rig.pose,
         head: rig.head,
         armLeft: rig.armLeft,
@@ -327,6 +334,14 @@ export class AmbientNpcs {
         tag,
       });
     });
+  }
+
+  /** Опорные точки для контактных теней под ногами NPC. */
+  getContactAnchors(): AmbientNpcAnchor[] {
+    return this.views.map((view) => ({
+      object: view.root,
+      radius: 0.58 * lookWidth(view.def.look),
+    }));
   }
 
   update(_dt: number, time: number): void {
