@@ -178,8 +178,41 @@ export function ridgeHeightAt(x: number, z: number, stage: RidgeStage): number {
   return Math.max(0, height - Math.max(0, saddleSeed) * stage.height * 0.006);
 }
 
-function stageBaseY(stage: RidgeStage): number {
-  return terrainHeightAt(stage.x, stage.z) - 2;
+/** Границы меша террейна: за ними terrainHeightAt() клампится к краю. */
+const TERRAIN_BOUNDS = { minX: -180, maxX: 180, minZ: -210, maxZ: 170 };
+
+export interface StagePlacement {
+  /** Нижняя точка профиля горы в мировых координатах. */
+  baseY: number;
+  /** Вертикальный масштаб профиля: сохраняет вершину на прежней высоте. */
+  lift: number;
+}
+
+function stageFootprint(stage: RidgeStage): number {
+  // Активный след гребня с запасом на лопасти lobe() и суб-гребни.
+  return stage.radius * 1.25;
+}
+
+export function stagePlacement(stage: RidgeStage): StagePlacement {
+  const terrainBaseY = terrainHeightAt(stage.x, stage.z) - 2;
+  const footprint = stageFootprint(stage);
+  const outsideTerrain =
+    stage.x - footprint < TERRAIN_BOUNDS.minX ||
+    stage.x + footprint > TERRAIN_BOUNDS.maxX ||
+    stage.z - footprint < TERRAIN_BOUNDS.minZ ||
+    stage.z + footprint > TERRAIN_BOUNDS.maxZ;
+  if (!outsideTerrain) {
+    return { baseY: terrainBaseY, lift: 1 };
+  }
+  // Дальние пики стоят за краем меша террейна: там terrainHeightAt() возвращает
+  // высоту кромки, и основание горы «висит» в воздухе. Опускаем подошву ниже
+  // уровня воды и поднимаем профиль, чтобы вершина осталась на месте.
+  const baseY = -12;
+  const originalTop = terrainBaseY + stage.height;
+  return {
+    baseY,
+    lift: Math.max(1, (originalTop - baseY) / stage.height),
+  };
 }
 
 function ridgeVertexColor(
@@ -214,7 +247,7 @@ function ridgeGeometry(stage: RidgeStage): BufferGeometry {
   const span = stage.radius * 1.32;
   const seg = stage.detail;
   const step = (span * 2) / seg;
-  const baseY = stageBaseY(stage);
+  const placement = stagePlacement(stage);
   const grid: Array<{ x: number; z: number; h: number }> = [];
   for (let iz = 0; iz <= seg; iz += 1) {
     for (let ix = 0; ix <= seg; ix += 1) {
@@ -227,7 +260,7 @@ function ridgeGeometry(stage: RidgeStage): BufferGeometry {
   const colors: number[] = [];
   const color = new Color();
   const pushVertex = (v: { x: number; z: number; h: number }): void => {
-    positions.push(v.x, baseY + v.h, v.z);
+    positions.push(v.x, placement.baseY + v.h * placement.lift, v.z);
     ridgeVertexColor(stage, v.x, v.z, v.h, color);
     colors.push(color.r, color.g, color.b);
   };
@@ -316,7 +349,7 @@ function addGrove(
   const conifers: Matrix4[] = [];
   const broadleaf: Matrix4[] = [];
   for (const stage of stages) {
-    const baseY = stageBaseY(stage);
+    const placement = stagePlacement(stage);
     for (let tree = 0; tree < 26; tree += 1) {
       for (let attempt = 0; attempt < 12; attempt += 1) {
         const angle = random() * Math.PI * 2;
@@ -327,7 +360,7 @@ function addGrove(
         if (h < stage.height * 0.08 || h > stage.height * 0.62) continue;
         const scale = 0.8 + random() * 0.75;
         const matrix = new Matrix4().compose(
-          new Vector3(x, baseY + h, z),
+          new Vector3(x, placement.baseY + h * placement.lift, z),
           new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), random() * Math.PI * 2),
           new Vector3(scale, scale, scale),
         );
