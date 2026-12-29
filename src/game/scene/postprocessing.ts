@@ -1,4 +1,6 @@
 import {
+  Color,
+  DepthTexture,
   Vector2,
   Vector3,
   type PerspectiveCamera,
@@ -11,12 +13,24 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { colorGradeFor } from './colorGrade';
+import { PALETTE } from './palette';
+import {
+  daylight,
+  nightAmount,
+  sunDirection,
+  sunsetAmount,
+} from './sky';
+import {
+  VolumetricLightPass,
+  type AtmosphereState,
+} from './volumetric';
 
 export interface PostFX {
   render: () => void;
   setSize: (width: number, height: number) => void;
   setPixelRatio: (ratio: number) => void;
-  setGrade: (day: number, sunset: number, night: number) => void;
+  /** Обновляет цветокоррекцию и объёмный свет по фазе игровых суток. */
+  setTime: (t: number) => void;
   dispose: () => void;
 }
 
@@ -74,7 +88,31 @@ export function createPostFX(
   camera: PerspectiveCamera,
 ): PostFX {
   const composer = new EffectComposer(renderer);
+
+  // Буферы глубины нужны объёмному проходу. Вешаем DepthTexture на оба
+  // внутренних таргета: чётность свопов между кадрами может меняться.
+  const attachDepth = (): void => {
+    for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+      target.depthTexture = new DepthTexture(target.width, target.height);
+    }
+  };
+  attachDepth();
+  const syncDepthSizes = (): void => {
+    for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+      const depth = target.depthTexture;
+      if (!depth) continue;
+      if (depth.image.width !== target.width || depth.image.height !== target.height) {
+        depth.image.width = target.width;
+        depth.image.height = target.height;
+        depth.needsUpdate = true;
+      }
+    }
+  };
+
   composer.addPass(new RenderPass(scene, camera));
+
+  const volumetric = new VolumetricLightPass();
+  composer.addPass(volumetric);
 
   // UnrealBloomPass сам держит буферы половинного разрешения.
   const bloom = new UnrealBloomPass(
@@ -91,7 +129,28 @@ export function createPostFX(
   const gradePass = new ShaderPass(ColorGradeShader);
   composer.addPass(gradePass);
 
-  const setGrade = (day: number, sunset: number, night: number): void => {
+  const sunColor = new Color(PALETTE.sun);
+  const fogColor = new Color(PALETTE.skyHorizon);
+  const sunTint = new Color(PALETTE.sun);
+  const sunsetTint = new Color(PALETTE.coral);
+  const dayFog = new Color(PALETTE.skyHorizon);
+  const nightFog = new Color(PALETTE.nightHorizon);
+  const atmosphere: AtmosphereState = {
+    sunDirection: new Vector3(0, 1, 0),
+    sunColor,
+    fogColor,
+    sunVisible: 0,
+    shaftStrength: 0,
+    fogDensity: 0.0008,
+    sunEnergy: 0,
+    night: 0,
+  };
+
+  const setTime = (t: number): void => {
+    const day = daylight(t);
+    const sunset = sunsetAmount(t);
+    const night = nightAmount(t);
+
     const grade = colorGradeFor(day, sunset, night);
     const uniforms = gradePass.uniforms;
     (uniforms.uTint.value as Vector3).set(grade.tint[0], grade.tint[1], grade.tint[2]);
@@ -109,14 +168,45 @@ export function createPostFX(
     uniforms.uSaturation.value = grade.saturation;
     uniforms.uContrast.value = grade.contrast;
     uniforms.uVignette.value = grade.vignette;
+
+    const sun = sunDirection(t);
+    atmosphere.sunDirection.copy(sun);
+    sunColor.copy(sunTint).lerp(sunsetTint, sunset * 0.55);
+    fogColor.copy(dayFog).lerp(nightFog, night * 0.9);
+    if (sunset > 0) {
+      fogColor.lerp(sunsetTint, sunset * 0.22);
+    }
+    const sunUp = Math.min(
+      1,
+      Math.max(0, (sun.y + 0.04) / 0.12),
+    );
+    atmosphere.sunVisible = sunUp;
+    atmosphere.shaftStrength =
+      sunUp * (1 - night * 0.92) * (0.72 + sunset * 0.8 + day * 0.22);
+    atmosphere.fogDensity = 0.00078 * (0.9 + night * 0.25);
+    atmosphere.sunEnergy = sunUp * (0.42 + day * 0.58) * (1 - night * 0.82);
+    atmosphere.night = night;
+    volumetric.updateAtmosphere(camera, atmosphere);
   };
-  setGrade(1, 0, 0);
+  setTime(0);
 
   return {
     render: () => composer.render(),
-    setSize: (width, height) => composer.setSize(width, height),
-    setPixelRatio: (ratio) => composer.setPixelRatio(ratio),
-    setGrade,
-    dispose: () => composer.dispose(),
+    setSize: (width, height) => {
+      composer.setSize(width, height);
+      syncDepthSizes();
+    },
+    setPixelRatio: (ratio) => {
+      composer.setPixelRatio(ratio);
+      syncDepthSizes();
+    },
+    setTime,
+    dispose: () => {
+      for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+        target.depthTexture?.dispose();
+      }
+      volumetric.dispose();
+      composer.dispose();
+    },
   };
 }

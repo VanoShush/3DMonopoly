@@ -47,7 +47,7 @@ export function sunsetAmount(t: number): number {
   );
 }
 
-function sunDirection(t: number): Vector3 {
+export function sunDirection(t: number): Vector3 {
   const angle = (t + 0.08) * Math.PI * 2;
   return new Vector3(
     Math.cos(angle),
@@ -92,11 +92,31 @@ export class Sky {
         varying vec3 vWorldPosition;
         void main() {
           vec3 dir = normalize(vWorldPosition);
-          float h = smoothstep(-0.12, 0.6, dir.y);
-          vec3 color = mix(horizonColor, topColor, h);
-          float glow = pow(max(dot(dir, normalize(sunDir)), 0.0), 18.0);
-          float haze = pow(max(dot(dir, normalize(sunDir)), 0.0), 4.0);
-          color += sunColor * (glow * 0.7 + haze * 0.08);
+          vec3 sun = normalize(sunDir);
+
+          // Приземная дымка плотнее у горизонта, зенит глубже и холоднее.
+          float elevation = clamp(dir.y, 0.0, 1.0);
+          float haze = 1.0 - pow(elevation, 0.42);
+          vec3 color = mix(topColor, horizonColor, haze);
+
+          // Тонкая светлая полоса вдоль линии горизонта.
+          float horizonBand = exp(-abs(dir.y) * 10.0);
+          color += horizonColor * horizonBand * 0.1;
+
+          // Рассеяние вперёд: широкий ореол (Mie) и яркое ядро (Rayleigh).
+          float cosAngle = max(dot(dir, sun), 0.0);
+          float halo = pow(cosAngle, 5.0);
+          float glow = pow(cosAngle, 42.0);
+          float inner = pow(cosAngle, 180.0);
+          color += sunColor * (halo * 0.1 + glow * 0.28 + inner * 0.55);
+
+          // Стилизованный солнечный диск — чуть крупнее настоящего, чтобы
+          // читался в toon-масштабе сцены.
+          float disk = smoothstep(0.99955, 0.99982, cosAngle);
+          color += sunColor * disk * 1.25;
+
+          // Ниже горизонта купол темнеет; там его всё равно закрывают горы.
+          color = mix(color, horizonColor * 0.52, smoothstep(0.0, -0.28, dir.y));
           gl_FragColor = vec4(color, 1.0);
         }
       `,
@@ -141,10 +161,11 @@ export class Sky {
     this.sunMaterial = new MeshBasicMaterial({
       color: PALETTE.sun,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.65,
+      depthWrite: false,
       fog: false,
     });
-    this.sun = new Mesh(new SphereGeometry(8, 16, 12), this.sunMaterial);
+    this.sun = new Mesh(new SphereGeometry(7, 16, 12), this.sunMaterial);
     this.sun.frustumCulled = false;
     scene.add(this.sun);
 
@@ -152,6 +173,7 @@ export class Sky {
       color: PALETTE.moon,
       transparent: true,
       opacity: 0,
+      depthWrite: false,
       fog: false,
     });
     this.moon = new Mesh(new SphereGeometry(5.5, 16, 12), this.moonMaterial);
@@ -188,7 +210,7 @@ export class Sky {
     const direction = sunDirection(t);
     this.sun.position.copy(direction).multiplyScalar(320);
     this.sun.position.y = Math.max(-30, this.sun.position.y);
-    this.sunMaterial.opacity = altitude > -0.12 ? 0.9 : 0;
+    this.sunMaterial.opacity = altitude > -0.12 ? 0.65 : 0;
     this.sun.scale.setScalar(0.9 + Math.max(0, altitude) * 0.7);
 
     this.moon.position.copy(direction).multiplyScalar(-320);

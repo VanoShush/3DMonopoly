@@ -11,6 +11,7 @@ import {
   SRGBColorSpace,
 } from 'three';
 import { groundHeightAt } from '../world/heightfield';
+import { roadTopOffsetAt } from './roads';
 
 export interface ContactAnchor {
   /** Объект, под которым рисуется мягкая контактная тень. */
@@ -106,7 +107,9 @@ export class ContactShadows {
       } else {
         const airborne = Math.min(1, height / 0.45);
         const radius = anchor.radius * (1 - airborne * 0.3);
-        dummy.position.set(x, ground + 0.095, z);
+        // На площади groundHeightAt уже включает мостовую, на дорогах —
+        // добавляем приподнятое полотно, иначе пятно уйдёт под текстуру.
+        dummy.position.set(x, ground + roadTopOffsetAt(x, z) + 0.018, z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(radius * 2.4, 1, radius * 2.4);
       }

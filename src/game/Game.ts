@@ -28,16 +28,18 @@ import { AmbientNpcs } from './scene/ambientNpcs';
 import { PlotBuildings } from './scene/buildings';
 import { createBridge } from './scene/bridge';
 import { ContactShadows } from './scene/contactShadows';
+import { SceneEnvironment } from './scene/environment';
 import { Flora } from './scene/flora';
 import { createLamps } from './scene/lamps';
 import { Lighting } from './scene/lighting';
 import { createMountains } from './scene/mountains';
 import { createNature } from './scene/nature';
 import { createPostFX, type PostFX } from './scene/postprocessing';
+import { createPuddles, type Puddles } from './scene/puddles';
 import { qualityPreset } from './scene/quality';
 import { createRoads } from './scene/roads';
 import { PlotSigns } from './scene/signs';
-import { daylight, nightAmount, Sky, sunsetAmount } from './scene/sky';
+import { nightAmount, Sky } from './scene/sky';
 import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
 import { BOUNDS, createTerrain } from './scene/terrain';
 import { HandTorch } from './scene/torch';
@@ -81,9 +83,11 @@ export class Game {
   private readonly clock = new Clock();
   private readonly sky: Sky;
   private readonly lighting: Lighting;
+  private readonly environment: SceneEnvironment;
   private readonly assets: WorldAssetLibrary;
   private readonly terrain = createTerrain();
   private readonly roads = createRoads();
+  private readonly puddles: Puddles = createPuddles();
   private readonly water = createWater();
   private readonly bridge = createBridge();
   private readonly mountains = createMountains();
@@ -162,9 +166,11 @@ export class Game {
 
     this.sky = new Sky(this.scene);
     this.lighting = new Lighting(this.scene);
+    this.environment = new SceneEnvironment(this.renderer, this.scene);
 
     this.scene.add(this.terrain.group);
     this.scene.add(this.roads.group);
+    this.scene.add(this.puddles.group);
     this.scene.add(this.water.group);
     this.scene.add(this.bridge.group);
     this.scene.add(this.mountains.group);
@@ -452,6 +458,7 @@ export class Game {
 
     this.cameraController.update(dt, this.controller.position, this.blockers);
     this.water.update?.(dt);
+    this.puddles.update?.(dt);
     this.nature.update?.(dt);
     this.updateSky(after.cycleTime / CYCLE_SECONDS, dt);
 
@@ -487,11 +494,12 @@ export class Game {
 
   private updateSky(t: number, dt: number): void {
     this.sky.update(t, this.scene, dt);
-    this.lighting.update(t);
+    this.lighting.update(t, this.controller.position.x, this.controller.position.z);
+    this.environment.update(t);
 
     const night = nightAmount(t);
     this.nightFactor = night;
-    this.postfx?.setGrade(daylight(t), sunsetAmount(t), night);
+    this.postfx?.setTime(t);
     this.lamps.update(night, this.elapsed);
     this.village.setNight?.(night);
     this.buildings.setNight(night);
@@ -680,6 +688,7 @@ export class Game {
     this.scene.remove(this.workshopMarker.sprite);
     this.sky.dispose();
     this.lighting.dispose();
+    this.environment.dispose();
     this.flora.dispose();
     this.ambientLife.dispose();
     this.ambientNpcs.dispose();

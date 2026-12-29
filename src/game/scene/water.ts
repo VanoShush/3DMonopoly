@@ -86,12 +86,14 @@ function riverMesh(): Mesh {
   const material = new MeshStandardMaterial({
     color: PALETTE.water,
     map: rippleTexture(2, 30),
-    roughness: 0.38,
-    metalness: 0.05,
+    roughness: 0.2,
+    metalness: 0.12,
+    envMapIntensity: 0.75,
     transparent: true,
     opacity: 0.86,
     depthWrite: false,
   });
+  material.userData.envIntensity = 0.75;
   const mesh = new Mesh(geometry, material);
   mesh.name = 'river-water';
   mesh.receiveShadow = true;
@@ -170,12 +172,14 @@ export function createWater(): WorldPart {
   const lakeMaterial = new MeshStandardMaterial({
     color: PALETTE.waterDeep,
     map: rippleTexture(5, 4),
-    roughness: 0.42,
-    metalness: 0.05,
+    roughness: 0.22,
+    metalness: 0.12,
+    envMapIntensity: 0.85,
     transparent: true,
     opacity: 0.9,
     depthWrite: false,
   });
+  lakeMaterial.userData.envIntensity = 0.85;
   const lake = new Mesh(new CircleGeometry(1, 64), lakeMaterial);
   lake.rotation.x = -Math.PI / 2;
   lake.scale.set(LAKE.rx, LAKE.rz, 1);

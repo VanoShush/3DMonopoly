@@ -36,6 +36,37 @@ const TILE_LENGTH: Record<RoadDef['kind'], number> = {
   dirt: 3.6,
 };
 
+const SHOULDER_HALF_WIDTH = 0.8;
+const ROAD_SURFACE_OFFSET = 0.06;
+const SHOULDER_SURFACE_OFFSET = 0.035;
+
+/**
+ * Насколько поверхность дороги/обочины приподнята над рельефом в точке (x, z).
+ * Нужно контактным теням и лужам, чтобы не проваливаться под полотно.
+ */
+export function roadTopOffsetAt(x: number, z: number): number {
+  let offset = 0;
+  for (const road of ROADS) {
+    const half = road.width / 2;
+    const shoulder = road.kind === 'dirt' ? 0 : half + SHOULDER_HALF_WIDTH;
+    for (let i = 0; i < road.points.length - 1; i += 1) {
+      const [ax, az] = road.points[i];
+      const [bx, bz] = road.points[i + 1];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const lengthSq = dx * dx + dz * dz;
+      const t =
+        lengthSq === 0
+          ? 0
+          : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / lengthSq));
+      const dist = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+      if (dist <= half) return ROAD_SURFACE_OFFSET;
+      if (shoulder > 0 && dist <= shoulder) offset = SHOULDER_SURFACE_OFFSET;
+    }
+  }
+  return offset;
+}
+
 function ribbonGeometry(
   road: RoadDef,
   width: number,
@@ -84,18 +115,20 @@ function ribbonGeometry(
 }
 
 function roadMaterial(kind: RoadDef['kind'], shoulder: boolean): MeshStandardMaterial {
-  return new MeshStandardMaterial({
+  const material = new MeshStandardMaterial({
     color: shoulder ? SHOULDER_COLORS[kind] : COLORS[kind],
     map: mudTexture(),
     normalMap: mudNormalTexture(),
     roughnessMap: mudRoughnessTexture(),
     roughness: 1,
     metalness: 0,
-    envMapIntensity: 1,
+    envMapIntensity: 0.4,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
+  material.userData.envIntensity = 0.4;
+  return material;
 }
 
 export function createRoads(): WorldPart {

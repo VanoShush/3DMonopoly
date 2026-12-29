@@ -124,31 +124,33 @@ function plaza(): Mesh[] {
   border.position.set(SQUARE.x, y + 0.045, SQUARE.z);
   border.receiveShadow = true;
 
+  const stoneMaterial = new MeshStandardMaterial({
+    color: 0xffffff,
+    map: cobble,
+    normalMap: normalOf(cobble, 2.4),
+    roughnessMap: stoneRough,
+    roughness: 1,
+    metalness: 0,
+  });
   const stone = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width, SQUARE.depth, 6)),
-    new MeshStandardMaterial({
-      color: 0xffffff,
-      map: cobble,
-      normalMap: normalOf(cobble, 2.4),
-      roughnessMap: stoneRough,
-      roughness: 1,
-      metalness: 0,
-    }),
+    stoneMaterial,
   );
   stone.rotation.x = -Math.PI / 2;
   stone.position.set(SQUARE.x, y + 0.065, SQUARE.z);
   stone.receiveShadow = true;
 
+  const innerMaterial = new MeshStandardMaterial({
+    color: 0xffffff,
+    map: innerCobble,
+    normalMap: normalOf(innerCobble, 2.4),
+    roughnessMap: innerRough,
+    roughness: 1,
+    metalness: 0,
+  });
   const inner = new Mesh(
     new ShapeGeometry(roundedRectShape(SQUARE.width - 12, SQUARE.depth - 11, 14)),
-    new MeshStandardMaterial({
-      color: 0xffffff,
-      map: innerCobble,
-      normalMap: normalOf(innerCobble, 2.4),
-      roughnessMap: innerRough,
-      roughness: 1,
-      metalness: 0,
-    }),
+    innerMaterial,
   );
   inner.rotation.x = -Math.PI / 2;
   inner.position.set(SQUARE.x, y + 0.08, SQUARE.z);
