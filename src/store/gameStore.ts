@@ -21,7 +21,6 @@ import {
 import {
   canBuildOnPlot,
   createBusiness,
-  licenseCost,
   playerMealPrice,
   playerSleepPrice,
   propertyValue,
@@ -41,7 +40,6 @@ import {
 import { WATER_LEVEL, WORLD_BOUNDS } from '../data/world';
 import { isDeepWaterAt, terrainHeightAt } from '../game/world/heightfield';
 import {
-  MARINA_LINES,
   NIKITA_LINES,
   QUEST_STAGE_SECOND_BUSINESS,
   QUEST_STAGE_SPECIALTY,
@@ -106,6 +104,13 @@ import {
 } from '../systems/save';
 import { computeNearby, sameNearby } from '../systems/interaction';
 import { invalidateLeaderboardCache } from '../systems/leaderboardCache';
+import {
+  buyLicense,
+  claimFreeLicense,
+  marinaAdviceDialogue,
+  marinaDialogue,
+  ownedBusinessCount,
+} from '../systems/licenses';
 import { resolveTutorialStep, sanitizeTutorialStep } from '../systems/tutorial';
 import {
   canSleepWorkshop,
@@ -329,12 +334,6 @@ function snapshotOf(state: GameStore): GameSnapshot {
   };
 }
 
-function ownedBusinessCount(plots: Record<string, PlotState>): number {
-  return Object.values(plots).filter(
-    (plot) => plot.ownerId === PLAYER_ID && plot.business,
-  ).length;
-}
-
 function ownedPlotCount(plots: Record<string, PlotState>): number {
   return Object.values(plots).filter((plot) => plot.ownerId === PLAYER_ID).length;
 }
@@ -516,7 +515,7 @@ export const useGame = create<GameStore>((set, get) => {
     const step = resolveTutorialStep(player.tutorialStep, {
       questStage: player.questStage,
       ownedPlots: ownedPlotCount(plots),
-      ownedBusinesses: ownedBusinessCount(plots),
+      ownedBusinesses: ownedBusinessCount(plots, PLAYER_ID),
       walked,
     });
     return step === player.tutorialStep ? player : { ...player, tutorialStep: step };
@@ -578,7 +577,7 @@ export const useGame = create<GameStore>((set, get) => {
         ) {
           set({ player: applyRewardedAp(current.player, current.cycle) });
           sfx('notify');
-          notify('Награда за рекламу: +1 AP.', 'good');
+          notify('Награда за рекламу: +1 ОД.', 'good');
           persist();
         } else if (result.outcome === 'closed') {
           notify('Реклама закрыта без награды.', 'info');
@@ -967,11 +966,7 @@ export const useGame = create<GameStore>((set, get) => {
       if (nearby.kind === 'marina') {
         set({
           overlay: 'dialogue',
-          dialogue: {
-            speaker: 'Марина',
-            lines: MARINA_LINES,
-            lineIndex: 0,
-          },
+          dialogue: marinaDialogue(state.player, state.plots),
         });
         return;
       }
@@ -1161,6 +1156,43 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
 
+      if (choiceId === 'marina-free') {
+        const result = claimFreeLicense(state.player);
+        if (!result.ok) {
+          fail(result.message);
+          return;
+        }
+        set({
+          player: result.player,
+          dialogue: marinaDialogue(result.player, state.plots, result.message),
+        });
+        notify(result.message, 'quest');
+        sfx('quest');
+        persist();
+        return;
+      }
+
+      if (choiceId === 'marina-buy') {
+        const result = buyLicense(state.player, state.plots);
+        if (!result.ok) {
+          fail(result.message);
+          return;
+        }
+        set({
+          player: result.player,
+          dialogue: marinaDialogue(result.player, state.plots, result.message),
+        });
+        notify(result.message, 'good');
+        sfx('cash');
+        persist();
+        return;
+      }
+
+      if (choiceId === 'marina-advice') {
+        set({ dialogue: marinaAdviceDialogue() });
+        return;
+      }
+
       if (choiceId === 'workshop-restore' || choiceId === 'workshop-sell') {
         const choice: WorkshopChoice =
           choiceId === 'workshop-restore' ? 'restore' : 'sell';
@@ -1204,7 +1236,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP. Действия ограничены 2 в месяц.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       if (state.player.cash < def.price) {
@@ -1259,17 +1291,17 @@ export const useGame = create<GameStore>((set, get) => {
         fail(`Для ${businessDef.name.toLowerCase()} нужен участок размера ${businessDef.size} или больше.`);
         return;
       }
-      if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+      if (state.player.licenses < 1) {
+        fail('Нужна лицензия на бизнес. Купите её у Марины на площади.');
         return;
       }
-      const license = licenseCost(
-        ownedBusinessCount(state.plots),
-        state.player.freeLicense,
-      );
-      const total = businessDef.buildCost + license;
+      if (state.player.ap < 1) {
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
+        return;
+      }
+      const total = businessDef.buildCost;
       if (state.player.cash < total) {
-        fail(`Не хватает денег: стройка и лицензия стоят ${formatMoney(total)}.`);
+        fail(`Не хватает денег на стройку: нужно ${formatMoney(total)}.`);
         return;
       }
       const business = createBusiness(type, state.cycle);
@@ -1278,7 +1310,7 @@ export const useGame = create<GameStore>((set, get) => {
         ...state.player,
         cash: state.player.cash - total,
         ap: state.player.ap - 1,
-        freeLicense: false,
+        licenses: Math.max(0, state.player.licenses - 1),
       };
       let questMessage: string | null = null;
       if (player.questStage === QUEST_STAGE_SPECIALTY) {
@@ -1308,7 +1340,7 @@ export const useGame = create<GameStore>((set, get) => {
         set({ player });
       }
       notify(
-        `Стройка началась: ${businessDef.name.toLowerCase()} откроется в следующем месяце.`,
+        `Стройка началась: ${businessDef.name.toLowerCase()} откроется в следующем месяце. Лицензия использована, в запасе осталось: ${player.licenses}.`,
         'good',
       );
       sfx('build');
@@ -1336,7 +1368,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       const cost = upgradeCost(business.type, business.level);
@@ -1354,7 +1386,7 @@ export const useGame = create<GameStore>((set, get) => {
         ...withScore(plots),
       });
       notify(
-        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${business.level + 1}. Потрачено ${formatMoney(cost)} и 1 AP.`,
+        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${business.level + 1}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
         'good',
       );
       sfx('upgrade');
@@ -1374,7 +1406,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       const cost = repairCost(
@@ -1395,7 +1427,7 @@ export const useGame = create<GameStore>((set, get) => {
         player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
         ...withScore(plots),
       });
-      notify(`Ремонт завершён: состояние 100%, потрачено ${formatMoney(cost)} и 1 AP.`, 'good');
+      notify(`Ремонт завершён: состояние 100%, потрачено ${formatMoney(cost)} и 1 ОД.`, 'good');
       sfx('repair');
       persist();
     },
@@ -1521,7 +1553,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       const plots = updateBusiness(plotId, (item) => ({
@@ -1545,7 +1577,7 @@ export const useGame = create<GameStore>((set, get) => {
 
     takeNpcJob: () => {
       const state = get();
-      if (ownedBusinessCount(state.plots) > 0) {
+      if (ownedBusinessCount(state.plots, PLAYER_ID) > 0) {
         fail('Подработка у NPC доступна только без своего бизнеса.');
         return;
       }
@@ -1554,7 +1586,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       set({
