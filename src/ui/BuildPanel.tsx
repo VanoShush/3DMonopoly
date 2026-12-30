@@ -1,16 +1,11 @@
-import {
-  BUSINESS_LIST,
-  PLOT_PRICES,
-} from '../data/balance';
-import {
-  canBuildOnPlot,
-  licenseCost,
-} from '../data/businesses';
+import { BUSINESS_LIST } from '../data/balance';
+import { canBuildOnPlot, licenseCost } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
-import { activeBusinessTypes } from '../systems/economy';
+import { activeBusinessTypes, projectBusinessAtFullLoad } from '../systems/economy';
 import { useGame } from '../store/gameStore';
-import { formatMoney } from '../utils/format';
-import { synergyCopy } from './synergyText';
+import { formatMoney, formatSignedMoney, plural } from '../utils/format';
+import { BUILD_LEAD } from './businessCopy';
+import { supportBonusState, synergyCopy } from './synergyText';
 
 interface BuildPanelProps {
   plotId: string;
@@ -20,6 +15,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
   const def = PLOT_BY_ID[plotId];
   const plots = useGame((state) => state.plots);
   const player = useGame((state) => state.player);
+  const villageScore = useGame((state) => state.villageScore);
   const buildBusiness = useGame((state) => state.buildBusiness);
   const plot = plots[plotId];
   const activeTypes = activeBusinessTypes(plots, player.id);
@@ -37,6 +33,10 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
         <div>
           <p className="eyebrow">Свободный участок</p>
           <h3>Что здесь построить?</h3>
+          <p className="muted build-lead">
+            Стройка занимает текущий месяц, а доход пойдёт со следующего. Цифры ниже —
+            при полной загрузке: уровень 1, сотрудник, обычная цена.
+          </p>
         </div>
         <div className="resource-pills">
           <span>AP <b>{player.ap}</b></span>
@@ -54,14 +54,26 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
           const reason = !sizeOk
             ? `Нужен участок ${business.size} или больше`
             : !hasAp
-              ? 'Нужен 1 AP'
+              ? 'Нужно 1 AP'
               : !affordable
                 ? `Не хватает ${formatMoney(total - player.cash)}`
                 : null;
-          const synergy = synergyCopy(business.type, activeTypes);
+          const boosted = synergyCopy(business.type, activeTypes);
+          const support = supportBonusState(business.type, activeTypes);
+          const lead = boosted ?? support;
+          const projection = projectBusinessAtFullLoad(
+            def,
+            business.type,
+            villageScore,
+            activeTypes,
+            total,
+          );
 
           return (
-            <article className={`build-card ${disabled ? 'is-disabled' : ''}`} key={business.type}>
+            <article
+              className={`build-card ${disabled ? 'is-disabled' : ''}`}
+              key={business.type}
+            >
               <div
                 className="build-card__scene"
                 style={{
@@ -77,21 +89,12 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
               </div>
               <div className="build-card__body">
                 <h4>{business.name}</h4>
-                <p>
-                  Базовая выручка {formatMoney(business.baseRevenue)} в месяц.
-                  {business.size === 'S'
-                    ? ' Компактный формат.'
-                    : business.size === 'M'
-                      ? ' Средний формат.'
-                      : ' Крупный объект.'}
-                </p>
-                {synergy && (
+                <p>{BUILD_LEAD[business.type]}</p>
+                {lead && (
                   <p
-                    className={`build-card__synergy ${
-                      synergy.active ? 'is-active' : ''
-                    }`}
+                    className={`build-card__synergy ${lead.active ? 'is-active' : ''}`}
                   >
-                    <strong>{synergy.title}</strong> {synergy.detail}
+                    <strong>{lead.title}</strong> {lead.detail}
                   </p>
                 )}
                 <dl className="mini-stats">
@@ -108,6 +111,20 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
                     <dd>{formatMoney(business.salary)}/мес</dd>
                   </div>
                 </dl>
+                <div className="build-card__projection">
+                  <span>При полной загрузке</span>
+                  <b>{formatSignedMoney(projection.net)} в месяц</b>
+                  <small>
+                    {projection.paybackMonths !== null
+                      ? `Окупится примерно за ${projection.paybackMonths} ${plural(
+                          projection.paybackMonths,
+                          'месяц',
+                          'месяца',
+                          'месяцев',
+                        )}`
+                      : 'Окупаемость зависит от загрузки и цены'}
+                  </small>
+                </div>
                 {reason && <p className="disabled-reason">{reason}</p>}
                 <button
                   type="button"
@@ -124,7 +141,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
       </div>
 
       <div className="build-footnote">
-        <span>Участок {def.size} · куплен за {formatMoney(PLOT_PRICES[def.size])}</span>
+        <span>Участок {def.size} · куплен за {formatMoney(def.price)}</span>
         <span>Стройка занимает текущий месяц. Доход начнётся со следующего.</span>
       </div>
     </div>

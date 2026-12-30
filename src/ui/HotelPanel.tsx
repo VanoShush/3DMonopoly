@@ -7,6 +7,7 @@ export function HotelPanel() {
   const player = useGame((state) => state.player);
   const cycle = useGame((state) => state.cycle);
   const sleepNpcHotel = useGame((state) => state.sleepNpcHotel);
+  const short = NPC_HOTEL_PRICE - player.cash;
 
   return (
     <Overlay
@@ -22,8 +23,8 @@ export function HotelPanel() {
           <p className="eyebrow">Ночлег в деревне</p>
           <h3>Выспаться перед новым месяцем</h3>
           <p className="muted">
-            Ночь в NPC-отеле стоит {formatMoney(NPC_HOTEL_PRICE)} и полностью
-            восстанавливает энергию. Сон сразу завершает текущий месяц.
+            Ночь стоит {formatMoney(NPC_HOTEL_PRICE)} и полностью восстанавливает
+            энергию. Сон сразу завершает месяц.
           </p>
         </div>
       </div>
@@ -46,30 +47,35 @@ export function HotelPanel() {
       </div>
 
       <div className="callout callout--gold">
-        <strong>Сон завершит месяц.</strong> Будет начислена выручка бизнесов,
-        списаны налоги и зарплаты, а AP сбросятся до {AP_PER_CYCLE}.
+        <strong>Сон завершит месяц.</strong> Бизнесы принесут выручку, спишутся налоги и
+        зарплаты, а AP снова станет {AP_PER_CYCLE}.
       </div>
 
       <div className="service-grid service-grid--single">
         <button
           type="button"
           className="service-card"
-          disabled={player.cash < NPC_HOTEL_PRICE}
+          disabled={short > 0}
           onClick={sleepNpcHotel}
         >
           <span className="service-card__icon">🛏</span>
-          <span>
+          <span className="service-card__body">
             <strong>Снять комнату и лечь спать</strong>
             <small>Энергия до 100 · месяц завершится</small>
+            {short > 0 && (
+              <em className="service-card__reason">
+                Не хватает {formatMoney(short)}
+              </em>
+            )}
           </span>
           <b>{formatMoney(NPC_HOTEL_PRICE)}</b>
         </button>
       </div>
 
-      {player.cash < NPC_HOTEL_PRICE && (
+      {short > 0 && (
         <p className="hint-text hint-text--danger">
-          Не хватает {formatMoney(NPC_HOTEL_PRICE - player.cash)}. Можно
-          переночевать бесплатно в мастерской, если она восстановлена.
+          Не хватает {formatMoney(short)}. Можно переночевать бесплатно в мастерской,
+          если она восстановлена.
         </p>
       )}
     </Overlay>

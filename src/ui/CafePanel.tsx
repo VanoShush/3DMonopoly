@@ -22,6 +22,17 @@ function HungerBar({ value }: { value: number }) {
 export function CafePanel() {
   const player = useGame((state) => state.player);
   const eatNpc = useGame((state) => state.eatNpc);
+  const full = player.hunger >= 100;
+  const snackReason = full
+    ? 'Вы сыты — возвращайтесь, когда проголодаетесь'
+    : player.cash < NPC_SNACK_PRICE
+      ? `Не хватает ${formatMoney(NPC_SNACK_PRICE - player.cash)}`
+      : null;
+  const mealReason = full
+    ? snackReason
+    : player.cash < NPC_MEAL_PRICE
+      ? `Не хватает ${formatMoney(NPC_MEAL_PRICE - player.cash)}`
+      : null;
 
   return (
     <Overlay
@@ -35,17 +46,16 @@ export function CafePanel() {
         </div>
         <div>
           <p className="eyebrow">Деревенская кухня</p>
-          <h3>Голод — не тётка</h3>
+          <h3>Чем сегодня угостим?</h3>
           <p className="muted">
-            Еда в NPC-кафе тратит деньги, но не Action Points. Перекус
-            восстанавливает половину шкалы, обед — полностью.
+            Еда в кафе не тратит AP: перекус закрывает половину шкалы сытости, обед — всю.
           </p>
         </div>
       </div>
 
       <div className="need-summary">
         <div className="need-summary__row">
-          <span>Голод</span>
+          <span>Сытость</span>
           <b>{Math.round(player.hunger)} / 100</b>
         </div>
         <HungerBar value={player.hunger} />
@@ -59,38 +69,38 @@ export function CafePanel() {
         <button
           type="button"
           className="service-card"
-          disabled={player.hunger >= 100 || player.cash < NPC_SNACK_PRICE}
+          disabled={snackReason !== null}
           onClick={() => eatNpc('snack')}
         >
-          <span className="service-card__icon">🍞</span>
-          <span>
+          <span className="service-card__icon">☕</span>
+          <span className="service-card__body">
             <strong>Перекус</strong>
-            <small>Голод +{NPC_SNACK_HUNGER}</small>
+            <small>Голод +{NPC_SNACK_HUNGER} · кофе с булочкой</small>
+            {snackReason && <em className="service-card__reason">{snackReason}</em>}
           </span>
           <b>{formatMoney(NPC_SNACK_PRICE)}</b>
         </button>
         <button
           type="button"
           className="service-card"
-          disabled={player.hunger >= 100 || player.cash < NPC_MEAL_PRICE}
+          disabled={mealReason !== null}
           onClick={() => eatNpc('meal')}
         >
           <span className="service-card__icon">🍲</span>
-          <span>
+          <span className="service-card__body">
             <strong>Обед</strong>
-            <small>Голод +{NPC_MEAL_HUNGER}</small>
+            <small>Голод +{NPC_MEAL_HUNGER} · первое, второе и напиток</small>
+            {mealReason && <em className="service-card__reason">{mealReason}</em>}
           </span>
           <b>{formatMoney(NPC_MEAL_PRICE)}</b>
         </button>
       </div>
 
-      {player.hunger >= 100 && (
-        <p className="hint-text">Вы сыты. Возвращайтесь, когда проголодаетесь.</p>
-      )}
+      {full && <p className="hint-text">Вы сыты. Возвращайтесь, когда проголодаетесь.</p>}
       {player.cash < NPC_SNACK_PRICE && (
         <p className="hint-text hint-text--danger">
-          Денег не хватает даже на перекус. Возьмите подработку или продайте
-          имущество банку.
+          Денег не хватает даже на перекус. Возьмите подработку или продайте имущество
+          банку.
         </p>
       )}
     </Overlay>

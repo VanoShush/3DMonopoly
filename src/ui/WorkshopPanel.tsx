@@ -24,9 +24,8 @@ export function WorkshopPanel() {
           <span className="workshop-empty__icon">⚒</span>
           <h3>Здесь больше нечего делать</h3>
           <p className="muted">
-            Вы продали материалы деда. Мастерская стоит пустая, но земля и
-            бизнес в деревне остаются вашими. Возможно, когда-нибудь вы
-            отстроите её заново.
+            Вы продали материалы деда. Мастерская стоит пустая, но земля и бизнес в
+            деревне остаются вашими. Возможно, когда-нибудь вы отстроите её заново.
           </p>
         </div>
       </Overlay>
@@ -34,7 +33,13 @@ export function WorkshopPanel() {
   }
 
   const foodAvailable = workshopFoodAvailable(player, cycle);
-  const snackDisabled = !foodAvailable || player.hunger >= 100 || player.cash < WORKSHOP_SNACK_PRICE;
+  const snackReason = !foodAvailable
+    ? 'Чай с бутербродом уже был в этом месяце'
+    : player.hunger >= 100
+      ? 'Вы сыты'
+      : player.cash < WORKSHOP_SNACK_PRICE
+        ? `Не хватает ${formatMoney(WORKSHOP_SNACK_PRICE - player.cash)}`
+        : null;
 
   return (
     <Overlay
@@ -52,8 +57,8 @@ export function WorkshopPanel() {
           <p className="eyebrow">Ваша мастерская</p>
           <h3>Тихая гавань</h3>
           <p className="muted">
-            После восстановления мастерская даёт бесплатный ночлег и скидку 10%
-            на ремонт бизнесов. Перекус — раз в месяц за {formatMoney(WORKSHOP_SNACK_PRICE)}.
+            Мастерская даёт бесплатный ночлег, скидку 10% на ремонт бизнесов и чай с
+            бутербродом раз в месяц за {formatMoney(WORKSHOP_SNACK_PRICE)}.
           </p>
         </div>
       </div>
@@ -65,13 +70,9 @@ export function WorkshopPanel() {
       </div>
 
       <div className="service-grid">
-        <button
-          type="button"
-          className="service-card"
-          onClick={sleepWorkshop}
-        >
+        <button type="button" className="service-card" onClick={sleepWorkshop}>
           <span className="service-card__icon">🌙</span>
-          <span>
+          <span className="service-card__body">
             <strong>Переночевать в мастерской</strong>
             <small>Энергия +60 · месяц завершится</small>
           </span>
@@ -80,25 +81,26 @@ export function WorkshopPanel() {
         <button
           type="button"
           className="service-card"
-          disabled={snackDisabled}
+          disabled={snackReason !== null}
           onClick={eatWorkshopSnack}
         >
           <span className="service-card__icon">☕</span>
-          <span>
+          <span className="service-card__body">
             <strong>Чай с бутербродом</strong>
             <small>
-              {!foodAvailable
-                ? 'Уже было в этом месяце'
-                : `Голод +${WORKSHOP_SNACK_HUNGER} · раз в месяц`}
+              {foodAvailable
+                ? `Голод +${WORKSHOP_SNACK_HUNGER} · раз в месяц`
+                : 'Уже было в этом месяце'}
             </small>
+            {snackReason && <em className="service-card__reason">{snackReason}</em>}
           </span>
           <b>{formatMoney(WORKSHOP_SNACK_PRICE)}</b>
         </button>
       </div>
 
       <div className="callout">
-        Сон в мастерской завершит текущий месяц. В отличие от отеля, он
-        восстанавливает только 60 энергии.
+        Сон в мастерской завершит текущий месяц. В отличие от отеля, он восстанавливает
+        только 60 энергии.
       </div>
     </Overlay>
   );
