@@ -199,6 +199,10 @@ export const BUSINESS_SIZE_RANK: Record<PlotSize, number> = {
   L: 2,
 };
 
+export const VILLAGE_BONUS_MIN = 0.9;
+export const VILLAGE_BONUS_MAX = 1.2;
+export const VILLAGE_SCORE_DIVISOR = 1000;
+
 export const VILLAGE_SCORE_POINTS: Record<BusinessType, number> = {
   cafe: 2,
   hotel: 5,

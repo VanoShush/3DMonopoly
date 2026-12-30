@@ -10,6 +10,7 @@ import {
   PROMOTER_CHANCE,
   PROMOTER_PITCHES,
 } from '../data/balance';
+import { clamp, villageTrafficBonus } from './villageBonus';
 import { PLOT_BY_ID } from '../data/plots';
 import {
   DISTRICTS,
@@ -28,6 +29,7 @@ import type {
 import { plural } from '../utils/format';
 
 export function hashSeed(...parts: Array<string | number>): number {
+  // Склеиваем через '|': части не должны содержать этот символ (id и метки безопасны).
   const text = parts.map(String).join('|');
   let h = 2166136261;
   for (let i = 0; i < text.length; i += 1) {
@@ -43,9 +45,6 @@ export function seededUnit(...parts: Array<string | number>): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
 
 export function distancePointToSegment(
   px: number,
@@ -64,6 +63,11 @@ export function distancePointToSegment(
 }
 
 function distanceToRoute(px: number, pz: number, route: Array<[number, number]>): number {
+  if (route.length === 0) return Number.POSITIVE_INFINITY;
+  if (route.length === 1) {
+    const [ax, az] = route[0];
+    return distancePointToSegment(px, pz, ax, az, ax, az);
+  }
   let best = Number.POSITIVE_INFINITY;
   for (let i = 0; i < route.length - 1; i += 1) {
     const [ax, az] = route[i];
@@ -79,6 +83,7 @@ function trafficForTier(tier: TrafficTier, district: DistrictId | null): PlotTra
 }
 
 export function plotTrafficFor(px: number, pz: number): PlotTraffic {
+  // При равном расстоянии до двух районов приоритет у идущего раньше в DISTRICTS (square первым).
   let bestDistance = Number.POSITIVE_INFINITY;
   let nearest: DistrictId = 'square';
   for (const district of DISTRICTS) {
@@ -110,7 +115,9 @@ export function passByCount(plotId: string): number {
 }
 
 function expectedText(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace('.', ',');
+  const rounded = Math.round(value * 100) / 100;
+  if (Number.isInteger(rounded)) return String(rounded);
+  return rounded.toFixed(2).replace(/0+$/, '').replace('.', ',');
 }
 
 export function trafficCopy(traffic: PlotTraffic): { title: string; detail: string } {
@@ -125,7 +132,7 @@ export function trafficCopy(traffic: PlotTraffic): { title: string; detail: stri
   const chancePercent = Math.round(PASS_BY_CHANCE * 100);
   const detail = `${traffic.passBys} ${plural(traffic.passBys, 'проход', 'прохода', 'проходов')} мимо в месяц · шанс зайти ${chancePercent}% · в среднем ~${expectedText(
     traffic.expected,
-  )} ${plural(2, 'визит', 'визита', 'визитов')}`;
+  )} ${plural(traffic.expected, 'визит', 'визита', 'визитов')}`;
   return { title, detail };
 }
 
@@ -188,6 +195,8 @@ export function boardBoostFor(boards: BoardsState | undefined, plotId: string): 
   for (const slot of Object.values(boards)) {
     if (slot?.current?.plotId === plotId) boost += slot.current.bonus;
   }
+  // Бонусы плакатов заданы с точностью до 3 знаков; округление убирает
+  // накопленную ошибку сложения (например, 0.1 + 0.2 = 0.30000000000000004).
   return Math.round(boost * 1000) / 1000;
 }
 
@@ -199,16 +208,22 @@ export interface BreakdownInput {
   villageScore: number;
 }
 
-function emptyBreakdown(passBys: number, capacity: number): ClientsBreakdown {
+function emptyBreakdown(
+  passBys: number,
+  capacity: number,
+  villageBonus: number,
+  priceTraffic: number,
+  adBoost: number,
+): ClientsBreakdown {
   return {
     passBys,
     base: 0,
     invited: 0,
     promoter: 0,
     raw: 0,
-    adBoost: 0,
-    villageBonus: 1,
-    priceTraffic: 1,
+    adBoost,
+    villageBonus,
+    priceTraffic,
     wanted: 0,
     extra: 0,
     capacity,
@@ -225,7 +240,12 @@ export function clientsBreakdown(input: BreakdownInput): ClientsBreakdown {
   const { cycle, plotId, business } = input;
   const passBys = passByCount(plotId);
   const capacity = capacityFor(business.level, business.employee);
-  if (!business.open) return emptyBreakdown(passBys, capacity);
+  const villageBonus = villageTrafficBonus(input.villageScore);
+  const priceTraffic = PRICE_MULTIPLIERS[business.priceLevel].traffic;
+  const adBoost = boardBoostFor(input.boards, plotId);
+  if (!business.open) {
+    return emptyBreakdown(passBys, capacity, villageBonus, priceTraffic, adBoost);
+  }
 
   const base = passByPlan(cycle, plotId).filter((entry) => entry.success).length;
   const invited = Math.max(0, Math.trunc(business.invitedVisits));
@@ -233,9 +253,6 @@ export function clientsBreakdown(input: BreakdownInput): ClientsBreakdown {
     ? promoterPlan(cycle, plotId).filter((entry) => entry.success).length
     : 0;
   const raw = base + invited + promoter;
-  const villageBonus = clamp(1 + input.villageScore / 1000, 0.9, 1.2);
-  const priceTraffic = PRICE_MULTIPLIERS[business.priceLevel].traffic;
-  const adBoost = boardBoostFor(input.boards, plotId);
   const wanted = Math.round(raw * villageBonus * (1 + adBoost) * priceTraffic);
   const extra = Math.max(0, wanted - raw);
   const served = Math.min(wanted, capacity);
@@ -278,7 +295,7 @@ export function clientsNote(clients: ClientsBreakdown): string {
     `приглашения ${clients.servedInvited}`,
     `промоутер ${clients.servedPromoter}`,
   ];
-  if (clients.servedExtra > 0) parts.push(`реклама/цена +${clients.servedExtra}`);
+  if (clients.servedExtra > 0) parts.push(`реклама/цена/репутация +${clients.servedExtra}`);
   const lost = clients.lost > 0 ? ` · не обслужено ${clients.lost}` : '';
   return `${guests}: ${parts.join(' · ')}${lost}`;
 }

@@ -7,6 +7,7 @@ import {
   capacityFor,
   clientsBreakdown,
   clientsNote,
+  distancePointToSegment,
   hashSeed,
   inviteRoll,
   passByCount,
@@ -44,6 +45,12 @@ describe('оживлённость места', () => {
     expect(plotTraffic('p17')).toMatchObject({ tier: 'quiet', passBys: 3, district: null });
     expect(passByCount('p30')).toBe(10);
     expect(passByCount('p17')).toBe(3);
+    expect(plotTraffic('nope')).toEqual({
+      tier: 'quiet',
+      passBys: 3,
+      expected: 0.75,
+      district: null,
+    });
   });
 
   it('все четыре градации встречаются на карте', () => {
@@ -58,6 +65,19 @@ describe('оживлённость места', () => {
     expect(trafficCopy(plotTraffic('p17')).title).toBe('Тихое место');
     expect(trafficCopy(plotTraffic('p30')).detail).toContain('10');
     expect(trafficCopy(plotTraffic('p30')).detail).toContain('25%');
+    expect(trafficCopy(plotTraffic('p30')).detail).toContain('~2,5 визита');
+    expect(trafficCopy(plotTraffic('p16')).detail).toContain('~1,25 визитов');
+    expect(trafficCopy(plotTraffic('p17')).detail).toContain('~0,75 визитов');
+  });
+});
+
+describe('distancePointToSegment', () => {
+  it('проецирует внутрь отрезка, зажимает концы и обрабатывает нулевой отрезок', () => {
+    expect(distancePointToSegment(5, 3, 0, 0, 10, 0)).toBeCloseTo(3);
+    expect(distancePointToSegment(0, 10, 0, 0, 10, 10)).toBeCloseTo(Math.SQRT1_2 * 10);
+    expect(distancePointToSegment(-4, 3, 0, 0, 10, 0)).toBeCloseTo(5);
+    expect(distancePointToSegment(14, 3, 0, 0, 10, 0)).toBeCloseTo(5);
+    expect(distancePointToSegment(3, 4, 0, 0, 0, 0)).toBeCloseTo(5);
   });
 });
 
@@ -184,6 +204,57 @@ describe('clientsBreakdown', () => {
     expect(high.wanted).toBeLessThan(high.raw);
   });
 
+  it('extra-визиты обслуживаются и попадают в примечание', () => {
+    const boards = emptyBoards();
+    boards.square.current = { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.35 };
+    // cycle 7, p30: base = 1, invited = 8, promoter = null → raw 9, wanted round(12.15) = 12.
+    const clients = clientsBreakdown({
+      cycle: 7,
+      plotId: 'p30',
+      business: business({ level: 2, invitedVisits: 8, promoter: null }),
+      boards,
+      villageScore: 0,
+    });
+    expect(clients.raw).toBe(9);
+    expect(clients.extra).toBeGreaterThan(0);
+    expect(clients.capacity).toBe(12);
+    expect(clients.served).toBe(12);
+    expect(clients.servedExtra).toBe(clients.extra);
+    expect(clients.servedExtra).toBe(3);
+    expect(
+      clients.servedBase + clients.servedInvited + clients.servedPromoter + clients.servedExtra,
+    ).toBe(clients.served);
+    expect(clients.lost).toBe(0);
+    expect(clientsNote(clients)).toContain(`реклама/цена/репутация +${clients.servedExtra}`);
+  });
+
+  it('настроение деревни множит поток в пределах 0.9–1.2', () => {
+    const boards = emptyBoards();
+    boards.square.current = { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.35 };
+
+    const high = clientsBreakdown({
+      cycle: 7,
+      plotId: 'p30',
+      business: business({ invitedVisits: 5, priceLevel: 'low' }),
+      boards,
+      villageScore: 200,
+    });
+    expect(high.villageBonus).toBe(1.2);
+    expect(high.priceTraffic).toBe(1.25);
+    expect(high.adBoost).toBeCloseTo(0.35);
+    expect(high.wanted).toBe(Math.round(high.raw * 1.2 * (1 + 0.35) * 1.25));
+
+    const low = clientsBreakdown({
+      cycle: 7,
+      plotId: 'p30',
+      business: business({ invitedVisits: 5 }),
+      villageScore: -500,
+    });
+    expect(low.villageBonus).toBe(0.9);
+    expect(low.wanted).toBe(Math.round(low.raw * 0.9 * 1 * 1));
+    expect(low.wanted).toBeLessThan(low.raw);
+  });
+
   it('clientsNote перечисляет источники и потери', () => {
     // В 12-м цикле на p30 5 успешных прохожих + 5 приглашений = 10 > вместимости 8.
     const clients = clientsBreakdown({
@@ -209,17 +280,26 @@ describe('clientsBreakdown', () => {
     expect(noLoss).not.toMatch(/не обслужено/);
   });
 
-  it('закрытый бизнес не собирает клиентов', () => {
+  it('закрытый бизнес не собирает клиентов, но показывает множители', () => {
+    const boards = emptyBoards();
+    boards.square.current = { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.35 };
     const clients = clientsBreakdown({
       cycle: 12,
       plotId: 'p30',
-      business: business({ open: false, invitedVisits: 5 }),
-      villageScore: 0,
+      business: business({ open: false, invitedVisits: 5, priceLevel: 'low' }),
+      boards,
+      villageScore: 200,
     });
     expect(clients.passBys).toBe(10);
     expect(clients.capacity).toBe(8);
     expect(clients.raw).toBe(0);
+    expect(clients.base).toBe(0);
+    expect(clients.promoter).toBe(0);
+    expect(clients.wanted).toBe(0);
     expect(clients.served).toBe(0);
     expect(clients.lost).toBe(0);
+    expect(clients.villageBonus).toBe(1.2);
+    expect(clients.priceTraffic).toBe(1.25);
+    expect(clients.adBoost).toBeCloseTo(0.35);
   });
 });

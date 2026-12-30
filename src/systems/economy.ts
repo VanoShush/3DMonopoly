@@ -21,10 +21,9 @@ import type {
   PlotDef,
   PlotState,
 } from '../data/types';
+import { clamp, villageTrafficBonus } from './villageBonus';
 
-export function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
+export { clamp, villageTrafficBonus };
 
 export function levelMultiplier(level: 1 | 2 | 3): number {
   return level === 1 ? 1 : level === 2 ? 1.4 : 1.8;
@@ -32,10 +31,6 @@ export function levelMultiplier(level: 1 | 2 | 3): number {
 
 export function conditionMultiplier(condition: number): number {
   return 0.5 + 0.5 * (clamp(condition, 0, 100) / 100);
-}
-
-export function villageTrafficBonus(villageScore: number): number {
-  return clamp(1 + villageScore / 1000, 0.9, 1.2);
 }
 
 export function propertyTaxForPlot(
