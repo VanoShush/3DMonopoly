@@ -60,7 +60,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
                 : null;
           const boosted = synergyCopy(business.type, activeTypes);
           const support = supportBonusState(business.type, activeTypes);
-          const lead = boosted ?? support;
+          const lead = support ?? boosted;
           const projection = projectBusinessAtFullLoad(
             def,
             business.type,

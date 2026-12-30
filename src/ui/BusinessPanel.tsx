@@ -9,7 +9,11 @@ import {
 } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
 import type { PlayerState, PriceLevel } from '../data/types';
-import { activeBusinessTypes, forecastBusiness } from '../systems/economy';
+import {
+  activeBusinessTypes,
+  forecastBusiness,
+  levelMultiplier,
+} from '../systems/economy';
 import { useGame } from '../store/gameStore';
 import { formatMoney, formatSignedMoney } from '../utils/format';
 import {
@@ -318,7 +322,12 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                   {business.level >= 3
                     ? 'Выше уже некуда — бизнес на пике.'
                     : `${delta(forecast?.net, nextForecast?.net)} · выручка +${
-                        business.level === 1 ? 40 : 30
+                        Math.round(
+                          (levelMultiplier((business.level + 1) as 2 | 3) /
+                            levelMultiplier(business.level) -
+                            1) *
+                            100,
+                        )
                       }%`}
                 </small>
                 <span className="action-card__meta">

@@ -96,7 +96,7 @@ npm run store:art           # иконка и обложка из SVG-исход
 
 ```bash
 npm install
-npm test              # 261 юнит-тест (41 файл; включая прогноз бизнеса, сценки, позы персонажа, 3D-меню, ассеты, раскладку деревни, OBB)
+npm test              # 267 юнит-тестов (41 файл; включая прогноз бизнеса, сценки, позы персонажа, 3D-меню, ассеты, раскладку деревни, OBB)
 npx tsc --noEmit
 npm run test:e2e      # 28 сценариев Playwright (включая cutscenes.spec.ts и menu.spec.ts)
 npm run check:perf    # 1920×1080, Medium, 12 с движения: FPS, p95 кадра, draw calls, треугольники

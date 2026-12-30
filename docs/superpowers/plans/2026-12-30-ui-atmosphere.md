@@ -7086,7 +7086,7 @@ git commit -m "docs: release interface and atmosphere 1.0.0"
 
 **Дата:** 30.12.2026. **Релиз:** 1.0.0 «Интерфейс и атмосфера» на ветке `feat/ui-atmosphere`.
 
-**Выполнено:** все задачи 1–18 + fix wave (`ab9fc1d` — синхронизация затемнения оверлея сценок с часами режиссёра, e2e и скриншоты). Задачи 1–17 закоммичены `de581c5..ab9fc1d`; задача 18 — финальный коммит `docs: release interface and atmosphere 1.0.0` (версия 1.0.0, README, DECISIONS §15, GDD, CREDITS, PUBLISHING, 22 скриншота, этот план).
+**Выполнено:** все задачи 1–18 + fix wave (`ab9fc1d` — синхронизация затемнения оверлея сценок с часами режиссёра, e2e и скриншоты) + финальная fix wave по итогам ревью ветки (коммит `fix: close final review findings for 1.0 release`: целостность сохранений `cutscenes`/сон, циклические касательные PCHIP, копирайт стройки, процент улучшения, удаление мёртвого кода зонта, тосты поверх сценок, уточнение доков и спеки). Задачи 1–17 закоммичены `de581c5..ab9fc1d`; задача 18 — финальный коммит `docs: release interface and atmosphere 1.0.0` (версия 1.0.0, README, DECISIONS §15, GDD, CREDITS, PUBLISHING, 22 скриншота, этот план).
 
 **Ключевые коммиты (`git log --oneline de581c5..HEAD`):**
 
@@ -7114,11 +7114,11 @@ git commit -m "docs: release interface and atmosphere 1.0.0"
 **Фактические числа (30.12.2026):**
 
 - `npx tsc --noEmit` — чисто.
-- `npm test` — **41 файл / 261 тест** (8.33 с); новые `forecast` (8), `businessCopy` (7), `cutscenes` (4), `cutsceneStore` (7), `characterRig` (4), `cinematics` (4), `flyover` (5), обновлённые `synergy`, `settings`, `lighting` и др.
+- `npm test` — **41 файл / 267 тестов**; новые `forecast` (8), `businessCopy` (7), `cutscenes` (4), `cutsceneStore` (12), `characterRig` (4), `cinematics` (4), `flyover` (6), обновлённые `synergy`, `settings` и др.; существующие тесты `lighting` остаются зелёными, `dim` проверен визуально.
 - `npx playwright test` — **28/28** за 3.5 мин (0 ретраев, 0 падений).
-- `npm run build` — успешно (4.32 с; `MenuScene` — отдельный чанк 8.61 КБ / 3.43 КБ gzip).
-- `npm run check:perf` (1920×1080, Medium, ~12 с) — средний FPS **58.7**, p95 кадра **16.8 мс** (710 кадров), максимум **263 draw call** (порог 360), максимум **302 596 треугольников** (порог 500 000), чанки built 47 / near 6 / far 35 / culled 12, ассеты 111, fallback нет.
-- `npm run release:yandex` — **187 файлов**, **3.06 МБ** распакованными, архив **1.50 МБ** (1 576 674 байта) при лимите 20 МБ.
+- `npm run build` — успешно (4.10 с; `MenuScene` — отдельный чанк 8.71 КБ / 3.49 КБ gzip).
+- `npm run check:perf` (1920×1080, Medium, ~12 с) — средний FPS **58.6**, p95 кадра **16.8 мс** (710 кадров), максимум **263 draw call** (порог 360), максимум **302 596 треугольников** (порог 500 000), чанки built 47 / near 6 / far 35 / culled 10, ассеты 111, fallback нет.
+- `npm run release:yandex` — **187 файлов**, **3.06 МБ** распакованными, архив **1.50 МБ** (1 576 719 байт) при лимите 20 МБ.
 - `npm run screenshots` — **22 снимка** в `docs/screenshots` (21 игровой кадр + `18-village-plan.png`).
 
 **Обновлённые скриншоты:** пересняты все 21 игровой кадр (`01-main-menu.png`, `02-village-hud.png` … `17-ambient-npc.png`, `12-death.png`) и добавлены новые `19-menu-sunset.png`, `20-menu-night.png`, `21-cutscene-eat.png`, `22-cutscene-sleep.png`; `18-village-plan.png` не менялся. Визуально проверены `01-main-menu.png`, `08-business-panel.png`, `19-menu-sunset.png`, `20-menu-night.png`, `21-cutscene-eat.png`, `22-cutscene-sleep.png` (а также `02-village-hud.png`, `06-build-options.png`): сцены корректные, тоста в `21-cutscene-eat.png` нет, чёрных кадров нет.
@@ -7130,7 +7130,7 @@ git commit -m "docs: release interface and atmosphere 1.0.0"
 - Затемнение оверлея сценок: вместо настенных таймеров `CutsceneOverlay` слушает события `valley:cutscene-phase` (`fade-in`/`scene`/`fade-out`) от `CutsceneDirector` (fix wave `ab9fc1d`) — синхронизация с часами режиссёра в headless.
 - `MenuBackdrop`: `.menu-backdrop` и `.menu-scrim` закреплены `position: fixed`, чтобы сцена и скрим занимали весь вьюпорт независимо от потока `.menu-screen`; `MenuScene` синхронизирует постобработку с фазой суток через `postfx.setTime(phase)` (`b60031d`).
 - В `MenuScene` вместе с `AmbientNpcs` в кадр попадают именные NPC с табличками имён («Фёдор», «Лиза» и др.) — оставлены как часть живого мира, хотя спека упоминала отсутствие имён NPC в меню.
-- `scripts/capture-screenshots.mjs`: перед кадрами сценок добавлена очистка тостов (`clearToasts(page)`), чтобы `21-cutscene-eat.png` снимался без тоста заказа.
-- `MainMenu`: бейдж «Релиз 1.0», футер `v1.0.0`; `MenuScene` вынесена в отдельный ленивый чанк (8.61 КБ).
-- Публикация: в `docs/PUBLISHING.md` обновлены только актуальные упоминания версии и чисел (версия 1.0.0, 261 тест, 28 e2e, ориентиры сборки 1.0.0); исторические разделы и релиз-ноты 0.7–0.9 не переписаны.
+- `scripts/capture-screenshots.mjs`: перед кадрами сценок добавлена очистка тостов (`clearToasts(page)`), чтобы `21-cutscene-eat.png` снимался без тоста заказа; кроме того, `Toasts` теперь не рендерятся при активной сценке (финальная fix wave).
+- `MainMenu`: бейдж «Релиз 1.0», футер `v1.0.0`; `MenuScene` вынесена в отдельный ленивый чанк (8.71 КБ).
+- Публикация: в `docs/PUBLISHING.md` обновлены только актуальные упоминания версии и чисел (версия 1.0.0, 267 тестов, 28 e2e, ориентиры сборки 1.0.0); исторические разделы и релиз-ноты 0.7–0.9 не переписаны.
 

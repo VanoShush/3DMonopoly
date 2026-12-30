@@ -151,8 +151,19 @@ function pchip(xs: number[], ys: number[], x: number): number {
     delta.push((ys[i + 1] - ys[i]) / h[i]);
   }
   const m: number[] = new Array<number>(n).fill(0);
-  m[0] = delta[0];
-  m[n - 1] = delta[n - 2];
+  const cyclicTangent = (
+    hPrev: number,
+    dPrev: number,
+    hNext: number,
+    dNext: number,
+  ): number => {
+    if (dPrev * dNext <= 0) return 0;
+    const w1 = 2 * hNext + hPrev;
+    const w2 = hNext + 2 * hPrev;
+    return (w1 + w2) / (w1 / dPrev + w2 / dNext);
+  };
+  m[0] = cyclicTangent(h[n - 2], delta[n - 2], h[0], delta[0]);
+  m[n - 1] = m[0];
   for (let i = 1; i < n - 1; i += 1) {
     if (delta[i - 1] * delta[i] <= 0) {
       m[i] = 0;

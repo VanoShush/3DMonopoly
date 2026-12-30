@@ -302,6 +302,7 @@ export function hydratePlayer(raw: PlayerState): PlayerState {
 }
 
 function snapshotOf(state: GameStore): GameSnapshot {
+  const { cutscenes: _cutscenes, ...snapshotSettings } = state.settings;
   return {
     version: 1,
     cycle: state.cycle,
@@ -312,7 +313,7 @@ function snapshotOf(state: GameStore): GameSnapshot {
     villageScore: state.villageScore,
     durationYears: state.durationYears,
     maxCycles: state.maxCycles,
-    settings: state.settings,
+    settings: snapshotSettings,
     savedAt: Date.now(),
   };
 }
@@ -606,7 +607,7 @@ export const useGame = create<GameStore>((set, get) => {
 
     saveNow: async () => {
       const state = get();
-      if (state.screen !== 'game') return;
+      if (state.screen !== 'game' || state.cutscene !== null) return;
       const snapshot = snapshotOf(state);
       await saveGameRecord(snapshot);
       set({
@@ -705,9 +706,10 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
-        settings: snapshot.settings
-          ? sanitizeSettings(snapshot.settings)
-          : get().settings,
+        settings: {
+          ...(snapshot.settings ? sanitizeSettings(snapshot.settings) : get().settings),
+          cutscenes: get().settings.cutscenes,
+        },
         saveExists: true,
         saveLabel: record.label,
         lastSavedAt: record.savedAt,
@@ -1715,7 +1717,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       const energy = clamp(state.player.energy + 60, 0, 100);
-      notify('Сон в мастерской: энергия +60. Месяц завершён.', 'good');
+      notify('Сон в мастерской: энергия +60.', 'good');
       sfx('sleep');
       if (state.settings.cutscenes) {
         presentCutscene(makeSleepCutscene('workshop', energy));

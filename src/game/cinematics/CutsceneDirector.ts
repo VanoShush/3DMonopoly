@@ -20,7 +20,6 @@ import {
   createChair,
   createFork,
   createMug,
-  createParasol,
   createPlate,
   createSteam,
   disposeObject3D,
@@ -274,11 +273,6 @@ export class CutsceneDirector {
     }
     if (stage.spawnChair) {
       root.add(createChair());
-    }
-    if (stage.spawnParasol) {
-      const parasol = createParasol();
-      parasol.position.set(stage.table.x, 0, stage.table.z);
-      root.add(parasol);
     }
 
     const plateKind =

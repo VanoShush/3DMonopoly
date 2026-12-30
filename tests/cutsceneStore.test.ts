@@ -25,6 +25,23 @@ function restoreStorage() {
   else holder.localStorage = originalStorage;
 }
 
+const SAVE_KEY = 'valley-of-tycoons-save-v1';
+
+interface StoredRecord {
+  snapshot: {
+    cycle: number;
+    player: { cash: number; hunger: number };
+    plots: Record<string, { business?: { pendingRevenue?: number } | null }>;
+    settings: Record<string, unknown>;
+  };
+}
+
+function readSaveRecord(): StoredRecord {
+  const raw = storage.get(SAVE_KEY);
+  expect(raw).toBeTruthy();
+  return JSON.parse(raw as string) as StoredRecord;
+}
+
 function reset() {
   const state = useGame.getState();
   useGame.setState({
@@ -213,5 +230,102 @@ describe('сценки в сторе', () => {
     useGame.getState().leaveToMenu();
     expect(useGame.getState().cutscene).toBeNull();
     expect(useGame.getState().screen).toBe('menu');
+  });
+
+  it('saveNow не пишет настройку cutscenes в снапшот сохранения', async () => {
+    reset();
+    useGame.getState().updateSettings({ sensitivity: 1.1 });
+    await useGame.getState().saveNow();
+    const record = readSaveRecord();
+    expect(record.snapshot.settings).not.toHaveProperty('cutscenes');
+    expect(record.snapshot.settings.sensitivity).toBe(1.1);
+    expect(storage.get(SAVE_KEY)).not.toContain('"cutscenes"');
+  });
+
+  it('«Продолжить» сохраняет текущий тумблер сценок, даже если в записи есть старое значение', async () => {
+    reset();
+    useGame.getState().updateSettings({ sensitivity: 1.3 });
+    await useGame.getState().saveNow();
+    useGame.getState().updateSettings({ cutscenes: false });
+    await useGame.getState().continueGame();
+    let state = useGame.getState();
+    expect(state.screen).toBe('game');
+    expect(state.settings.cutscenes).toBe(false);
+    expect(state.settings.sensitivity).toBe(1.3);
+
+    const raw = storage.get(SAVE_KEY);
+    expect(raw).toBeTruthy();
+    const record = JSON.parse(raw as string) as {
+      snapshot: { settings: Record<string, unknown> };
+    };
+    record.snapshot.settings.cutscenes = true;
+    storage.set(SAVE_KEY, JSON.stringify(record));
+    await useGame.getState().continueGame();
+    state = useGame.getState();
+    expect(state.screen).toBe('game');
+    expect(state.settings.cutscenes).toBe(false);
+    expect(state.settings.sensitivity).toBe(1.3);
+  });
+
+  it('saveNow не сохраняет полусонное состояние, пока идёт сценка сна', async () => {
+    reset();
+    await useGame.getState().saveNow();
+    expect(readSaveRecord().snapshot.player.cash).toBe(500);
+    expect(readSaveRecord().snapshot.cycle).toBe(1);
+
+    useGame.setState({ overlay: 'hotel' });
+    useGame.getState().sleepNpcHotel();
+    expect(useGame.getState().player.cash).toBe(440);
+    expect(useGame.getState().cutscene?.kind).toBe('sleep');
+    expect(useGame.getState().cycle).toBe(1);
+
+    await useGame.getState().saveNow();
+    expect(readSaveRecord().snapshot.player.cash).toBe(500);
+    expect(readSaveRecord().snapshot.cycle).toBe(1);
+
+    useGame.getState().finishCutscene();
+    const state = useGame.getState();
+    expect(state.cycle).toBe(2);
+    expect(state.cutscene).toBeNull();
+    const stored = readSaveRecord();
+    expect(stored.snapshot.cycle).toBe(2);
+    expect(stored.snapshot.player.cash).toBe(state.player.cash);
+  });
+
+  it('сон в своём отеле не пишет pendingRevenue в сохранение до конца сценки', async () => {
+    reset();
+    useGame.setState({
+      overlay: 'plot',
+      plots: { p0: makeOwnedPlot('p0', makeBusiness('hotel')) },
+    });
+    await useGame.getState().saveNow();
+    useGame.getState().sleepAtHotel('p0');
+    expect(useGame.getState().cutscene?.kind).toBe('sleep');
+    expect(useGame.getState().plots.p0.business?.pendingRevenue).toBe(60);
+
+    await useGame.getState().saveNow();
+    expect(readSaveRecord().snapshot.plots.p0.business?.pendingRevenue).toBe(0);
+    expect(readSaveRecord().snapshot.cycle).toBe(1);
+
+    useGame.getState().finishCutscene();
+    expect(useGame.getState().cycle).toBe(2);
+    expect(readSaveRecord().snapshot.cycle).toBe(2);
+    expect(readSaveRecord().snapshot.plots.p0.business?.pendingRevenue).toBe(0);
+  });
+
+  it('еда сохраняет эффект до старта сценки', async () => {
+    reset();
+    await useGame.getState().saveNow();
+    expect(readSaveRecord().snapshot.player.cash).toBe(500);
+    expect(readSaveRecord().snapshot.player.hunger).toBe(40);
+
+    useGame.setState({ overlay: 'cafe' });
+    useGame.getState().eatNpc('snack');
+    expect(useGame.getState().cutscene?.kind).toBe('eat');
+    expect(useGame.getState().player.cash).toBe(475);
+    expect(useGame.getState().player.hunger).toBe(90);
+    const stored = readSaveRecord();
+    expect(stored.snapshot.player.cash).toBe(475);
+    expect(stored.snapshot.player.hunger).toBe(90);
   });
 });

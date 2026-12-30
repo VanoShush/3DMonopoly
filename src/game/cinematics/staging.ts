@@ -21,7 +21,6 @@ export interface EatStage {
   table: { x: number; z: number; topY: number; radius: number };
   spawnTable: boolean;
   spawnChair: boolean;
-  spawnParasol: boolean;
   highTable: boolean;
   keys: CameraKey[];
 }
@@ -93,7 +92,6 @@ export function eatStageFor(place: EatPlace, plotId?: string): EatStage | null {
       table: { x: 0, z: 0.95, topY: 1.16, radius: 0.55 },
       spawnTable: false,
       spawnChair: false,
-      spawnParasol: false,
       highTable: true,
       keys: EAT_KEYS_CAFE,
     };
@@ -114,7 +112,6 @@ export function eatStageFor(place: EatPlace, plotId?: string): EatStage | null {
       table: { x: 0, z: 1.0, topY: 0.76, radius: 0.46 },
       spawnTable: false,
       spawnChair: true,
-      spawnParasol: false,
       highTable: false,
       keys: EAT_KEYS_RIGHT,
     };
@@ -133,7 +130,6 @@ export function eatStageFor(place: EatPlace, plotId?: string): EatStage | null {
     table: { x: 0, z: 0.62, topY: 0.76, radius: 0.5 },
     spawnTable: true,
     spawnChair: true,
-    spawnParasol: false,
     highTable: false,
     keys: EAT_KEYS_LEFT,
   };

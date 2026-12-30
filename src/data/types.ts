@@ -199,6 +199,6 @@ export interface GameSnapshot {
   villageScore: number;
   durationYears: 2 | 5 | 10;
   maxCycles: number;
-  settings: Settings;
+  settings: Omit<Settings, 'cutscenes'>;
   savedAt: number;
 }

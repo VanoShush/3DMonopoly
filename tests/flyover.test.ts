@@ -65,6 +65,14 @@ describe('flyover: маршрут главного меню', () => {
     expect(phaseSum).toBeCloseTo(1, 2);
   });
 
+  it('скорость параметра u непрерывна на стыке цикла', () => {
+    const step = 0.05;
+    const uBefore = flyoverAt(FLYOVER_LOOP_SECONDS - step).u;
+    const left = (1 - uBefore) / step;
+    const right = flyoverAt(step).u / step;
+    expect(Math.abs(left - right) / right).toBeLessThan(0.05);
+  });
+
   it('камера всегда выше рельефа, FOV в разумных пределах, цель не совпадает с камерой', () => {
     for (let t = 0; t < FLYOVER_LOOP_SECONDS; t += 0.5) {
       const sample = flyoverAt(t);

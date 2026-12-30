@@ -1,7 +1,6 @@
 import {
   BoxGeometry,
   CanvasTexture,
-  ConeGeometry,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -18,7 +17,7 @@ import { toonMaterial } from '../scene/materials';
 import { PALETTE } from '../scene/palette';
 
 function part(
-  geometry: CylinderGeometry | BoxGeometry | SphereGeometry | ConeGeometry | TorusGeometry,
+  geometry: CylinderGeometry | BoxGeometry | SphereGeometry | TorusGeometry,
   material: MeshToonMaterial,
   x = 0,
   y = 0,
@@ -82,20 +81,6 @@ export function createChair(): Group {
     group.add(part(new BoxGeometry(0.055, 0.55, 0.055), dark, x, 0.72, -0.21));
   }
   group.add(part(new BoxGeometry(0.46, 0.17, 0.05), wood, 0, 0.9, -0.21));
-  return group;
-}
-
-/** Складной зонт от солнца для террасы. */
-export function createParasol(): Group {
-  const group = new Group();
-  const dark = toonMaterial(PALETTE.woodDark);
-  const coral = toonMaterial(PALETTE.coral);
-  const white = toonMaterial(PALETTE.wallWhite);
-  const tip = toonMaterial(PALETTE.mustard);
-  group.add(part(new CylinderGeometry(0.035, 0.045, 2.35, 8), dark, 0, 1.17, 0));
-  group.add(part(new ConeGeometry(1.25, 0.42, 8), coral, 0, 2.32, 0));
-  group.add(part(new ConeGeometry(1.05, 0.3, 8), white, 0, 2.2, 0));
-  group.add(part(new SphereGeometry(0.07, 8, 6), tip, 0, 2.58, 0));
   return group;
 }
 
