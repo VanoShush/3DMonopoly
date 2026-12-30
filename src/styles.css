@@ -5519,3 +5519,201 @@ input[type='range'] {
   width: 100%;
   height: 100%;
 }
+
+/* ===== 1.0: главное меню ===== */
+.menu-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 72% 62% at 50% 46%,
+      rgba(7, 16, 12, 0.66) 0%,
+      rgba(7, 16, 12, 0.36) 46%,
+      rgba(7, 16, 12, 0.1) 78%
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(7, 16, 12, 0.55),
+      transparent 22%,
+      transparent 72%,
+      rgba(7, 16, 12, 0.62)
+    );
+}
+
+/* При прокрутке короткого окна сцена и затемнение остаются на месте. */
+.menu-backdrop,
+.menu-scrim {
+  position: fixed;
+}
+
+.menu-ui {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.menu-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 24px 36px;
+}
+
+.menu-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 880px;
+  text-align: center;
+}
+
+.menu-hero h1 {
+  margin: 12px 0 16px;
+  font-size: clamp(52px, 8.2vw, 116px);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+  text-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+}
+
+.menu-hero h1 em {
+  display: inline-block;
+  font-style: normal;
+  color: var(--gold-strong);
+}
+
+.menu-hero .eyebrow {
+  color: var(--gold-strong);
+  letter-spacing: 0.16em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+}
+
+.menu-lead {
+  max-width: 640px;
+  color: var(--cream);
+  font-size: 15px;
+  line-height: 1.65;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+  opacity: 0.94;
+}
+
+.menu-hero .menu-tags {
+  justify-content: center;
+  margin: 18px 0 24px;
+}
+
+.menu-hero .menu-tags span {
+  border-color: rgba(244, 234, 209, 0.24);
+  background: rgba(8, 18, 13, 0.5);
+  font-size: 11px;
+  backdrop-filter: blur(8px);
+}
+
+.menu-hero .menu-actions {
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.menu-hero .menu-actions .button--large {
+  min-height: 56px;
+  padding: 0 28px;
+  font-size: 15px;
+}
+
+.menu-hero .menu-actions .button--primary {
+  align-items: center;
+  min-width: 0;
+}
+
+.menu-hero .menu-actions .button--primary small {
+  opacity: 0.8;
+}
+
+.menu-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.button--glass {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid rgba(244, 234, 209, 0.26);
+  border-radius: 12px;
+  background: rgba(8, 18, 13, 0.46);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 600;
+  backdrop-filter: blur(9px);
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.button--glass:hover {
+  border-color: rgba(244, 234, 209, 0.45);
+  background: rgba(244, 234, 209, 0.12);
+}
+
+.menu-hero .text-button {
+  margin-top: 14px;
+  color: var(--cream-2);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+
+.menu-ui .menu-footer {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 44px 20px;
+  color: rgba(244, 234, 209, 0.66);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.menu-modal--howto {
+  width: min(680px, 100%);
+}
+
+@media (max-width: 760px) {
+  .menu-topbar {
+    padding: 18px 20px;
+  }
+
+  .menu-hero h1 {
+    font-size: clamp(40px, 12vw, 64px);
+  }
+
+  .menu-lead {
+    font-size: 13px;
+  }
+
+  .menu-hero .menu-actions {
+    flex-direction: column;
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .menu-hero .menu-actions .button {
+    width: 100%;
+  }
+
+  .menu-ui .menu-footer {
+    flex-direction: column;
+    align-items: center;
+    padding: 0 20px 16px;
+    text-align: center;
+  }
+}
