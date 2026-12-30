@@ -24,6 +24,25 @@ export type Overlay =
 export type FoodSource = 'npc' | 'player';
 export type SleepSource = 'npc' | 'player';
 
+export type CutsceneKind = 'eat' | 'sleep';
+export type CutscenePlace =
+  | 'npc-cafe'
+  | 'own-cafe'
+  | 'workshop'
+  | 'npc-hotel'
+  | 'own-hotel';
+export type CutsceneVariant = 'snack' | 'meal' | 'tea' | 'bed' | 'bunk';
+
+export interface CutsceneState {
+  id: number;
+  kind: CutsceneKind;
+  place: CutscenePlace;
+  variant: CutsceneVariant;
+  plotId?: string;
+  /** Энергия, с которой завершится месяц после сна; null для еды. */
+  sleepEnergy: number | null;
+}
+
 export type QualityLevel = 'low' | 'medium' | 'high';
 
 export interface Settings {
