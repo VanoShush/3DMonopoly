@@ -310,7 +310,10 @@ function hydrateBusiness(raw: BusinessState): BusinessState {
     invitedNames: Array.isArray(raw.invitedNames)
       ? raw.invitedNames.filter((item): item is string => typeof item === 'string')
       : [],
-    lastClients: raw.lastClients && typeof raw.lastClients === 'object' ? raw.lastClients : null,
+    lastClients:
+      raw.lastClients && typeof raw.lastClients === 'object' && !Array.isArray(raw.lastClients)
+        ? raw.lastClients
+        : null,
   };
 }
 
@@ -346,7 +349,7 @@ function hydrateBoards(raw: BoardsState | undefined): BoardsState {
 function hydrateBoardAd(raw: BoardAd | null | undefined): BoardAd | null {
   if (!raw || typeof raw !== 'object') return null;
   if (typeof raw.plotId !== 'string' || typeof raw.type !== 'string') return null;
-  if (!(raw.type in BUSINESS_DEFS)) return null;
+  if (!Object.hasOwn(BUSINESS_DEFS, raw.type)) return null;
   return {
     plotId: raw.plotId,
     type: raw.type as BoardAd['type'],
@@ -883,6 +886,7 @@ export const useGame = create<GameStore>((set, get) => {
         inviteNpcId: null,
         inviteResult: null,
         activeBoardId: null,
+        inviteTrip: null,
       });
     },
 
@@ -911,6 +915,7 @@ export const useGame = create<GameStore>((set, get) => {
         partyCompleted: false,
         nearby: null,
         selectedPlotId: null,
+        inviteTrip: null,
       });
       notify(
         next.endless
@@ -944,6 +949,8 @@ export const useGame = create<GameStore>((set, get) => {
         inviteNpcId: null,
         inviteResult: null,
         activeBoardId: null,
+        inviteTrip: null,
+        boards: emptyBoards(),
       });
       notify('Сохранение удалено. Долина ждёт новой истории.', 'info');
     },
@@ -2114,6 +2121,7 @@ export const useGame = create<GameStore>((set, get) => {
         inviteNpcId: null,
         inviteResult: null,
         activeBoardId: null,
+        inviteTrip: null,
       });
       resetRuntime();
       const tutored = withTutorial(get().player);
@@ -2164,6 +2172,7 @@ export const useGame = create<GameStore>((set, get) => {
         inviteNpcId: null,
         inviteResult: null,
         activeBoardId: null,
+        inviteTrip: null,
       });
       notify('Вы очнулись в клинике. Деньги потеряны, недвижимость сохранена.', 'bad');
       persist();
@@ -2199,6 +2208,7 @@ export const useGame = create<GameStore>((set, get) => {
         inviteNpcId: null,
         inviteResult: null,
         activeBoardId: null,
+        inviteTrip: null,
       });
       notify('Полный вайп. Деревня ждёт нового начала.', 'bad');
       sfx('death');

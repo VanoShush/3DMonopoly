@@ -166,7 +166,7 @@ export const RESIDENTS: ResidentDef[] = [];
         district,
         look: lookFor(index),
         home: { x: house.x + ((index % 3) - 1) * 1.6, z: house.z + 3.2 + (index % 2) * 1.2 },
-        wander: def.wander,
+        wander: def.wander.map((point) => ({ ...point })),
         speed: 1.05 + ((index * 7) % 5) * 0.09,
       });
       def.residentIds.push(`res-${index}`);

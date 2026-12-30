@@ -1,4 +1,10 @@
-import type { BusinessDef, BusinessType, PlotSize, PriceLevel } from './types';
+import type {
+  BusinessDef,
+  BusinessType,
+  PlotSize,
+  PriceLevel,
+  TrafficTier,
+} from './types';
 
 export const GAME_VERSION = 1;
 export const CYCLE_SECONDS = 8 * 60;
@@ -158,7 +164,7 @@ export const SLEEP = {
 export const WORKSHOP_SLEEPS_PER_YEAR = 2;
 
 export const PASS_BY_CHANCE = 0.25;
-export const PASS_BY_COUNTS: Record<'square' | 'street' | 'moderate' | 'quiet', number> = {
+export const PASS_BY_COUNTS: Record<TrafficTier, number> = {
   square: 10,
   street: 7,
   moderate: 5,

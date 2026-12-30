@@ -38,6 +38,24 @@ describe('жители и районы 1.2', () => {
     expect(new Set(INVITE_NPCS.map((npc) => npc.name)).size).toBe(33);
   });
 
+  it('доски 1.2: цены, бонусы и координаты площади', () => {
+    expect(BOARD_DEFS.square.price).toBe(180);
+    expect(BOARD_DEFS.square.bonus).toBe(0.35);
+    expect(BOARD_DEFS.west.price).toBe(100);
+    expect(BOARD_DEFS.west.bonus).toBe(0.2);
+    expect(BOARD_DEFS.river.price).toBe(100);
+    expect(BOARD_DEFS.river.bonus).toBe(0.2);
+    expect(BOARD_DEFS.square.x).toBe(8.6);
+    expect(BOARD_DEFS.square.z).toBe(-72.0);
+    expect(BOARD_DEFS.square.yaw).toBe(0.22);
+  });
+
+  it('жители района не делят один массив wander', () => {
+    expect(RESIDENTS[0].wander).not.toBe(RESIDENTS[1].wander);
+    expect(RESIDENTS[0].wander).toEqual(RESIDENTS[1].wander);
+    expect(RESIDENTS[0].wander[0]).not.toBe(RESIDENTS[1].wander[0]);
+  });
+
   it('у каждого района есть маршруты, домики, доска и жители', () => {
     for (const district of DISTRICTS) {
       const def = DISTRICT_DEFS[district];

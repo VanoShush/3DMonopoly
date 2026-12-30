@@ -4,6 +4,10 @@ import {
   CAPACITY_BY_LEVEL,
   INVITE_CHANCE,
   INVITE_LIMIT_PER_CYCLE,
+  LIVELY_RADIUS,
+  MODERATE_RADIUS,
+  MAX_VISIBLE_PROMOTERS,
+  NO_EMPLOYEE_CAPACITY_FACTOR,
   PASS_BY_CHANCE,
   PASS_BY_COUNTS,
   PROMOTER_CHANCE,
@@ -57,5 +61,12 @@ describe('баланс новых бизнесов', () => {
     expect(BUSINESS_DEFS.hotel.avgCheck).toBe(150);
     expect(BUSINESS_DEFS.cafe.upkeep).toBe(60);
     expect(BUSINESS_DEFS.hotel.upkeep).toBe(120);
+  });
+
+  it('радиусы оживлённости и лимиты промоутеров 1.2 заданы в balance', () => {
+    expect(LIVELY_RADIUS).toBe(35);
+    expect(MODERATE_RADIUS).toBe(65);
+    expect(NO_EMPLOYEE_CAPACITY_FACTOR).toBe(0.5);
+    expect(MAX_VISIBLE_PROMOTERS).toBe(6);
   });
 });

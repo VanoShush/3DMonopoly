@@ -57,9 +57,9 @@ export const BOARD_LIST: BoardDef[] = [
   BOARD_DEFS.river,
 ];
 
-export const BOARD_BY_ID: Record<string, BoardDef> = Object.fromEntries(
+export const BOARD_BY_ID: Record<BoardId, BoardDef> = Object.fromEntries(
   BOARD_LIST.map((board) => [board.id, board]),
-);
+) as Record<BoardId, BoardDef>;
 
 export function emptyBoards(): BoardsState {
   return {
