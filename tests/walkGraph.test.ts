@@ -1,14 +1,58 @@
 import { describe, expect, it } from 'vitest';
 import { BUSINESS_FOOTPRINTS } from '../src/data/businesses';
-import { BOARD_LIST } from '../src/data/boards';
+import { BOARD_DEFS, BOARD_LIST } from '../src/data/boards';
 import { PLOT_DEFS, PLOT_BY_ID, plotLocalToWorld } from '../src/data/plots';
 import type { BusinessType } from '../src/data/types';
+import { RIVER } from '../src/data/world';
 import {
   buildWalkGraph,
+  legCrossesWater,
+  nearestLandNode,
   pathLength,
   plotEntrance,
   routeBetween,
+  segmentDistanceToRiver,
 } from '../src/systems/walkGraph';
+import type { WalkGraph, WalkNode } from '../src/systems/walkGraph';
+
+function pointSegmentDistance(p: WalkNode, a: WalkNode, b: WalkNode): number {
+  const vx = b.x - a.x;
+  const vz = b.z - a.z;
+  const lengthSq = vx * vx + vz * vz;
+  const raw = lengthSq === 0 ? 0 : ((p.x - a.x) * vx + (p.z - a.z) * vz) / lengthSq;
+  const t = Math.max(0, Math.min(1, raw));
+  return Math.hypot(p.x - (a.x + vx * t), p.z - (a.z + vz * t));
+}
+
+function side(ox: number, oz: number, ax: number, az: number, bx: number, bz: number): number {
+  return (ax - ox) * (bz - oz) - (az - oz) * (bx - ox);
+}
+
+/** Независимая от модуля проверка: минимальное расстояние от отрезка до русла реки. */
+function approachRiverDistance(a: WalkNode, b: WalkNode): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < RIVER.points.length - 1; i += 1) {
+    const c = { x: RIVER.points[i][0], z: RIVER.points[i][1] };
+    const d = { x: RIVER.points[i + 1][0], z: RIVER.points[i + 1][1] };
+    const o1 = side(c.x, c.z, d.x, d.z, a.x, a.z);
+    const o2 = side(c.x, c.z, d.x, d.z, b.x, b.z);
+    const o3 = side(a.x, a.z, b.x, b.z, c.x, c.z);
+    const o4 = side(a.x, a.z, b.x, b.z, d.x, d.z);
+    const crosses =
+      ((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+      ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0));
+    const distance = crosses
+      ? 0
+      : Math.min(
+          pointSegmentDistance(a, c, d),
+          pointSegmentDistance(b, c, d),
+          pointSegmentDistance(c, a, b),
+          pointSegmentDistance(d, a, b),
+        );
+    if (distance < best) best = distance;
+  }
+  return best;
+}
 
 describe('граф дорог для жителей', () => {
   const graph = buildWalkGraph();
@@ -142,6 +186,12 @@ describe('граф дорог для жителей', () => {
     expect(plotEntrance(plot.id)).toEqual(plotLocalToWorld(plot, 0, 5.5 + 1.8));
     expect(plotEntrance(plot.id, null)).toEqual(plotLocalToWorld(plot, 0, 5.5 + 1.8));
     expect(() => plotEntrance('unknown')).toThrow('Неизвестный участок');
+    expect(() => plotEntrance(plot.id, 'factory' as BusinessType)).toThrow(
+      'Неизвестный тип бизнеса',
+    );
+    expect(() => plotEntrance(plot.id, 'toString' as unknown as BusinessType)).toThrow(
+      'Неизвестный тип бизнеса',
+    );
   });
 
   it('pathLength считает длину ломаной и устойчив к пустым спискам', () => {
@@ -154,6 +204,120 @@ describe('граф дорог для жителей', () => {
         { x: 3, z: 10 },
       ]),
     ).toBeCloseTo(11, 10);
+  });
+
+  it('подход к p15 не пересекает реку (в обе стороны)', () => {
+    const origin = { x: BOARD_DEFS.square.x, z: BOARD_DEFS.square.z + 2 };
+    const entrance = plotEntrance('p15', null);
+    const naive = graph.nearest(entrance.x, entrance.z);
+    expect(legCrossesWater(graph.nodes[naive], entrance)).toBe(true);
+    expect(approachRiverDistance(graph.nodes[naive], entrance)).toBeLessThan(RIVER.width / 2);
+
+    const land = nearestLandNode(graph, entrance);
+    expect(land).not.toBe(naive);
+    expect(legCrossesWater(graph.nodes[land], entrance)).toBe(false);
+    expect(approachRiverDistance(graph.nodes[land], entrance)).toBeGreaterThanOrEqual(
+      RIVER.width / 2 + 1,
+    );
+
+    for (const [from, to] of [
+      [origin, entrance],
+      [entrance, origin],
+    ] as const) {
+      const path = routeBetween(graph, from, to);
+      expect(path[0]).toEqual(from);
+      expect(path[path.length - 1]).toEqual(to);
+      const firstLeg: [WalkNode, WalkNode] = [path[0], path[1]];
+      const lastLeg: [WalkNode, WalkNode] = [path[path.length - 2], path[path.length - 1]];
+      for (const [a, b] of [firstLeg, lastLeg]) {
+        expect(legCrossesWater(a, b)).toBe(false);
+        expect(approachRiverDistance(a, b)).toBeGreaterThanOrEqual(RIVER.width / 2);
+        expect(segmentDistanceToRiver(a, b)).toBeGreaterThanOrEqual(RIVER.width / 2);
+      }
+      const straight = Math.hypot(entrance.x - origin.x, entrance.z - origin.z);
+      expect(pathLength(path)).toBeGreaterThanOrEqual(straight - 0.01);
+    }
+  });
+
+  it('подходные отрезки всех маршрутов (40 участков × 3 доски) не пересекают реку', () => {
+    for (const plot of PLOT_DEFS) {
+      const entrance = plotEntrance(plot.id, null);
+      for (const board of BOARD_LIST) {
+        const origin = { x: board.x, z: board.z + 2 };
+        const path = routeBetween(graph, origin, entrance);
+        expect(path[0]).toEqual(origin);
+        expect(path[path.length - 1]).toEqual(entrance);
+        const straight = Math.hypot(entrance.x - origin.x, entrance.z - origin.z);
+        expect(pathLength(path)).toBeGreaterThanOrEqual(straight - 0.01);
+        const approachLegs: Array<[WalkNode, WalkNode]> = [
+          [path[0], path[1]],
+          [path[path.length - 2], path[path.length - 1]],
+        ];
+        for (const [a, b] of approachLegs) {
+          expect(legCrossesWater(a, b)).toBe(false);
+          expect(approachRiverDistance(a, b)).toBeGreaterThanOrEqual(RIVER.width / 2);
+        }
+      }
+    }
+  });
+
+  it('legCrossesWater проверяет всю полилинию реки, а точка в воде даёт откат к nearest', () => {
+    // Отрезок через средние сегменты излома русла, а не только через концы.
+    expect(legCrossesWater({ x: 70, z: 40 }, { x: 30, z: 40 })).toBe(true);
+    expect(legCrossesWater({ x: 0, z: -100 }, { x: 20, z: -100 })).toBe(false);
+    expect(legCrossesWater({ x: 64, z: 17 }, plotEntrance('p15', null))).toBe(false);
+
+    const onRiver = { x: 56, z: 14 };
+    expect(nearestLandNode(graph, onRiver)).toBe(graph.nearest(onRiver.x, onRiver.z));
+    const middleOfChannel = { x: 30, z: 42 };
+    expect(nearestLandNode(graph, middleOfChannel)).toBe(
+      graph.nearest(middleOfChannel.x, middleOfChannel.z),
+    );
+  });
+
+  it('routeBetween не оставляет почти совпадающих соседних точек перед целью', () => {
+    const from = { x: BOARD_DEFS.square.x, z: BOARD_DEFS.square.z + 2 };
+    const nearNode = graph.nodes[25];
+    const nearTarget = { x: nearNode.x + 0.02, z: nearNode.z + 0.02 };
+    const real = routeBetween(graph, from, nearTarget);
+    expect(real[real.length - 1]).toEqual(nearTarget);
+    for (let i = 1; i < real.length; i += 1) {
+      expect(
+        Math.hypot(real[i].x - real[i - 1].x, real[i].z - real[i - 1].z),
+      ).toBeGreaterThan(0.05);
+    }
+
+    // Синтетический граф: путь проходит рядом с целью, затем уходит дальше.
+    const nodes = [
+      { x: 0, z: 0 },
+      { x: 5, z: 0 },
+      { x: 10, z: 0 },
+    ];
+    const stub: WalkGraph = {
+      nodes,
+      nearest: () => 2,
+      path: () => nodes.map((node) => ({ ...node })),
+    };
+    const to = { x: 5.02, z: 0 };
+    const synthetic = routeBetween(stub, { x: -10, z: 0 }, to);
+    expect(synthetic[synthetic.length - 1]).toEqual(to);
+    expect(synthetic).toHaveLength(3);
+    for (let i = 1; i < synthetic.length; i += 1) {
+      expect(
+        Math.hypot(synthetic[i].x - synthetic[i - 1].x, synthetic[i].z - synthetic[i - 1].z),
+      ).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('два свежих построения графа детерминированы', () => {
+    const first = buildWalkGraph();
+    const second = buildWalkGraph();
+    expect(first.nodes).toEqual(second.nodes);
+    expect(first.nodes).toHaveLength(graph.nodes.length);
+    expect(first.path(10, 250)).toEqual(second.path(10, 250));
+    const from = { x: BOARD_DEFS.square.x, z: BOARD_DEFS.square.z + 2 };
+    const to = plotEntrance('p15', null);
+    expect(routeBetween(first, from, to)).toEqual(routeBetween(second, from, to));
   });
 
   it('строит граф быстро', () => {

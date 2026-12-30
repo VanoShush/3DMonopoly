@@ -1,6 +1,6 @@
 import { BUSINESS_FOOTPRINTS } from '../data/businesses';
 import { PLOT_BY_ID, plotLocalToWorld } from '../data/plots';
-import { ROADS, type RoadDef } from '../data/world';
+import { RIVER, ROADS, type RoadDef } from '../data/world';
 import type { BusinessType } from '../data/types';
 
 export interface WalkNode {
@@ -24,6 +24,93 @@ const MAX_BRIDGE_GAP = 40;
 
 /** Два узла ближе этого расстояния считаются одной и той же точкой маршрута. */
 const SAME_POINT_EPSILON = 0.05;
+
+/** Пешеходный подход к реке допускаем не ближе половины русла плюс запас в 1 м. */
+const WATER_APPROACH_CLEARANCE = RIVER.width / 2 + 1;
+
+/** Глубина стройплощадки без выбранного бизнеса (футпринт 11×11). */
+const CONSTRUCTION_FOOTPRINT_DEPTH = 11;
+
+const RIVER_NODES: WalkNode[] = RIVER.points.map(([x, z]) => ({ x, z }));
+
+function pointToSegmentDistance(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const lengthSq = vx * vx + vz * vz;
+  const rawT = lengthSq === 0 ? 0 : ((px - ax) * vx + (pz - az) * vz) / lengthSq;
+  const t = rawT < 0 ? 0 : rawT > 1 ? 1 : rawT;
+  return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
+}
+
+function segmentsIntersect(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  dx: number,
+  dz: number,
+): boolean {
+  const cross = (ox: number, oz: number, px: number, pz: number, qx: number, qz: number): number =>
+    (px - ox) * (qz - oz) - (pz - oz) * (qx - ox);
+  const o1 = cross(ax, az, bx, bz, cx, cz);
+  const o2 = cross(ax, az, bx, bz, dx, dz);
+  const o3 = cross(cx, cz, dx, dz, ax, az);
+  const o4 = cross(cx, cz, dx, dz, bx, bz);
+  return (
+    ((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+    ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))
+  );
+}
+
+function segmentToSegmentDistance(a: WalkNode, b: WalkNode, c: WalkNode, d: WalkNode): number {
+  if (segmentsIntersect(a.x, a.z, b.x, b.z, c.x, c.z, d.x, d.z)) return 0;
+  return Math.min(
+    pointToSegmentDistance(a.x, a.z, c.x, c.z, d.x, d.z),
+    pointToSegmentDistance(b.x, b.z, c.x, c.z, d.x, d.z),
+    pointToSegmentDistance(c.x, c.z, a.x, a.z, b.x, b.z),
+    pointToSegmentDistance(d.x, d.z, a.x, a.z, b.x, b.z),
+  );
+}
+
+/** Минимальное расстояние от отрезка a→b до полилинии русла реки. */
+export function segmentDistanceToRiver(a: WalkNode, b: WalkNode): number {
+  let min = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < RIVER_NODES.length - 1; i += 1) {
+    const distance = segmentToSegmentDistance(a, b, RIVER_NODES[i], RIVER_NODES[i + 1]);
+    if (distance < min) min = distance;
+  }
+  return min;
+}
+
+/** Отрезок a→b подходит к руслу реки ближе, чем позволяет пешеходный подход. */
+export function legCrossesWater(a: WalkNode, b: WalkNode): boolean {
+  return segmentDistanceToRiver(a, b) < WATER_APPROACH_CLEARANCE;
+}
+
+function pointToRiverDistance(point: WalkNode): number {
+  let min = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < RIVER_NODES.length - 1; i += 1) {
+    const distance = pointToSegmentDistance(
+      point.x,
+      point.z,
+      RIVER_NODES[i].x,
+      RIVER_NODES[i].z,
+      RIVER_NODES[i + 1].x,
+      RIVER_NODES[i + 1].z,
+    );
+    if (distance < min) min = distance;
+  }
+  return min;
+}
 
 function sampleRoad(road: RoadDef, step: number): WalkNode[] {
   if (road.points.length === 0) return [];
@@ -91,12 +178,12 @@ export function buildWalkGraph(
   }
 
   // Дорожная сеть деревни распадается на две компоненты: восточную (главная
-  // дорога и речная улица) и западную (западная улица с холмом). Между ними
-  // лежит открытая площадь, по которой жители ходят напрямую. Сшиваем
-  // компоненты кратчайшими пешеходными рёбрами в пределах разумного зазора
-  // (сейчас это ~34 м через площадь), чтобы маршрут существовал от любой
-  // доски до любого участка. Слишком далёкие «острова» не соединяем: ходить
-  // по воде или через полкарты напрямую жители не должны.
+  // дорога и речная улица) и западную (западная улица с холмом). Сшиваем
+  // компоненты кратчайшим геометрическим ребром в пределах зазора до 40 м,
+  // чтобы маршрут существовал от любой доски до любого участка. Вода для
+  // этого мостика не проверяется: на текущих данных он один и проходит по
+  // открытой площади (~34 м между главной и западной улицами). Слишком
+  // далёкие «острова» не соединяем.
   const component = new Array<number>(nodes.length).fill(-1);
   const labelComponents = (): number => {
     component.fill(-1);
@@ -219,12 +306,37 @@ export function buildWalkGraph(
   return { nodes, nearest, path };
 }
 
+/**
+ * Ближайший к точке узел графа, прямой подход к которому не пересекает реку.
+ * Узлы перебираются по возрастанию расстояния (при равенстве — по индексу),
+ * так что выбор детерминирован. Если точка сама в воде или все подходы
+ * пересекают реку, возвращается обычный ближайший узел.
+ */
+export function nearestLandNode(graph: WalkGraph, point: WalkNode): number {
+  if (graph.nodes.length === 0) return graph.nearest(point.x, point.z);
+  if (pointToRiverDistance(point) < RIVER.width / 2) {
+    return graph.nearest(point.x, point.z);
+  }
+  const order = graph.nodes.map((_, index) => index);
+  const distanceSq = (index: number): number => {
+    const dx = graph.nodes[index].x - point.x;
+    const dz = graph.nodes[index].z - point.z;
+    return dx * dx + dz * dz;
+  };
+  const distances = order.map(distanceSq);
+  order.sort((a, b) => distances[a] - distances[b] || a - b);
+  for (const index of order) {
+    if (!legCrossesWater(graph.nodes[index], point)) return index;
+  }
+  return graph.nearest(point.x, point.z);
+}
+
 export function routeBetween(graph: WalkGraph, from: WalkNode, to: WalkNode): WalkNode[] {
   const straight = Math.hypot(to.x - from.x, to.z - from.z);
   if (straight === 0) return [{ ...from }];
   if (straight <= SAME_POINT_EPSILON) return [{ ...from }, { ...to }];
-  const fromNode = graph.nearest(from.x, from.z);
-  const toNode = graph.nearest(to.x, to.z);
+  const fromNode = nearestLandNode(graph, from);
+  const toNode = nearestLandNode(graph, to);
   const core = graph.path(fromNode, toNode);
   const result: WalkNode[] = [{ ...from }];
   for (const node of core) {
@@ -233,12 +345,18 @@ export function routeBetween(graph: WalkGraph, from: WalkNode, to: WalkNode): Wa
       result.push({ ...node });
     }
   }
+  while (
+    result.length >= 2 &&
+    Math.hypot(result[result.length - 2].x - to.x, result[result.length - 2].z - to.z) <=
+      SAME_POINT_EPSILON
+  ) {
+    result.pop();
+  }
   const last = result[result.length - 1];
   if (Math.hypot(last.x - to.x, last.z - to.z) <= SAME_POINT_EPSILON) {
     // Последний узел почти совпал с целью — заменяем его точной целью,
     // чтобы маршрут заканчивался ровно в точке назначения.
-    if (result.length >= 2) result[result.length - 1] = { ...to };
-    else result.push({ ...to });
+    result[result.length - 1] = { ...to };
   } else {
     result.push({ ...to });
   }
@@ -248,7 +366,10 @@ export function routeBetween(graph: WalkGraph, from: WalkNode, to: WalkNode): Wa
 export function plotEntrance(plotId: string, type?: BusinessType | null): WalkNode {
   const plot = PLOT_BY_ID[plotId];
   if (!plot) throw new Error(`Неизвестный участок: ${plotId}`);
-  const depth = type ? BUSINESS_FOOTPRINTS[type].depth : 11;
+  if (type != null && !Object.prototype.hasOwnProperty.call(BUSINESS_FOOTPRINTS, type)) {
+    throw new Error(`Неизвестный тип бизнеса: ${String(type)}`);
+  }
+  const depth = type != null ? BUSINESS_FOOTPRINTS[type].depth : CONSTRUCTION_FOOTPRINT_DEPTH;
   return plotLocalToWorld(plot, 0, depth / 2 + 1.8);
 }
 
