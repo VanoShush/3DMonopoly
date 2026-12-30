@@ -276,7 +276,57 @@ describe('финал партии в сторе', () => {
     expect(state.toasts).toHaveLength(1);
   });
 
-  it('deleteCompletedParty удаляет сохранение и выходит в меню', () => {
+  it('extendParty отклоняется, если оверлей финала не открыт', () => {
+    useGame.setState({
+      cycle: 24,
+      maxCycles: 24,
+      durationYears: 2,
+      overlay: 'summary',
+      partyCompleted: true,
+      endless: false,
+    });
+    useGame.getState().extendParty('to5');
+    let state = useGame.getState();
+    expect(state.cycle).toBe(24);
+    expect(state.maxCycles).toBe(24);
+    expect(state.durationYears).toBe(2);
+    expect(state.overlay).toBe('summary');
+    expect(state.partyCompleted).toBe(true);
+
+    useGame.setState({
+      cycle: 24,
+      maxCycles: 24,
+      durationYears: 2,
+      overlay: null,
+      partyCompleted: true,
+      endless: false,
+    });
+    useGame.getState().extendParty('to5');
+    state = useGame.getState();
+    expect(state.cycle).toBe(24);
+    expect(state.maxCycles).toBe(24);
+    expect(state.durationYears).toBe(2);
+    expect(state.overlay).toBeNull();
+    expect(state.partyCompleted).toBe(true);
+  });
+
+  it('closeOverlay не закрывает финал', () => {
+    useGame.setState({ overlay: 'finale', partyCompleted: true });
+    useGame.getState().closeOverlay();
+    const state = useGame.getState();
+    expect(state.overlay).toBe('finale');
+    expect(state.partyCompleted).toBe(true);
+  });
+
+  it('togglePause ничего не делает при открытом финале', () => {
+    useGame.setState({ screen: 'game', overlay: 'finale', partyCompleted: true });
+    useGame.getState().togglePause();
+    const state = useGame.getState();
+    expect(state.overlay).toBe('finale');
+    expect(state.partyCompleted).toBe(true);
+  });
+
+  it('deleteCompletedParty удаляет сохранение и выходит в меню', async () => {
     const snapshot = legacySnapshot({ cycle: 24, maxCycles: 24, partyCompleted: true });
     storage.set(SAVE_KEY, JSON.stringify({ id: 'main', savedAt: 1, label: 'x', snapshot }));
     useGame.setState({
@@ -288,7 +338,10 @@ describe('финал партии в сторе', () => {
       lastSavedAt: 1,
     });
 
-    useGame.getState().deleteCompletedParty();
+    const pending = useGame.getState().deleteCompletedParty();
+    // До завершения удаления экран ещё не сброшен.
+    expect(useGame.getState().screen).toBe('game');
+    await pending;
     const state = useGame.getState();
     expect(state.screen).toBe('menu');
     expect(state.overlay).toBeNull();

@@ -15,6 +15,7 @@ import {
   START_ENERGY,
   START_HEALTH,
   START_HUNGER,
+  WORKSHOP_SLEEPS_PER_YEAR,
   WORKSHOP_SNACK_HUNGER,
   WORKSHOP_SNACK_PRICE,
 } from '../data/balance';
@@ -427,7 +428,7 @@ export interface GameStore {
   continueGame: () => Promise<void>;
   leaveToMenu: () => void;
   extendParty: (choice: ExtensionChoice) => void;
-  deleteCompletedParty: () => void;
+  deleteCompletedParty: () => Promise<void>;
 
   advance: (
     dt: number,
@@ -854,8 +855,8 @@ export const useGame = create<GameStore>((set, get) => {
       persist();
     },
 
-    deleteCompletedParty: () => {
-      void deleteGameRecord();
+    deleteCompletedParty: async () => {
+      await deleteGameRecord();
       set({
         screen: 'menu',
         overlay: null,
@@ -1050,7 +1051,6 @@ export const useGame = create<GameStore>((set, get) => {
         if (nearby.npcId) get().talkToAmbientNpc(nearby.npcId);
         return;
       }
-      sfx('click');
 
       if (nearby.kind === 'landmark' && nearby.landmarkId) {
         const active = activeQuest(state.player.questStage);
@@ -1058,29 +1058,32 @@ export const useGame = create<GameStore>((set, get) => {
         const landmark =
           QUEST_LANDMARKS[nearby.landmarkId as keyof typeof QUEST_LANDMARKS];
         if (
-          active &&
-          target?.kind === 'landmark' &&
-          target.id === nearby.landmarkId &&
-          landmark
+          !active ||
+          target?.kind !== 'landmark' ||
+          target.id !== nearby.landmarkId ||
+          !landmark
         ) {
-          const completion = LANDMARK_COMPLETIONS[active.id]?.(state.player);
-          if (completion?.ok) {
-            set({
-              player: withTutorial(completion.player),
-              overlay: 'dialogue',
-              dialogue: {
-                speaker: landmark.title,
-                lines: [landmark.flavor, completion.message],
-                lineIndex: 0,
-              },
-            });
-            notify(completion.message, 'quest');
-            sfx('quest');
-            persist();
-          }
+          return;
         }
+        const completion = LANDMARK_COMPLETIONS[active.id]?.(state.player);
+        if (!completion?.ok) return;
+        sfx('click');
+        set({
+          player: withTutorial(completion.player),
+          overlay: 'dialogue',
+          dialogue: {
+            speaker: landmark.title,
+            lines: [landmark.flavor, completion.message],
+            lineIndex: 0,
+          },
+        });
+        notify(completion.message, 'quest');
+        sfx('quest');
+        persist();
         return;
       }
+
+      sfx('click');
 
       if (nearby.kind === 'plot' && nearby.plotId) {
         set({ selectedPlotId: nearby.plotId, overlay: 'plot' });
@@ -1937,7 +1940,7 @@ export const useGame = create<GameStore>((set, get) => {
       const left = workshopSleepsLeft(state.player.workshopSleep, state.cycle);
       if (!canSleepWorkshop(state.player.workshopSleep, state.cycle)) {
         fail(
-          'В этом году лимит 2 ночёвки в мастерской исчерпан. Переночуйте в отеле или ждите следующий год.',
+          `В этом году лимит ${WORKSHOP_SLEEPS_PER_YEAR} ночёвки в мастерской исчерпан. Переночуйте в отеле или ждите следующий год.`,
         );
         return;
       }
@@ -1952,7 +1955,7 @@ export const useGame = create<GameStore>((set, get) => {
         },
       });
       notify(
-        `Сон в мастерской: энергия +60. Бесплатных ночёвок в этом году осталось: ${left - 1} из 2.`,
+        `Сон в мастерской: энергия +60. Бесплатных ночёвок в этом году осталось: ${left - 1} из ${WORKSHOP_SLEEPS_PER_YEAR}.`,
         'good',
       );
       sfx('sleep');

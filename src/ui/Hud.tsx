@@ -268,6 +268,7 @@ export function Hud() {
     ),
   );
   const quest = activeQuest(player.questStage);
+  const questsDone = Math.min(QUESTS.length, player.questStage);
   const remainingMinutes = Math.max(
     0,
     Math.ceil((CYCLE_SECONDS - cycleTime) / 60),
@@ -335,12 +336,12 @@ export function Hud() {
           <button
             type="button"
             className="quest-chip"
-            aria-label="Показать личный сюжет"
+            aria-label={`Показать личный сюжет: выполнено ${questsDone} из ${QUESTS.length}`}
             onClick={() => setQuestCardHidden(false)}
           >
             <span>Личный сюжет</span>
             <b>
-              {Math.min(QUESTS.length, player.questStage)}/{QUESTS.length}
+              {questsDone}/{QUESTS.length}
             </b>
           </button>
         ) : (
@@ -349,7 +350,7 @@ export function Hud() {
               <span className="eyebrow">Личный сюжет</span>
               <span className="quest-card__tools">
                 <span className="quest-step">
-                  {Math.min(QUESTS.length, player.questStage + 1)}/{QUESTS.length}
+                  {questsDone}/{QUESTS.length}
                 </span>
                 <button
                   type="button"

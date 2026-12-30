@@ -4654,7 +4654,8 @@ input[type='range'] {
     width: 280px;
   }
 
-  .quest-card {
+  .quest-card,
+  .quest-chip {
     display: none;
   }
 

@@ -61,7 +61,7 @@ export function WorkshopPanel() {
           <p className="eyebrow">Ваша мастерская</p>
           <h3>Тихая гавань</h3>
           <p className="muted">
-            Мастерская даёт бесплатный ночлег два раза в год, скидку 10% на ремонт
+            Мастерская даёт бесплатный ночлег {WORKSHOP_SLEEPS_PER_YEAR} раза в год, скидку 10% на ремонт
             бизнесов и чай с бутербродом раз в месяц за {formatMoney(WORKSHOP_SNACK_PRICE)}.
           </p>
         </div>
@@ -91,7 +91,7 @@ export function WorkshopPanel() {
             </small>
             {sleepBlocked && (
               <em className="service-card__reason">
-                Лимит 2 ночёвки в этом году исчерпан — переночуйте в отеле или ждите
+                Лимит {WORKSHOP_SLEEPS_PER_YEAR} ночёвки в этом году исчерпан — переночуйте в отеле или ждите
                 следующий год
               </em>
             )}

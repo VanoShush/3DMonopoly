@@ -60,7 +60,7 @@ export function FinaleScreen() {
                 setDeleteArmed(true);
                 return;
               }
-              deleteCompletedParty();
+              void deleteCompletedParty();
             }}
             onBlur={() => setDeleteArmed(false)}
           >
