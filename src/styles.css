@@ -5830,3 +5830,30 @@ input[type='range'] {
     text-align: center;
   }
 }
+
+.panel-footer-row > .panel-footer-actions {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.footer-reason {
+  color: #e7b4a5;
+  font-size: 11px;
+  line-height: 1.35;
+  max-width: 260px;
+}
+
+.footer-reason--ap,
+.disabled-reason--ap {
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 150, 120, 0.5);
+  background: rgba(192, 69, 52, 0.24);
+  color: #ffd9cd;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}

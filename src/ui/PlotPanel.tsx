@@ -4,9 +4,11 @@ import { canBuildOnPlot } from '../data/businesses';
 import { DISTRICT_LABELS, PLOT_BY_ID } from '../data/plots';
 import { useGame } from '../store/gameStore';
 import { formatMoney } from '../utils/format';
+import { ApPill } from './ApBadge';
 import { BuildPanel } from './BuildPanel';
 import { BusinessPanel } from './BusinessPanel';
 import { Overlay } from './Overlay';
+import { apCostLabel, apReason } from './apCopy';
 import { businessStatus, businessStatusLabel } from './businessCopy';
 
 export function PlotPanel() {
@@ -22,6 +24,8 @@ export function PlotPanel() {
   if (!def || !plot) return null;
 
   const own = plot.ownerId === player.id;
+  const apBlocked = apReason(player);
+  const moneyShort = player.cash < def.price;
   const availableTypes = BUSINESS_LIST.filter((business) =>
     canBuildOnPlot(business.type, def),
   ).map((business) => business.name);
@@ -47,21 +51,30 @@ export function PlotPanel() {
         <span className="muted">Цена участка</span>
         <strong className="price">{formatMoney(def.price)}</strong>
       </div>
-      <button
-        type="button"
-        className="button button--primary"
-        disabled={player.cash < def.price || player.ap < 1}
-        onClick={() => {
-          if (!buyArmed) {
-            setBuyArmed(true);
-            return;
-          }
-          buyPlot(def.id);
-        }}
-        onBlur={() => setBuyArmed(false)}
-      >
-        {buyArmed ? 'Подтвердить покупку' : 'Купить участок · 1 AP'}
-      </button>
+      <div className="panel-footer-actions">
+        {apBlocked && <span className="footer-reason footer-reason--ap">{apBlocked}</span>}
+        {!apBlocked && moneyShort && (
+          <span className="footer-reason">
+            Не хватает {formatMoney(def.price - player.cash)}
+          </span>
+        )}
+        <ApPill ap={player.ap} />
+        <button
+          type="button"
+          className="button button--primary"
+          disabled={moneyShort || apBlocked !== null}
+          onClick={() => {
+            if (!buyArmed) {
+              setBuyArmed(true);
+              return;
+            }
+            buyPlot(def.id);
+          }}
+          onBlur={() => setBuyArmed(false)}
+        >
+          {buyArmed ? 'Подтвердить покупку' : `Купить участок · ${apCostLabel(1)}`}
+        </button>
+      </div>
     </div>
   ) : undefined;
 
@@ -97,12 +110,13 @@ export function PlotPanel() {
             <ul className="check-list">
               <li>Можно построить: {availableTypes.join(', ')}</li>
               <li>Налог на имущество: 1% стоимости в месяц</li>
-              <li>Покупка занимает 1 AP</li>
+              <li>Покупка занимает {apCostLabel(1)}</li>
+              <li>Лицензия на бизнес — у Марины на площади</li>
             </ul>
             {player.questStage === 2 && (
               <div className="callout callout--gold">
                 Это закроет квест «Первая сделка»: {formatMoney(700)} и бесплатная
-                лицензия.
+                лицензия у Марины на площади.
               </div>
             )}
           </div>
