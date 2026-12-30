@@ -43,6 +43,8 @@ import {
   NIKITA_LINES,
   QUEST_STAGE_SECOND_BUSINESS,
   QUEST_STAGE_SPECIALTY,
+  questIdForStage,
+  resolveQuestStage,
   WORKSHOP_LINES,
 } from '../data/quests';
 import {
@@ -296,11 +298,17 @@ export function hydratePlayer(raw: PlayerState): PlayerState {
     isDeepWaterAt(x, z) ||
     terrainHeightAt(x, z) < WATER_LEVEL + 0.2;
   const rewardedAdCycle = finiteNumber(raw.rewardedAdCycle);
+  const questStage = resolveQuestStage(
+    typeof raw.questStageId === 'string' ? raw.questStageId : undefined,
+    finiteNumber(raw.questStage) ?? 0,
+  );
   return {
     ...base,
     ...raw,
     x: blocked ? SPAWN_POSITION.x : x,
     z: blocked ? SPAWN_POSITION.z : z,
+    questStage,
+    questStageId: questIdForStage(questStage),
     questFlags: raw.questFlags ?? {},
     workedCycle: raw.workedCycle ?? null,
     freeLicense: Boolean(raw.freeLicense),

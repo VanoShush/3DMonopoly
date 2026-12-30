@@ -181,6 +181,12 @@ export const QUEST_REWARDS = {
   workshopRestoreCost: 300,
   workshopSell: 800,
   specialty: 1200,
+  bridge: 350,
+  fisherman: 400,
+  shepherd: 400,
+  mill: 400,
+  lookout: 450,
+  handyman: 350,
   secondBusiness: 1500,
   tycoon: 2500,
 };

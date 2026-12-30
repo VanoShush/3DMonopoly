@@ -4,10 +4,17 @@ import {
   WORKSHOP_RESTORE_COST,
 } from '../data/balance';
 import {
+  QUEST_STAGE_BRIDGE,
   QUEST_STAGE_CAPITAL,
   QUEST_STAGE_DONE,
+  QUEST_STAGE_FISHERMAN,
+  QUEST_STAGE_HANDYMAN,
+  QUEST_STAGE_LOOKOUT,
+  QUEST_STAGE_MILL,
   QUEST_STAGE_SECOND_BUSINESS,
+  QUEST_STAGE_SHEPHERD,
   QUEST_STAGE_SPECIALTY,
+  questIdForStage,
 } from '../data/quests';
 import type { BusinessType, PlayerState } from '../data/types';
 
@@ -23,6 +30,11 @@ export interface QuestResult {
 
 function clonePlayer(player: PlayerState): PlayerState {
   return structuredClone(player);
+}
+
+function setStage(player: PlayerState, stage: number): void {
+  player.questStage = stage;
+  player.questStageId = questIdForStage(stage);
 }
 
 function noChange(player: PlayerState, message: string): QuestResult {
@@ -47,7 +59,7 @@ export function talkToNikita(player: PlayerState): QuestResult {
   }
   const next = clonePlayer(player);
   next.cash += QUEST_REWARDS.letter;
-  next.questStage = 1;
+  setStage(next, 1);
   next.questFlags = { ...next.questFlags, letter: 'done' };
   return {
     ok: true,
@@ -74,7 +86,7 @@ export function chooseWorkshop(
     next.freeRoom = true;
     next.repairDiscount = true;
     next.questFlags = { ...next.questFlags, workshop: 'restore' };
-    next.questStage = 2;
+    setStage(next, 2);
     return {
       ok: true,
       player: next,
@@ -88,7 +100,7 @@ export function chooseWorkshop(
   next.freeRoom = false;
   next.repairDiscount = false;
   next.questFlags = { ...next.questFlags, workshop: 'sell' };
-  next.questStage = 2;
+  setStage(next, 2);
   return {
     ok: true,
     player: next,
@@ -111,7 +123,7 @@ export function completeFirstDeal(
   const next = clonePlayer(player);
   next.cash += QUEST_REWARDS.firstDeal;
   next.freeLicense = true;
-  next.questStage = 3;
+  setStage(next, 3);
   next.questFlags = { ...next.questFlags, firstDeal: 'done' };
   return {
     ok: true,
@@ -134,7 +146,7 @@ export function completeSpecialty(
   }
   const next = clonePlayer(player);
   next.cash += QUEST_REWARDS.specialty;
-  next.questStage = QUEST_STAGE_SECOND_BUSINESS;
+  setStage(next, QUEST_STAGE_BRIDGE);
   next.questFlags = { ...next.questFlags, specialty: type };
   return {
     ok: true,
@@ -143,6 +155,83 @@ export function completeSpecialty(
     message: `Новый бизнес построен. Награда $${QUEST_REWARDS.specialty}.`,
     completed: true,
   };
+}
+
+function completeTravelQuest(
+  player: PlayerState,
+  expectedStage: number,
+  reward: number,
+  flag: string,
+  message: string,
+): QuestResult {
+  if (player.questStage !== expectedStage) {
+    return noChange(player, 'Сейчас этот квест не активен.');
+  }
+  const next = clonePlayer(player);
+  next.cash += reward;
+  setStage(next, expectedStage + 1);
+  next.questFlags = { ...next.questFlags, [flag]: 'done' };
+  return { ok: true, player: next, reward, message, completed: true };
+}
+
+export function completeBridge(player: PlayerState): QuestResult {
+  return completeTravelQuest(
+    player,
+    QUEST_STAGE_BRIDGE,
+    QUEST_REWARDS.bridge,
+    'bridge',
+    `Мост перейдён. Награда $${QUEST_REWARDS.bridge}.`,
+  );
+}
+
+export function completeFisherman(player: PlayerState): QuestResult {
+  return completeTravelQuest(
+    player,
+    QUEST_STAGE_FISHERMAN,
+    QUEST_REWARDS.fisherman,
+    'fisherman',
+    `Семён обещал рассказать о вашем заведении. Награда $${QUEST_REWARDS.fisherman}.`,
+  );
+}
+
+export function completeShepherd(player: PlayerState): QuestResult {
+  return completeTravelQuest(
+    player,
+    QUEST_STAGE_SHEPHERD,
+    QUEST_REWARDS.shepherd,
+    'shepherd',
+    `Тихон обещал заглянуть с пастухами. Награда $${QUEST_REWARDS.shepherd}.`,
+  );
+}
+
+export function completeMill(player: PlayerState): QuestResult {
+  return completeTravelQuest(
+    player,
+    QUEST_STAGE_MILL,
+    QUEST_REWARDS.mill,
+    'mill',
+    `Старая мельница осмотрена. Награда $${QUEST_REWARDS.mill}.`,
+  );
+}
+
+export function completeLookout(player: PlayerState): QuestResult {
+  return completeTravelQuest(
+    player,
+    QUEST_STAGE_LOOKOUT,
+    QUEST_REWARDS.lookout,
+    'lookout',
+    `Со смотровой площадки видна вся долина. Награда $${QUEST_REWARDS.lookout}.`,
+  );
+}
+
+export function completeHandyman(player: PlayerState): QuestResult {
+  return completeTravelQuest(
+    player,
+    QUEST_STAGE_HANDYMAN,
+    QUEST_REWARDS.handyman,
+    'handyman',
+    `Фёдор дал доброе напутствие. Награда $${QUEST_REWARDS.handyman}.`,
+  );
 }
 
 export function completeSecondBusiness(
@@ -167,7 +256,7 @@ export function completeSecondBusiness(
   }
   const next = clonePlayer(player);
   next.cash += QUEST_REWARDS.secondBusiness;
-  next.questStage = QUEST_STAGE_CAPITAL;
+  setStage(next, QUEST_STAGE_CAPITAL);
   next.questFlags = { ...next.questFlags, secondBusiness: 'done' };
   return {
     ok: true,
@@ -193,7 +282,7 @@ export function completeTycoon(
   }
   const next = clonePlayer(player);
   next.cash += QUEST_REWARDS.tycoon;
-  next.questStage = QUEST_STAGE_DONE;
+  setStage(next, QUEST_STAGE_DONE);
   next.questFlags = { ...next.questFlags, tycoon: 'done' };
   return {
     ok: true,

@@ -68,12 +68,14 @@ describe('условия шагов обучения', () => {
     expect(isTutorialStepSatisfied(3, ctx({ questStage: 3 }))).toBe(true);
     expect(isTutorialStepSatisfied(3, ctx({ ownedPlots: 1 }))).toBe(true);
     expect(isTutorialStepSatisfied(4, ctx({ questStage: 3 }))).toBe(false);
+    expect(isTutorialStepSatisfied(4, ctx({ questStage: 4 }))).toBe(true);
     expect(isTutorialStepSatisfied(4, ctx({ ownedBusinesses: 1 }))).toBe(true);
     expect(isTutorialStepSatisfied(5, ctx({ ownedBusinesses: 1 }))).toBe(false);
     expect(isTutorialStepSatisfied(5, ctx({ ownedBusinesses: 2 }))).toBe(true);
-    expect(isTutorialStepSatisfied(5, ctx({ questStage: 5 }))).toBe(true);
-    expect(isTutorialStepSatisfied(6, ctx({ questStage: 5 }))).toBe(false);
-    expect(isTutorialStepSatisfied(6, ctx({ questStage: 6 }))).toBe(true);
+    expect(isTutorialStepSatisfied(5, ctx({ ownedBusinesses: 1, questStage: 10 }))).toBe(false);
+    expect(isTutorialStepSatisfied(5, ctx({ ownedBusinesses: 1, questStage: 11 }))).toBe(true);
+    expect(isTutorialStepSatisfied(6, ctx({ questStage: 11 }))).toBe(false);
+    expect(isTutorialStepSatisfied(6, ctx({ questStage: 12 }))).toBe(true);
   });
 });
 
@@ -89,7 +91,7 @@ describe('resolveTutorialStep', () => {
     expect(resolveTutorialStep(0, ctx({ ownedPlots: 1, questStage: 3 }))).toBe(4);
     expect(resolveTutorialStep(0, ctx({ ownedBusinesses: 1, questStage: 3 }))).toBe(5);
     expect(resolveTutorialStep(0, ctx({ ownedBusinesses: 2, questStage: 4 }))).toBe(6);
-    expect(resolveTutorialStep(0, ctx({ questStage: 6 }))).toBe(7);
+    expect(resolveTutorialStep(0, ctx({ questStage: 12 }))).toBe(7);
   });
 
   it('ходьба на 5 м переводит с шага move на talk_nikita, 4.9 м — нет', () => {
@@ -97,14 +99,14 @@ describe('resolveTutorialStep', () => {
     expect(resolveTutorialStep(0, ctx({ walked: 4.9 }))).toBe(0);
   });
 
-  it('шаг capital не завершается при questStage 5', () => {
-    expect(resolveTutorialStep(6, ctx({ questStage: 5 }))).toBe(6);
-    expect(resolveTutorialStep(5, ctx({ questStage: 5 }))).toBe(6);
+  it('шаг capital не завершается при questStage 11', () => {
+    expect(resolveTutorialStep(6, ctx({ questStage: 11 }))).toBe(6);
+    expect(resolveTutorialStep(5, ctx({ questStage: 11 }))).toBe(6);
   });
 
   it('после шага 6 возвращает TUTORIAL_COMPLETE', () => {
     expect(resolveTutorialStep(7, ctx())).toBe(7);
-    expect(resolveTutorialStep(0, ctx({ questStage: 6 }))).toBe(TUTORIAL_COMPLETE);
+    expect(resolveTutorialStep(0, ctx({ questStage: 12 }))).toBe(TUTORIAL_COMPLETE);
   });
 });
 
@@ -149,5 +151,6 @@ describe('sanitizeTutorialStep и миграция сейва', () => {
     const hydrated = hydratePlayer(legacy);
     expect(hydrated.tutorialStep).toBe(TUTORIAL_COMPLETE);
     expect(hydrated.rewardedAdCycle).toBeNull();
+    expect(hydrated.questStageId).toBe('specialty');
   });
 });

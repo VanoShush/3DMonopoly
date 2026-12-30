@@ -97,7 +97,10 @@ describe('hydratePlayer и новые поля игрока', () => {
     expect(hydrated.tutorialStep).toBe(7);
     expect(hydrated.rewardedAdCycle).toBeNull();
     expect(hydrated.cash).toBe(5000);
-    expect(hydrated.questStage).toBe(4);
+    expect(hydrated.questStage).toBe(10);
+    expect(hydrated.questStageId).toBe('second_business');
+    expect(hydrated.licenses).toBe(0);
+    expect(hydrated.workshopSleep).toEqual({ year: 0, count: 0 });
   });
 
   it('новый игрок начинает с нулевого шага обучения и без рекламного лимита', () => {
@@ -123,5 +126,17 @@ describe('hydratePlayer и новые поля игрока', () => {
     } as unknown as PlayerState);
     expect(garbage.tutorialStep).toBe(7);
     expect(garbage.rewardedAdCycle).toBeNull();
+
+    const rich = hydratePlayer({
+      ...legacyPlayer,
+      licenses: 2,
+      workshopSleep: { year: 1, count: 1 },
+      questStageId: 'lookout',
+      questStage: 8,
+    });
+    expect(rich.licenses).toBe(2);
+    expect(rich.workshopSleep).toEqual({ year: 1, count: 1 });
+    expect(rich.questStage).toBe(8);
+    expect(rich.questStageId).toBe('lookout');
   });
 });
