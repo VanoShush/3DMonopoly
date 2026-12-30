@@ -19,6 +19,7 @@ import type { PlotState, QualityLevel } from '../data/types';
 import { computeNearby } from '../systems/interaction';
 import { playSound } from '../systems/audio';
 import { useGame } from '../store/gameStore';
+import { CutsceneDirector } from './cinematics/CutsceneDirector';
 import { CharacterRig } from './player/CharacterRig';
 import { PlayerController } from './player/PlayerController';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
@@ -105,6 +106,8 @@ export class Game {
   private readonly signs = new PlotSigns();
   private readonly contactShadows: ContactShadows;
   private readonly playerRig: CharacterRig;
+  private readonly cutsceneDirector: CutsceneDirector;
+  private lastCutsceneId = 0;
   private readonly torch = new HandTorch();
   private torchState: TorchState = initialTorchState;
   private nightFactor = 0;
@@ -212,7 +215,12 @@ export class Game {
     );
     this.cameraController.setLockChangeHandler((locked) => {
       const current = useGame.getState();
-      if (!locked && current.screen === 'game' && current.overlay === null) {
+      if (
+        !locked &&
+        current.screen === 'game' &&
+        current.overlay === null &&
+        current.cutscene === null
+      ) {
         current.togglePause();
       }
       this.updateLockHint();
@@ -237,6 +245,8 @@ export class Game {
             isNight: () => boolean;
             isTorchOut: () => boolean;
             getStats: () => ValleySceneStats;
+            getCutscene: () => ReturnType<CutsceneDirector['getState']>;
+            skipCutscene: () => void;
           };
         }
       ).__VALLEY_SCENE__ = {
@@ -256,6 +266,8 @@ export class Game {
         isNight: () => this.nightFactor > 0.5,
         isTorchOut: () => this.torchState.out,
         getStats: () => this.getStats(),
+        getCutscene: () => this.cutsceneDirector.getState(),
+        skipCutscene: () => this.cutsceneDirector.completeNow(),
       };
     }
 
@@ -268,6 +280,14 @@ export class Game {
     this.playerRig.root.rotation.y = this.controller.yaw;
     this.playerRig.torchAnchor.add(this.torch.group);
     this.scene.add(this.playerRig.root);
+
+    this.cutsceneDirector = new CutsceneDirector(
+      this.scene,
+      this.camera,
+      this.playerRig,
+      () => useGame.getState().finishCutscene(),
+    );
+    this.lastCutsceneId = state.cutscene?.id ?? 0;
 
     for (const npc of NPCS) {
       const rig = new CharacterRig({
@@ -329,7 +349,23 @@ export class Game {
     this.cameraController.update(0.016, this.controller.position, this.blockers);
     this.applyQuality(state.settings.quality, true);
 
+    if (state.cutscene && !this.cutsceneDirector.play(state.cutscene)) {
+      useGame.getState().finishCutscene();
+    }
+
     this.unsubscribe = useGame.subscribe((next, previous) => {
+      const nextCutsceneId = next.cutscene?.id ?? 0;
+      if (nextCutsceneId !== this.lastCutsceneId) {
+        this.lastCutsceneId = nextCutsceneId;
+        this.keys.clear();
+        if (next.cutscene) {
+          if (!this.cutsceneDirector.play(next.cutscene)) {
+            useGame.getState().finishCutscene();
+          }
+        } else {
+          this.cutsceneDirector.cancel();
+        }
+      }
       if (next.plots !== this.lastPlots) {
         this.lastPlots = next.plots;
         this.buildings.update(next.plots);
@@ -400,7 +436,8 @@ export class Game {
   private update(dt: number): void {
     this.elapsed += dt;
     const state = useGame.getState();
-    const active = state.screen === 'game' && state.overlay === null;
+    const cutsceneActive = state.cutscene !== null;
+    const active = state.screen === 'game' && state.overlay === null && !cutsceneActive;
     this.cameraController.setEnabled(active);
     this.cameraController.setSensitivity(state.settings.sensitivity);
     this.updateLockHint();
@@ -449,25 +486,32 @@ export class Game {
 
     const after = useGame.getState();
     this.applyQuality(after.settings.quality);
+    const afterCutscene = after.cutscene !== null;
     if (after.screen === 'death') {
       this.playerRig.setLie(true);
     } else {
       this.playerRig.setLie(false);
     }
 
-    this.playerRig.root.position.copy(this.controller.position);
-    this.playerRig.root.rotation.y = this.controller.yaw;
+    if (afterCutscene) {
+      this.cutsceneDirector.update(dt);
+    } else {
+      this.playerRig.root.position.copy(this.controller.position);
+      this.playerRig.root.rotation.y = this.controller.yaw;
+    }
     this.playerRig.update(
       dt,
-      after.screen === 'game' ? result.speed : 0,
-      after.screen === 'game' && result.running,
+      after.screen === 'game' && !afterCutscene ? result.speed : 0,
+      after.screen === 'game' && !afterCutscene && result.running,
     );
 
     for (const npc of this.npcViews) {
       npc.rig.update(dt, 0, false);
     }
 
-    this.cameraController.update(dt, this.controller.position, this.blockers);
+    if (!afterCutscene) {
+      this.cameraController.update(dt, this.controller.position, this.blockers);
+    }
     this.water.update?.(dt);
     this.puddles.update?.(dt);
     this.nature.update?.(dt);
@@ -491,7 +535,7 @@ export class Game {
     this.nearbyTimer += dt;
     if (this.nearbyTimer >= 0.18) {
       this.nearbyTimer = 0;
-      if (after.screen === 'game' && after.overlay === null) {
+      if (after.screen === 'game' && after.overlay === null && !afterCutscene) {
         useGame.getState().setNearby(
           computeNearby({
             x: this.controller.position.x,
@@ -507,7 +551,12 @@ export class Game {
 
   private updateSky(t: number, dt: number): void {
     this.sky.update(t, this.scene, dt);
-    this.lighting.update(t, this.controller.position.x, this.controller.position.z);
+    this.lighting.update(
+      t,
+      this.controller.position.x,
+      this.controller.position.z,
+      this.cutsceneDirector.isSleeping(),
+    );
     this.environment.update(t);
 
     const night = nightAmount(t);
@@ -518,8 +567,11 @@ export class Game {
     this.buildings.setNight(night);
 
     this.torchState = updateTorchForNight(this.torchState, night > 0.5);
+    const current = useGame.getState();
     const torchActive =
-      this.torchState.out && useGame.getState().screen === 'game';
+      this.torchState.out &&
+      current.screen === 'game' &&
+      current.cutscene === null;
     this.torch.setActive(torchActive);
     this.playerRig.setHoldTorch(torchActive);
     this.torch.update(dt, night);
@@ -606,6 +658,7 @@ export class Game {
     ) {
       return;
     }
+    if (useGame.getState().cutscene) return;
     if (event.code === 'Space') {
       const state = useGame.getState();
       if (state.screen === 'game' && state.overlay === null) {
@@ -641,14 +694,14 @@ export class Game {
 
   private onRequestLock = (): void => {
     const state = useGame.getState();
-    if (state.screen === 'game' && state.overlay === null) {
+    if (state.screen === 'game' && state.overlay === null && state.cutscene === null) {
       this.cameraController.requestLock();
     }
   };
 
   private onReleaseLock = (): void => {
     const state = useGame.getState();
-    if (state.screen !== 'game' || state.overlay !== null) return;
+    if (state.screen !== 'game' || state.overlay !== null || state.cutscene !== null) return;
     if (this.cameraController.isLocked()) {
       this.cameraController.releaseLock();
       return;
@@ -659,7 +712,8 @@ export class Game {
   private updateLockHint(): void {
     if (!this.lockHint) return;
     const state = useGame.getState();
-    const active = state.screen === 'game' && state.overlay === null;
+    const active =
+      state.screen === 'game' && state.overlay === null && state.cutscene === null;
     this.lockHint.classList.toggle(
       'lock-hint--visible',
       active &&
@@ -688,6 +742,7 @@ export class Game {
     this.signs.dispose();
     this.lamps.dispose();
     this.torch.dispose();
+    this.cutsceneDirector.dispose();
     this.playerRig.dispose();
     this.contactShadows.dispose();
     this.effects.dispose();

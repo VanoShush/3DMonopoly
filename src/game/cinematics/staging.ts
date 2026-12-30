@@ -47,6 +47,17 @@ const EAT_KEYS_RIGHT: CameraKey[] = EAT_KEYS_LEFT.map((key) => ({
   look: [-key.look[0], key.look[1], key.look[2]],
 }));
 
+/**
+ * Терраса кафе «Ключ»: столик у входа зажат между фасадом и рыночными
+ * прилавками, поэтому камера держится со стороны дорожки и не заходит в зонт.
+ */
+const EAT_KEYS_CAFE: CameraKey[] = [
+  { t: 0.4, cam: [2.4, 2.0, 2.8], look: [0.05, 1.05, 0.35], fov: 52 },
+  { t: 2.6, cam: [1.2, 1.55, 2.4], look: [0.02, 1.14, 0.3], fov: 49 },
+  { t: 4.5, cam: [0.65, 1.6, 2.35], look: [0.0, 1.14, 0.25], fov: 49 },
+  { t: 6.0, cam: [2.4, 2.0, 2.8], look: [0.05, 1.05, 0.35], fov: 52 },
+];
+
 /** Перевод локальной точки сцены в мировые координаты с поворотом вокруг Y. */
 export function stageToWorld(
   seat: { x: number; y: number; z: number; yaw: number },
@@ -84,7 +95,7 @@ export function eatStageFor(place: EatPlace, plotId?: string): EatStage | null {
       spawnChair: false,
       spawnParasol: false,
       highTable: true,
-      keys: EAT_KEYS_LEFT,
+      keys: EAT_KEYS_CAFE,
     };
   }
 

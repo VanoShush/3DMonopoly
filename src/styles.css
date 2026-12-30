@@ -5401,3 +5401,100 @@ input[type='range'] {
   margin-left: auto;
   white-space: nowrap;
 }
+
+/* ===== 1.0: сценки еды и сна ===== */
+.cutscene-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cutscene-bars i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6vh;
+  background: #050806;
+  pointer-events: none;
+}
+
+.cutscene-bars i:first-child {
+  top: 0;
+}
+
+.cutscene-bars i:last-child {
+  bottom: 0;
+}
+
+.cutscene-caption {
+  position: absolute;
+  left: clamp(18px, 4vw, 54px);
+  bottom: calc(6vh + 18px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(560px, 70vw);
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(8, 18, 13, 0.62);
+  backdrop-filter: blur(8px);
+}
+
+.cutscene-caption strong {
+  font-size: 16px;
+}
+
+.cutscene-caption > span:last-child {
+  color: var(--gold-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cutscene-skip {
+  position: absolute;
+  right: clamp(18px, 4vw, 54px);
+  bottom: calc(6vh + 22px);
+  padding: 8px 12px;
+  border: 1px solid rgba(244, 234, 209, 0.3);
+  border-radius: 20px;
+  background: rgba(8, 18, 13, 0.55);
+  color: var(--cream-2);
+  font-size: 11px;
+}
+
+.cutscene-skip kbd {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid rgba(244, 234, 209, 0.3);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 10px;
+}
+
+.cutscene-black {
+  position: absolute;
+  inset: 0;
+  background: #050806;
+  opacity: 0;
+  transition: opacity 0.4s linear;
+  pointer-events: none;
+}
+
+.cutscene-black.is-on {
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  .cutscene-caption {
+    right: 16px;
+    left: 16px;
+    max-width: none;
+  }
+
+  .cutscene-skip {
+    display: none;
+  }
+}

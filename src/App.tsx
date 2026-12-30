@@ -13,6 +13,7 @@ function isGameplayActive(state: GameStore): boolean {
   return (
     state.screen === 'game' &&
     state.overlay === null &&
+    state.cutscene === null &&
     !state.adBusy &&
     document.visibilityState === 'visible'
   );
@@ -32,6 +33,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export default function App() {
   const screen = useGame((state) => state.screen);
   const overlay = useGame((state) => state.overlay);
+  const cutsceneActive = useGame((state) => state.cutscene !== null);
   const cycleTime = useGame((state) => state.cycleTime);
   const musicVolume = useGame((state) => state.settings.musicVolume);
   const audioMuted = useGame((state) => state.audioMuted);
@@ -148,17 +150,29 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (screen !== 'game' || overlay !== null) return;
+    if (screen !== 'game' || overlay !== null || cutsceneActive) return;
     const timer = window.setTimeout(() => {
       document.dispatchEvent(new CustomEvent('valley:request-lock'));
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [screen, overlay]);
+  }, [screen, overlay, cutsceneActive]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target)) return;
       const state = useGame.getState();
+
+      if (state.cutscene) {
+        if (
+          event.code === 'Escape' ||
+          event.code === 'Space' ||
+          event.code === 'Enter'
+        ) {
+          event.preventDefault();
+          state.finishCutscene();
+        }
+        return;
+      }
 
       if (event.code === 'Escape') {
         if (state.screen === 'death') return;
