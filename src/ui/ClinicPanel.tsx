@@ -23,7 +23,7 @@ export function ClinicPanel() {
           <h3>Поставить на ноги</h3>
           <p className="muted">
             Лечение стоит {formatMoney(CLINIC_PRICE)} и восстанавливает{' '}
-            {CLINIC_HEAL} единиц здоровья. Не требует AP.
+            {CLINIC_HEAL} единиц здоровья. Не требует ОД.
           </p>
         </div>
       </div>

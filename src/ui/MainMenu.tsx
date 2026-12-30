@@ -27,6 +27,11 @@ const HOW_TO_STEPS = [
     title: 'Доживите до итогов',
     text: 'Ешьте, спите и завершайте месяц. Доход придёт в конце.',
   },
+  {
+    number: '05',
+    title: 'Следите за ОД',
+    text: 'ОД — очки действия: 2 в месяц на покупку участка, стройку, улучшение, ремонт и смену. Не хватает — дождитесь следующего месяца или возьмите +1 ОД за рекламу в паузе.',
+  },
 ];
 
 export function MainMenu() {
@@ -117,7 +122,7 @@ export function MainMenu() {
             <span className="menu-brand__mark">ДМ</span>
             <span>Долина Магнатов</span>
           </div>
-          <span className="menu-phase">Релиз 1.0</span>
+          <span className="menu-phase">Релиз 1.1</span>
         </header>
 
         <main className="menu-stage">
@@ -134,7 +139,7 @@ export function MainMenu() {
               <span>{PLOT_DEFS.length} участков</span>
               <span>5 бизнесов</span>
               <span>8 минут = месяц</span>
-              <span>2 AP в месяц</span>
+              <span>2 ОД в месяц</span>
             </div>
 
             <div className="menu-actions">
@@ -207,7 +212,7 @@ export function MainMenu() {
         </main>
 
         <footer className="menu-footer">
-          <span>Долина Магнатов · v1.0.0</span>
+          <span>Долина Магнатов · v1.1.0</span>
           <span>Кликните, чтобы включить звук · Three.js · React</span>
         </footer>
       </div>
@@ -261,7 +266,7 @@ export function MainMenu() {
             </div>
             <footer className="menu-modal__footer">
               <p>
-                Старт: $1 500, 2 AP, 100% здоровья, голода и энергии.
+                Старт: $1 500, 2 ОД, 100% здоровья, голода и энергии.
               </p>
               <button
                 type="button"
@@ -400,7 +405,7 @@ export function MainMenu() {
 
             <footer className="menu-modal__footer">
               <p>
-                Старт: $1 500, 2 AP, 100% здоровья, голода и энергии.
+                Старт: $1 500, 2 ОД, 100% здоровья, голода и энергии.
               </p>
               <button
                 type="button"

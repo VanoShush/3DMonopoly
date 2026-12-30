@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AP_PER_CYCLE, CYCLE_SECONDS } from '../data/balance';
+import { CYCLE_SECONDS } from '../data/balance';
 import { NPCS } from '../data/npcs';
 import {
   PLOT_DEFS,
@@ -17,6 +17,8 @@ import {
 } from '../data/world';
 import { useGame } from '../store/gameStore';
 import { BUSINESS_MAP_COLOR } from './businessVisuals';
+import { ApBadge } from './ApBadge';
+import { apCostLabel, apReason } from './apCopy';
 import { TutorialCard } from './TutorialCard';
 import {
   clockLabel,
@@ -280,6 +282,8 @@ export function Hud() {
     Math.ceil((CYCLE_SECONDS - cycleTime) / 60),
   );
   const progress = monthProgress(cycleTime) * 100;
+  const workApBlocked = player.ap < 1;
+  const workApReason = apReason(player);
 
   return (
     <div className="hud">
@@ -300,11 +304,7 @@ export function Hud() {
             <strong>{player.name}</strong>
             <span className="hud-cash">{formatMoney(player.cash)}</span>
           </div>
-          <div className="ap-badge" title="Action Points">
-            <span>AP</span>
-            <b>{player.ap}</b>
-            <small>/{AP_PER_CYCLE}</small>
-          </div>
+          <ApBadge ap={player.ap} />
         </div>
 
         <div className="hud-date">
@@ -371,7 +371,8 @@ export function Hud() {
           <button
             type="button"
             className="hud-work-button"
-            disabled={player.ap < 1 || player.workedCycle === cycle}
+            disabled={workApBlocked || player.workedCycle === cycle}
+            title={workApBlocked ? workApReason ?? undefined : undefined}
             onClick={takeNpcJob}
           >
             <span>
@@ -379,7 +380,13 @@ export function Hud() {
                 ? 'Смена уже отработана'
                 : 'Подработка у NPC'}
             </span>
-            <b>{player.workedCycle === cycle ? '—' : '+$80 · 1 AP'}</b>
+            <b>
+              {player.workedCycle === cycle
+                ? '—'
+                : workApBlocked
+                  ? `Нужно ${apCostLabel(1)}`
+                  : `+$80 · ${apCostLabel(1)}`}
+            </b>
           </button>
         )}
       </div>

@@ -184,7 +184,7 @@ test.describe('Долина Магнатов — вертикальный сре
       window.__VALLEY_GAME__!.getState().inspectPlot('p0');
     });
     await expect(page.getByRole('heading', { name: 'Участок №1' })).toBeVisible();
-    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Купить участок · 1 ОД' }).click();
     await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
 
     state = await readState(page);
@@ -307,7 +307,7 @@ test.describe('Долина Магнатов — вертикальный сре
     await page.evaluate(() => {
       window.__VALLEY_GAME__!.getState().inspectPlot('p0');
     });
-    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Купить участок · 1 ОД' }).click();
     await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
 
     await page.evaluate(() => {
@@ -422,7 +422,7 @@ test.describe('Долина Магнатов — вертикальный сре
       });
       state.inspectPlot('p0');
     });
-    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Купить участок · 1 ОД' }).click();
     await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
     await page.evaluate(() => {
       const store = window.__VALLEY_GAME__!;

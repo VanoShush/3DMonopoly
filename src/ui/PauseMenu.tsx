@@ -62,7 +62,7 @@ export function PauseMenu() {
           <b>{villageScore}</b>
         </div>
         <div>
-          <span>Action Points</span>
+          <span>ОД (очки действия)</span>
           <b>{player.ap} / {AP_PER_CYCLE}</b>
         </div>
         <div>
@@ -115,7 +115,7 @@ export function PauseMenu() {
             {adBusy
               ? 'Реклама…'
               : rewardedReady
-                ? 'Смотреть рекламу: +1 AP'
+                ? 'Смотреть рекламу: +1 ОД'
                 : 'Награда за рекламу уже получена'}
           </button>
         )}
@@ -123,7 +123,7 @@ export function PauseMenu() {
 
       {rewardedAvailable && (
         <p className="pause-ad-note muted">
-          Реклама по желанию: +1 AP один раз в игровой месяц. Награда приходит
+          Реклама по желанию: +1 ОД один раз в игровой месяц. Награда приходит
           только после полного просмотра ролика.
         </p>
       )}

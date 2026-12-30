@@ -61,7 +61,7 @@ export function MonthSummary() {
             <b>{formatMoney(summary.allowance)}</b>
           </div>
           <div>
-            <span>AP на следующий месяц</span>
+            <span>ОД на следующий месяц</span>
             <b>{AP_PER_CYCLE} / {AP_PER_CYCLE}</b>
           </div>
         </div>
@@ -141,7 +141,7 @@ export function MonthSummary() {
         <div>
           <span className="eyebrow">Следующий месяц</span>
           <p className="muted">
-            AP восстановлены, износ бизнесов списан, налоги и зарплаты учтены.
+            ОД восстановлены, износ бизнесов списан, налоги и зарплаты учтены.
             Следите за голодом и энергией: еда и сон восстанавливают силы и
             защищают доход.
           </p>

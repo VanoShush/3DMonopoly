@@ -5291,6 +5291,14 @@ input[type='range'] {
   text-transform: uppercase;
 }
 
+.biz-actions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
 .biz-actions {
   display: flex;
   flex-direction: column;
@@ -5339,6 +5347,17 @@ input[type='range'] {
 
 .action-card__reason--inline {
   margin-top: 0;
+}
+
+.action-card__reason--ap {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 150, 120, 0.5);
+  background: rgba(192, 69, 52, 0.24);
+  color: #ffd9cd;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .business-panel .price-grid {
