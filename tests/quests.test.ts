@@ -89,6 +89,7 @@ describe('completeFirstDeal', () => {
     expect(result.player.freeLicense).toBe(true);
     expect(result.player.questFlags.firstDeal).toBe('done');
     expect(result.player.questStage).toBe(3);
+    expect(result.message).toContain('Марины');
   });
 
   it('requires a plot and the correct stage', () => {

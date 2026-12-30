@@ -117,7 +117,7 @@ export function completeFirstDeal(
     ok: true,
     player: next,
     reward: QUEST_REWARDS.firstDeal,
-    message: `Сделка зарегистрирована. Награда $${QUEST_REWARDS.firstDeal} и бесплатная лицензия.`,
+    message: `Сделка зарегистрирована. Награда $${QUEST_REWARDS.firstDeal} и бесплатная лицензия — заберите её у Марины на площади.`,
     completed: true,
   };
 }
