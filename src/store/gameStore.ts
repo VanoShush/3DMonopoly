@@ -29,6 +29,7 @@ import {
   upgradeCost,
 } from '../data/businesses';
 import { AMBIENT_NPC_BY_ID, nextAmbientLine } from '../data/ambientNpcs';
+import { makeEatCutscene, makeSleepCutscene } from '../data/cutscenes';
 import { NPCS } from '../data/npcs';
 import {
   CLINIC_POSITION,
@@ -55,6 +56,7 @@ import type {
   AmbientSpeechState,
   BusinessState,
   Character,
+  CutsceneState,
   DeathMode,
   DialogueState,
   FoodSource,
@@ -133,6 +135,7 @@ export interface Toast {
 }
 
 let toastCounter = 0;
+let cutsceneCounter = 0;
 let pendingTime = 0;
 let pendingHunger = 0;
 let pendingEnergy = 0;
@@ -335,6 +338,7 @@ export interface GameStore {
   deathMode: DeathMode;
   villageScore: number;
   overlay: Overlay;
+  cutscene: CutsceneState | null;
   dialogue: DialogueState | null;
   ambientSpeech: AmbientSpeechState | null;
   nearby: Nearby | null;
@@ -373,6 +377,7 @@ export interface GameStore {
   interact: () => void;
   openOverlay: (overlay: Overlay) => void;
   closeOverlay: () => void;
+  finishCutscene: () => void;
   togglePause: () => void;
   inspectPlot: (plotId: string) => void;
   advanceDialogue: () => void;
@@ -427,6 +432,17 @@ export const useGame = create<GameStore>((set, get) => {
   function fail(text: string): void {
     sfx('error');
     notify(text, 'bad');
+  }
+
+  function presentCutscene(next: Omit<CutsceneState, 'id'>): void {
+    cutsceneCounter += 1;
+    set({
+      cutscene: { ...next, id: cutsceneCounter },
+      overlay: null,
+      dialogue: null,
+      ambientSpeech: null,
+      nearby: null,
+    });
   }
 
   function refreshPlots(plots: Record<string, PlotState>): Record<string, PlotState> {
@@ -505,6 +521,7 @@ export const useGame = create<GameStore>((set, get) => {
     deathMode: 'soft',
     villageScore: 0,
     overlay: null,
+    cutscene: null,
     dialogue: null,
     ambientSpeech: null,
     nearby: null,
@@ -638,6 +655,7 @@ export const useGame = create<GameStore>((set, get) => {
         deathMode: options.deathMode,
         villageScore: 0,
         overlay: null,
+        cutscene: null,
         dialogue: null,
         ambientSpeech: null,
         nearby: null,
@@ -680,6 +698,7 @@ export const useGame = create<GameStore>((set, get) => {
         deathMode: snapshot.deathMode ?? 'soft',
         villageScore: snapshot.villageScore ?? calculateVillageScore(plots),
         overlay: null,
+        cutscene: null,
         dialogue: null,
         ambientSpeech: null,
         nearby: null,
@@ -708,6 +727,7 @@ export const useGame = create<GameStore>((set, get) => {
       set({
         screen: 'menu',
         overlay: null,
+        cutscene: null,
         dialogue: null,
         ambientSpeech: null,
         nearby: null,
@@ -721,7 +741,7 @@ export const useGame = create<GameStore>((set, get) => {
 
     advance: (dt, pose) => {
       const initial = get();
-      if (initial.screen !== 'game' || initial.overlay !== null) return;
+      if (initial.screen !== 'game' || initial.overlay !== null || initial.cutscene !== null) return;
       const step = Math.min(dt, 0.1);
       if (step <= 0) return;
       if (initial.ambientSpeech && pose.moving) {
@@ -1559,6 +1579,11 @@ export const useGame = create<GameStore>((set, get) => {
       notify(`${meal === 'snack' ? 'Перекус' : 'Обед'} в кафе «Ключ»: ${formatMoney(price)}, голод +${gain}.`, 'good');
       sfx('eat');
       persist();
+      if (state.settings.cutscenes) {
+        presentCutscene(
+          makeEatCutscene('npc-cafe', meal === 'snack' ? 'snack' : 'meal'),
+        );
+      }
     },
 
     eatAtCafe: (plotId, meal) => {
@@ -1597,6 +1622,11 @@ export const useGame = create<GameStore>((set, get) => {
       );
       sfx('eat');
       persist();
+      if (state.settings.cutscenes) {
+        presentCutscene(
+          makeEatCutscene('own-cafe', meal === 'snack' ? 'snack' : 'meal', plotId),
+        );
+      }
     },
 
     eatWorkshopSnack: () => {
@@ -1629,6 +1659,9 @@ export const useGame = create<GameStore>((set, get) => {
       notify('Чай с бутербродом: $10, голод +30. Раз в месяц.', 'good');
       sfx('eat');
       persist();
+      if (state.settings.cutscenes) {
+        presentCutscene(makeEatCutscene('workshop', 'tea'));
+      }
     },
 
     sleepNpcHotel: () => {
@@ -1641,6 +1674,10 @@ export const useGame = create<GameStore>((set, get) => {
         player: { ...state.player, cash: state.player.cash - NPC_HOTEL_PRICE },
       });
       sfx('sleep');
+      if (state.settings.cutscenes) {
+        presentCutscene(makeSleepCutscene('npc-hotel', 100));
+        return;
+      }
       get().finishMonth(true, 100);
     },
 
@@ -1664,6 +1701,10 @@ export const useGame = create<GameStore>((set, get) => {
       set({ ...withScore(plots) });
       notify(`Ночь в своём отеле: ${formatMoney(price)} зачтено в выручку.`, 'good');
       sfx('sleep');
+      if (state.settings.cutscenes) {
+        presentCutscene(makeSleepCutscene('own-hotel', 100, plotId));
+        return;
+      }
       get().finishMonth(true, 100);
     },
 
@@ -1676,6 +1717,10 @@ export const useGame = create<GameStore>((set, get) => {
       const energy = clamp(state.player.energy + 60, 0, 100);
       notify('Сон в мастерской: энергия +60. Месяц завершён.', 'good');
       sfx('sleep');
+      if (state.settings.cutscenes) {
+        presentCutscene(makeSleepCutscene('workshop', energy));
+        return;
+      }
       get().finishMonth(true, energy);
     },
 
@@ -1699,6 +1744,15 @@ export const useGame = create<GameStore>((set, get) => {
       notify(`Лечение в клинике: −$50, здоровье +${CLINIC_HEAL}.`, 'good');
       sfx('cash');
       persist();
+    },
+
+    finishCutscene: () => {
+      const current = get().cutscene;
+      if (!current) return;
+      set({ cutscene: null });
+      if (current.sleepEnergy !== null) {
+        get().finishMonth(true, current.sleepEnergy);
+      }
     },
 
     finishMonth: (slept, sleepEnergy) => {
@@ -1734,6 +1788,7 @@ export const useGame = create<GameStore>((set, get) => {
         summary,
         summaryFinal: final,
         overlay: 'summary',
+        cutscene: null,
         dialogue: null,
         ambientSpeech: null,
         nearby: null,
@@ -1780,6 +1835,7 @@ export const useGame = create<GameStore>((set, get) => {
         screen: 'game',
         player,
         overlay: null,
+        cutscene: null,
         dialogue: null,
         ambientSpeech: null,
         nearby: null,
@@ -1810,6 +1866,7 @@ export const useGame = create<GameStore>((set, get) => {
         plots: makeEmptyPlots(),
         villageScore: 0,
         overlay: null,
+        cutscene: null,
         dialogue: null,
         ambientSpeech: null,
         nearby: null,
@@ -1827,6 +1884,7 @@ export const useGame = create<GameStore>((set, get) => {
       set({
         screen: 'death',
         overlay: null,
+        cutscene: null,
         dialogue: null,
         ambientSpeech: null,
         nearby: null,
