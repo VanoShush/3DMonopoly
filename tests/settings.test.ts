@@ -16,6 +16,7 @@ describe('sanitizeSettings и миграция настроек', () => {
       musicVolume: 0.4,
       quality: 'low',
       tutorialEnabled: true,
+      cutscenes: true,
     });
   });
 
@@ -33,6 +34,7 @@ describe('sanitizeSettings и миграция настроек', () => {
       musicVolume: 1,
       quality: 'high',
       tutorialEnabled: true,
+      cutscenes: true,
     });
 
     const low = sanitizeSettings({ sensitivity: 0.01, volume: 4, musicVolume: -1 });
@@ -46,19 +48,24 @@ describe('sanitizeSettings и миграция настроек', () => {
     expect(
       sanitizeSettings({ tutorialEnabled: 'нет' as unknown as boolean }).tutorialEnabled,
     ).toBe(true);
+    expect(sanitizeSettings({ cutscenes: false }).cutscenes).toBe(false);
+    expect(
+      sanitizeSettings({ cutscenes: 'нет' as unknown as boolean }).cutscenes,
+    ).toBe(true);
     expect(
       sanitizeSettings({ musicVolume: Number.NaN, volume: Infinity }).musicVolume,
     ).toBe(0.4);
     expect(sanitizeSettings({ musicVolume: Number.NaN, volume: Infinity }).volume).toBe(0.45);
   });
 
-  it('DEFAULT_SETTINGS содержит все пять полей', () => {
+  it('DEFAULT_SETTINGS содержит все шесть полей', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       sensitivity: 1,
       volume: 0.45,
       musicVolume: 0.4,
       quality: 'medium',
       tutorialEnabled: true,
+      cutscenes: true,
     });
   });
 });

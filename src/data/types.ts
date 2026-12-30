@@ -32,6 +32,7 @@ export interface Settings {
   musicVolume: number;
   quality: QualityLevel;
   tutorialEnabled: boolean;
+  cutscenes: boolean;
 }
 
 export interface DialogueChoice {

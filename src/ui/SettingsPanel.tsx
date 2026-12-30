@@ -10,7 +10,7 @@ export function SettingsPanel() {
   return (
     <Overlay
       title="Настройки"
-      subtitle="Качество графики, чувствительность камеры, громкость звука и обучение."
+      subtitle="Качество графики, чувствительность камеры, громкость звука, обучение и сценки."
       footer={
         <button type="button" className="button button--primary" onClick={closeOverlay}>
           Готово
@@ -125,6 +125,25 @@ export function SettingsPanel() {
             />
           </div>
         </label>
+
+        <label className="setting-row">
+          <div>
+            <strong>Сценки еды и сна</strong>
+            <p className="muted">
+              Показывать, как герой ест за столиком и ночует в спальне. Сценку всегда
+              можно пропустить.
+            </p>
+          </div>
+          <div className="setting-control setting-control--toggle">
+            <input
+              type="checkbox"
+              checked={settings.cutscenes}
+              onChange={(event) =>
+                updateSettings({ cutscenes: event.target.checked })
+              }
+            />
+          </div>
+        </label>
       </div>
 
       <div className="settings-note">
@@ -143,6 +162,7 @@ export function SettingsPanel() {
               volume: 0.45,
               musicVolume: 0.4,
               tutorialEnabled: true,
+              cutscenes: true,
             })
           }
         >

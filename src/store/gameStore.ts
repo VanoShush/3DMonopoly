@@ -116,6 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.4,
   quality: 'medium',
   tutorialEnabled: true,
+  cutscenes: true,
 };
 
 export interface NewGameOptions {
@@ -174,6 +175,10 @@ export function sanitizeSettings(raw: Partial<Settings> | undefined): Settings {
       typeof raw?.tutorialEnabled === 'boolean'
         ? raw.tutorialEnabled
         : DEFAULT_SETTINGS.tutorialEnabled,
+    cutscenes:
+      typeof raw?.cutscenes === 'boolean'
+        ? raw.cutscenes
+        : DEFAULT_SETTINGS.cutscenes,
   };
 }
 
