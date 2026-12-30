@@ -56,14 +56,17 @@ describe('доски объявлений — правила', () => {
     expect(unknown).toMatchObject({ ok: false, reason: 'unknown-board', ad: null, price: 0, bonus: 0 });
   });
 
-  it('applyBoardOrder не мутирует исходное состояние и не трогает другие доски', () => {
+  it('applyBoardOrder не мутирует исходное состояние, сохраняет current и не трогает другие доски', () => {
     const boards = emptyBoards();
+    const existingCurrent = { plotId: 'p30', type: 'cafe' as const, name: 'Кофейня', bonus: 0.2 };
+    boards.west.current = existingCurrent;
     const ad = { plotId: 'p30', type: 'cafe' as const, name: 'Кофейня', bonus: 0.2 };
     const next = applyBoardOrder(boards, 'west', ad);
     expect(next).not.toBe(boards);
     expect(next.west).not.toBe(boards.west);
     expect(next.west.next).toEqual(ad);
-    expect(next.west.current).toBeNull();
+    expect(next.west.current).toEqual(existingCurrent);
+    expect(next.west.current).toBe(existingCurrent);
     expect(next.square).toEqual(boards.square);
     expect(next.river).toEqual(boards.river);
     expect(boards.west.next).toBeNull();
@@ -107,6 +110,20 @@ describe('доски объявлений — правила', () => {
 
     const empty = rolloverBoards(emptyBoards(), {});
     expect(empty).toEqual(emptyBoards());
+  });
+
+  it('rollover толерантен к частичному состоянию досок и возвращает полную форму', () => {
+    const validAd = { plotId: 'p30', type: 'cafe' as const, name: 'Кофейня', bonus: 0.35 };
+    const partial = { square: { current: null, next: validAd } } as never;
+    const plots = { p30: makeOwnedPlot('p30', makeBusiness('cafe')) };
+    const next = rolloverBoards(partial, plots);
+    expect(next).toEqual({
+      square: { current: validAd, next: null },
+      west: { current: null, next: null },
+      river: { current: null, next: null },
+    });
+    expect(next.west).not.toBeUndefined();
+    expect(next.river).not.toBeUndefined();
   });
 
   it('тексты ошибок покупки используют formatMoney для нехватки денег', () => {

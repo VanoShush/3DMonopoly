@@ -108,7 +108,7 @@ export function inviteBlockCopy(reason: InviteBlockCode): string {
     case 'already-invited':
       return 'Этот житель уже приглашён в этом месяце.';
     case 'limit':
-      return 'Лимит 5 приглашений в этом месяце исчерпан.';
+      return `Лимит ${INVITE_LIMIT_PER_CYCLE} приглашений в этом месяце исчерпан.`;
     case 'unknown-business':
       return 'Бизнес не найден.';
     case 'not-open':

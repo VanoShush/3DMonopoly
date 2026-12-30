@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { INVITE_LIMIT_PER_CYCLE } from '../src/data/balance';
 import {
   inviteBlockCopy,
   inviteBlockReason,
@@ -26,8 +27,11 @@ describe('приглашения жителей — правила', () => {
       p34: makeOwnedPlot('p34', makeBusiness('hotel')),
     };
     const ordered = openBusinessesOf(two, 'player');
-    expect(ordered.map((item) => item.plotId)).toEqual([...ordered.map((item) => item.plotId)].sort());
-    expect(ordered).toContainEqual({ plotId: 'p34', type: 'hotel' });
+    expect(ordered).toHaveLength(2);
+    expect(ordered).toEqual([
+      { plotId: 'p30', type: 'cafe' },
+      { plotId: 'p34', type: 'hotel' },
+    ]);
     expect(openBusinessesOf(plots, 'npc')).toEqual([]);
   });
 
@@ -110,6 +114,16 @@ describe('приглашения жителей — правила', () => {
     expect(inviteBusinessCheck(player, 1, 'klava', 'p32', plots, 'player').reason).toBe('not-open');
     // открытый бизнес чужого владельца не считается
     expect(inviteBusinessCheck(player, 1, 'klava', 'p30', plots, 'npc').reason).toBe('no-business');
+    // участок, принадлежащий чужому владельцу (при валидной базе), — not-open
+    const foreignPlots = {
+      ...plots,
+      p35: { ...makeOwnedPlot('p35', makeBusiness('cafe')), ownerId: 'npc' },
+      p36: makeOwnedPlot('p36', null),
+    };
+    expect(openBusinessesOf(foreignPlots, 'player')).toEqual([{ plotId: 'p30', type: 'cafe' }]);
+    expect(inviteBusinessCheck(player, 1, 'klava', 'p35', foreignPlots, 'player').reason).toBe('not-open');
+    // свой участок без бизнеса — not-open
+    expect(inviteBusinessCheck(player, 1, 'klava', 'p36', foreignPlots, 'player').reason).toBe('not-open');
     // базовые ошибки имеют приоритет над проверкой участка
     expect(inviteBusinessCheck(player, 1, 'ghost', 'p30', plots, 'player').reason).toBe('unknown-npc');
     expect(inviteBusinessCheck(player, 1, 'klava', 'p31', {}, 'player').reason).toBe('no-business');
@@ -120,18 +134,13 @@ describe('приглашения жителей — правила', () => {
     expect(inviteBusinessCheck(full, 1, 'klava', 'p31', plots, 'player').reason).toBe('already-invited');
   });
 
-  it('inviteBlockCopy возвращает непустой текст для каждой причины', () => {
-    const reasons = [
-      'unknown-npc',
-      'no-business',
-      'already-invited',
-      'limit',
-      'unknown-business',
-      'not-open',
-    ] as const;
-    for (const reason of reasons) {
-      expect(inviteBlockCopy(reason).length).toBeGreaterThan(0);
-    }
-    expect(inviteBlockCopy('limit')).toContain('5');
+  it('inviteBlockCopy возвращает осмысленный текст для каждой причины', () => {
+    expect(inviteBlockCopy('unknown-npc')).toMatch(/жител/i);
+    expect(inviteBlockCopy('no-business')).toMatch(/бизнес/i);
+    expect(inviteBlockCopy('already-invited')).toMatch(/уже приглаш/i);
+    expect(inviteBlockCopy('limit')).toMatch(/лимит/i);
+    expect(inviteBlockCopy('limit')).toContain(String(INVITE_LIMIT_PER_CYCLE));
+    expect(inviteBlockCopy('unknown-business')).toMatch(/не найден/i);
+    expect(inviteBlockCopy('not-open')).toMatch(/закрыт|стро/i);
   });
 });

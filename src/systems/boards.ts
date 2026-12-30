@@ -1,5 +1,5 @@
 import { BUSINESS_DEFS } from '../data/balance';
-import { BOARD_BY_ID, emptyBoards } from '../data/boards';
+import { BOARD_BY_ID, BOARD_LIST, emptyBoards } from '../data/boards';
 import type { BoardAd, BoardId, BoardsState, PlotState } from '../data/types';
 import { formatMoney } from '../utils/format';
 
@@ -73,7 +73,7 @@ export function rolloverBoards(
   plots: Record<string, PlotState>,
 ): BoardsState {
   const next = emptyBoards();
-  for (const id of ['square', 'west', 'river'] as const) {
+  for (const { id } of BOARD_LIST) {
     const slot = boards?.[id] ?? { current: null, next: null };
     next[id] = {
       current: slot.next && isAdAlive(slot.next, plots) ? slot.next : null,
