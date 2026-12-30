@@ -56,6 +56,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const player = useGame((state) => state.player);
   const plots = useGame((state) => state.plots);
   const cycle = useGame((state) => state.cycle);
+  const boards = useGame((state) => state.boards);
   const villageScore = useGame((state) => state.villageScore);
   const upgradeBusiness = useGame((state) => state.upgradeBusiness);
   const repairBusiness = useGame((state) => state.repairBusiness);
@@ -77,32 +78,33 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const activeTypes = activeBusinessTypes(plots, player.id);
   const synergy = synergyCopy(business.type, activeTypes);
 
-  const forecast = forecastBusiness(def, business, plots, villageScore, player.id);
+  const forecastCtx = { cycle, boards };
+  const forecast = forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx);
   const nextForecast =
     business.level < 3
-      ? forecastBusiness(def, business, plots, villageScore, player.id, {
+      ? forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
           level: (business.level + 1) as 2 | 3,
         })
       : null;
   const repairedForecast =
     business.condition < 100
-      ? forecastBusiness(def, business, plots, villageScore, player.id, {
+      ? forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
           condition: 100,
         })
       : null;
-  const staffForecast = forecastBusiness(def, business, plots, villageScore, player.id, {
+  const staffForecast = forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
     employee: !business.employee,
   });
-  const openForecast = forecastBusiness(def, business, plots, villageScore, player.id, {
+  const openForecast = forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
     open: !business.open,
   });
-  const shiftForecast = forecastBusiness(def, business, plots, villageScore, player.id, {
+  const shiftForecast = forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
     shiftBonus: true,
   });
   const priceForecasts = Object.fromEntries(
     PRICE_OPTIONS.map((option) => [
       option.level,
-      forecastBusiness(def, business, plots, villageScore, player.id, {
+      forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
         priceLevel: option.level,
       }),
     ]),

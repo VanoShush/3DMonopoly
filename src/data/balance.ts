@@ -21,7 +21,6 @@ export const START_HEALTH = 100;
 export const START_HUNGER = 100;
 export const START_ENERGY = 100;
 export const MAX_ENERGY_BASE = 100;
-export const CORE_TRAFFIC = 1.2;
 export const LICENSE_BASE = 150;
 export const REPAIR_RATE = 0.15;
 export const CONDITION_DECAY = 2;
@@ -49,7 +48,6 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Кофейня',
     size: 'S',
     buildCost: 2000,
-    baseRevenue: 600,
     avgCheck: 90,
     upkeep: 60,
     supplyRate: 0.25,
@@ -63,7 +61,6 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Отель',
     size: 'L',
     buildCost: 5000,
-    baseRevenue: 1000,
     avgCheck: 150,
     upkeep: 120,
     supplyRate: 0.2,
@@ -77,7 +74,6 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Магазин',
     size: 'M',
     buildCost: 2500,
-    baseRevenue: 700,
     avgCheck: 105,
     upkeep: 70,
     supplyRate: 0.25,
@@ -91,7 +87,6 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Пекарня',
     size: 'S',
     buildCost: 2600,
-    baseRevenue: 700,
     avgCheck: 105,
     upkeep: 60,
     supplyRate: 0.27,
@@ -110,7 +105,6 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Бар',
     size: 'M',
     buildCost: 3400,
-    baseRevenue: 850,
     avgCheck: 125,
     upkeep: 90,
     supplyRate: 0.3,
@@ -232,6 +226,4 @@ export const QUEST_REWARDS = {
 export const WORKSHOP_RESTORE_COST = QUEST_REWARDS.workshopRestoreCost;
 export const WORKSHOP_SELL_REWARD = QUEST_REWARDS.workshopSell;
 
-export const NO_EMPLOYEE_REVENUE_FACTOR = 0.5;
-export const SALES_TAX_RATE = 0.05;
 export const PROPERTY_TAX_RATE = 0.01;

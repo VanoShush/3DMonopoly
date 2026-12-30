@@ -106,7 +106,6 @@ export interface BusinessDef {
   name: string;
   size: PlotSize;
   buildCost: number;
-  baseRevenue: number;
   avgCheck: number;
   upkeep: number;
   supplyRate: number;

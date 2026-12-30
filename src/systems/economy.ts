@@ -3,24 +3,28 @@ import {
   BUSINESS_DEFS,
   BUSINESS_LIST,
   CONDITION_DECAY,
-  CORE_TRAFFIC,
   MONTHLY_ALLOWANCE,
   NEED_RATES,
-  NO_EMPLOYEE_REVENUE_FACTOR,
   PRICE_MULTIPLIERS,
+  PROMOTER_SALARY,
+  PROMOTER_SHARE_RATE,
   PROPERTY_TAX_RATE,
-  SALES_TAX_RATE,
 } from '../data/balance';
+import { emptyBoards } from '../data/boards';
 import { PLOT_BY_ID } from '../data/plots';
 import type {
+  BoardsState,
   BusinessState,
   BusinessType,
+  ClientsBreakdown,
   MonthLine,
   MonthSummary,
   PlayerState,
   PlotDef,
   PlotState,
 } from '../data/types';
+import { rolloverBoards } from './boards';
+import { capacityFor, clientsBreakdown, clientsNote } from './demand';
 import { clamp, villageTrafficBonus } from './villageBonus';
 
 export { clamp, villageTrafficBonus };
@@ -51,8 +55,25 @@ export interface BusinessMonthlyResult {
   revenue: number;
   expenses: number;
   net: number;
+  materials: number;
+  salary: number;
+  promoterPay: number;
+  upkeep: number;
   propertyTax: number;
+  averageCheck: number;
+  clients: ClientsBreakdown;
   synergyApplied: boolean;
+}
+
+export interface MonthContext {
+  cycle: number;
+  plotId: string;
+  boards?: BoardsState;
+}
+
+export interface ForecastContext {
+  cycle: number;
+  boards?: BoardsState;
 }
 
 export interface SynergyApplication {
@@ -110,42 +131,61 @@ export function businessMonthlyResult(
   business: BusinessState,
   villageScore: number,
   synergyMultiplier = 1,
+  ctx: MonthContext,
 ): BusinessMonthlyResult {
   const def = BUSINESS_DEFS[business.type];
   const propertyTax = propertyTaxForPlot(plotDef, business);
+  const upkeep = def.upkeep + propertyTax;
+  const clients = clientsBreakdown({
+    cycle: ctx.cycle,
+    plotId: ctx.plotId,
+    business,
+    boards: ctx.boards,
+    villageScore,
+  });
   if (!business.open) {
     return {
       revenue: 0,
-      expenses: propertyTax,
-      net: -propertyTax,
+      expenses: upkeep,
+      net: -upkeep,
+      materials: 0,
+      salary: 0,
+      promoterPay: 0,
+      upkeep,
       propertyTax,
+      averageCheck: 0,
+      clients,
       synergyApplied: false,
     };
   }
   const price = PRICE_MULTIPLIERS[business.priceLevel];
-  const employeeFactor = business.employee ? 1 : NO_EMPLOYEE_REVENUE_FACTOR;
-  const baseRevenue =
-    def.baseRevenue *
-    levelMultiplier(business.level) *
-    conditionMultiplier(business.condition) *
+  const averageCheck =
+    def.avgCheck *
     price.price *
-    price.traffic *
-    employeeFactor *
-    CORE_TRAFFIC *
-    villageTrafficBonus(villageScore) *
-    (business.shiftBonus ? 1.1 : 1) *
-    synergyMultiplier;
-  const revenue = baseRevenue + business.pendingRevenue;
-  const expenses =
-    revenue * def.supplyRate +
-    (business.employee ? def.salary : 0) +
-    revenue * SALES_TAX_RATE +
-    propertyTax;
+    conditionMultiplier(business.condition) *
+    synergyMultiplier *
+    (business.shiftBonus ? 1.1 : 1);
+  const revenue = Math.round(clients.served * averageCheck) + business.pendingRevenue;
+  const materials = Math.round(revenue * def.supplyRate);
+  const salary = business.employee ? def.salary : 0;
+  const promoterPay =
+    business.promoter === 'salary'
+      ? PROMOTER_SALARY
+      : business.promoter === 'share'
+        ? Math.round(revenue * PROMOTER_SHARE_RATE)
+        : 0;
+  const expenses = materials + salary + promoterPay + upkeep;
   return {
-    revenue: Math.round(revenue),
-    expenses: Math.round(expenses),
-    net: Math.round(revenue - expenses),
+    revenue,
+    expenses,
+    net: revenue - expenses,
+    materials,
+    salary,
+    promoterPay,
+    upkeep,
     propertyTax,
+    averageCheck: Math.round(averageCheck),
+    clients,
     synergyApplied: synergyMultiplier > 1,
   };
 }
@@ -154,7 +194,7 @@ export function businessMonthlyResult(
  * Прогноз прибыли бизнеса на конец месяца по текущим настройкам.
  * Повторяет цепочку endMonth: activeBusinessTypes → synergyForBusiness →
  * businessMonthlyResult. override позволяет оценить эффект действия
- * (улучшение, ремонт, сотрудник, цена, открытие, подработка).
+ * (улучшение, ремонт, сотрудник, цена, открытие, подработка, промоутер).
  * Для строящегося объекта возвращает null: в этом месяце дохода нет.
  */
 export function forecastBusiness(
@@ -163,6 +203,7 @@ export function forecastBusiness(
   plots: Record<string, PlotState>,
   villageScore: number,
   ownerId: string,
+  ctx: ForecastContext,
   override?: Partial<BusinessState>,
 ): BusinessMonthlyResult | null {
   const current = override ? { ...business, ...override } : business;
@@ -174,6 +215,7 @@ export function forecastBusiness(
     current,
     villageScore,
     synergy.multiplier,
+    { cycle: ctx.cycle, plotId: plotDef.id, boards: ctx.boards },
   );
 }
 
@@ -182,11 +224,15 @@ export interface BuildProjection {
   expenses: number;
   net: number;
   paybackMonths: number | null;
+  clients: number;
+  avgCheck: number;
+  upkeep: number;
 }
 
 /**
  * Оценка «при полной загрузке» для карточки стройки: уровень 1, состояние
- * 100%, обычная цена, сотрудник. setupCost — стройка + лицензия.
+ * 100%, обычная цена, сотрудник, без промоутера (8 гостей).
+ * setupCost — стройка + лицензия.
  */
 export function projectBusinessAtFullLoad(
   plotDef: PlotDef,
@@ -195,6 +241,7 @@ export function projectBusinessAtFullLoad(
   activeTypes: ReadonlySet<BusinessType>,
   setupCost: number,
 ): BuildProjection {
+  const def = BUSINESS_DEFS[type];
   const template: BusinessState = {
     type,
     level: 1,
@@ -214,20 +261,23 @@ export function projectBusinessAtFullLoad(
     lastClients: null,
   };
   const synergy = synergyForBusiness(type, activeTypes);
-  const result = businessMonthlyResult(
-    plotDef,
-    template,
-    villageScore,
-    synergy.multiplier,
-  );
+  const clients = capacityFor(1, true); // 8 гостей: уровень 1 + сотрудник
+  const avgCheck = Math.round(def.avgCheck * synergy.multiplier); // цена обычная, состояние 100%
+  const revenue = clients * avgCheck;
+  const materials = Math.round(revenue * def.supplyRate);
+  const upkeep = def.upkeep + propertyTaxForPlot(plotDef, template);
+  const expenses = materials + def.salary + upkeep;
   return {
-    revenue: result.revenue,
-    expenses: result.expenses,
-    net: result.net,
+    revenue,
+    expenses,
+    net: revenue - expenses,
     paybackMonths:
-      setupCost > 0 && result.net > 0
-        ? Math.ceil(setupCost / result.net)
+      setupCost > 0 && revenue - expenses > 0
+        ? Math.ceil(setupCost / (revenue - expenses))
         : null,
+    clients,
+    avgCheck,
+    upkeep,
   };
 }
 
@@ -277,6 +327,7 @@ export interface MonthEndInput {
   villageScore: number;
   slept: boolean;
   sleepEnergy?: number;
+  boards?: BoardsState;
 }
 
 export interface MonthEndResult {
@@ -284,6 +335,7 @@ export interface MonthEndResult {
   player: PlayerState;
   plots: Record<string, PlotState>;
   villageScore: number;
+  boards: BoardsState;
 }
 
 function clonePlots(plots: Record<string, PlotState>): Record<string, PlotState> {
@@ -330,22 +382,36 @@ export function endMonth(input: MonthEndInput): MonthEndResult {
           });
         }
         const tax = propertyTaxForPlot(def, business);
+        const upkeep = businessDef.upkeep + tax;
         line = {
           name: completed
-            ? `${businessDef.name} — налог на имущество`
+            ? `${businessDef.name} — содержание и налоги`
             : `${businessDef.name} — строится`,
           revenue: 0,
-          expenses: completed ? tax : 0,
-          net: completed ? -tax : 0,
+          expenses: completed ? upkeep : 0,
+          net: completed ? -upkeep : 0,
         };
       } else if (!business.open) {
         const tax = propertyTaxForPlot(def, business);
+        const upkeep = businessDef.upkeep + tax;
+        const clients = clientsBreakdown({
+          cycle: input.cycle,
+          plotId,
+          business,
+          boards: input.boards,
+          villageScore: input.villageScore,
+        });
         business.shiftBonus = false;
+        business.invitedVisits = 0;
+        business.invitedNames = [];
+        business.lastClients = clients;
+        business.revenueLastCycle = 0;
+        business.expensesLastCycle = upkeep;
         line = {
           name: `${businessDef.name} — закрыто`,
           revenue: 0,
-          expenses: tax,
-          net: -tax,
+          expenses: upkeep,
+          net: -upkeep,
         };
       } else {
         const synergy = synergyForBusiness(business.type, activeTypes);
@@ -354,6 +420,7 @@ export function endMonth(input: MonthEndInput): MonthEndResult {
           business,
           input.villageScore,
           synergy.multiplier,
+          { cycle: input.cycle, plotId, boards: input.boards },
         );
         const suffix =
           result.synergyApplied && synergy.support
@@ -366,11 +433,15 @@ export function endMonth(input: MonthEndInput): MonthEndResult {
           revenue: result.revenue,
           expenses: result.expenses,
           net: result.net,
+          note: clientsNote(result.clients),
         };
         business.revenueLastCycle = result.revenue;
         business.expensesLastCycle = result.expenses;
         business.pendingRevenue = 0;
         business.shiftBonus = false;
+        business.invitedVisits = 0;
+        business.invitedNames = [];
+        business.lastClients = result.clients;
         businessNet += result.net;
       }
 
@@ -416,18 +487,18 @@ export function endMonth(input: MonthEndInput): MonthEndResult {
     cash = 0;
     let quitCount = 0;
     for (const plot of Object.values(plots)) {
-      if (plot.ownerId && plot.business?.employee) {
-        plot.business.employee = false;
-        plot.business.condition = clamp(plot.business.condition - 10, 0, 100);
-        plot.business.open = false;
-        quitCount += 1;
-      }
+      if (!plot.ownerId || !plot.business) continue;
+      if (!plot.business.employee && !plot.business.promoter) continue;
+      plot.business.employee = false;
+      plot.business.promoter = null;
+      plot.business.condition = clamp(plot.business.condition - 10, 0, 100);
+      plot.business.open = false;
+      quitCount += 1;
     }
-    if (quitCount > 0) {
-      message = `Не хватило денег на зарплаты. Сотрудники уволились: ${quitCount}.`;
-    } else {
-      message = 'Денег не хватило на расходы. Придётся подработать.';
-    }
+    message =
+      quitCount > 0
+        ? `Не хватило денег на зарплаты и содержание. Сотрудники и промоутеры уволились, бизнесы закрыты: ${quitCount}.`
+        : 'Денег не хватило на расходы. Придётся подработать.';
   }
 
   player.cash = cash;
@@ -450,12 +521,14 @@ export function endMonth(input: MonthEndInput): MonthEndResult {
     penaltyApplied: penalty > 0,
     message,
   };
+  const boards = rolloverBoards(input.boards ?? emptyBoards(), plots);
 
   return {
     summary,
     player,
     plots,
     villageScore: calculateVillageScore(plots),
+    boards,
   };
 }
 

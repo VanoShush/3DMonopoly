@@ -21,22 +21,42 @@ import { businessMonthlyResult } from '../src/systems/economy';
 import { makeBusiness } from './fixtures';
 
 describe('баланс новых бизнесов', () => {
-  it('пекарня приносит $380 в месяц на S-участке', () => {
+  it('пекарня при полной загрузке приносит $362 в месяц на S-участке', () => {
     const result = businessMonthlyResult(
       PLOT_BY_ID.p0,
-      makeBusiness('bakery'),
+      makeBusiness('bakery', { invitedVisits: 8 }),
       0,
+      1,
+      { cycle: 1, plotId: 'p0' },
     );
-    expect(result).toMatchObject({ revenue: 840, expenses: 460, net: 380 });
+    // 8 × 105 = 840; сырьё 227 + ЗП 160 + содержание 60 + налог 31 = 478.
+    expect(result).toMatchObject({
+      revenue: 840,
+      materials: 227,
+      salary: 160,
+      upkeep: 91,
+      expenses: 478,
+      net: 362,
+    });
   });
 
-  it('бар приносит $421 в месяц на M-участке', () => {
+  it('бар при полной загрузке приносит $368 в месяц на M-участке', () => {
     const result = businessMonthlyResult(
       PLOT_BY_ID.p2,
-      makeBusiness('bar'),
+      makeBusiness('bar', { invitedVisits: 8 }),
       0,
+      1,
+      { cycle: 1, plotId: 'p2' },
     );
-    expect(result).toMatchObject({ revenue: 1020, expenses: 599, net: 421 });
+    // 8 × 125 = 1000; сырьё 300 + ЗП 200 + содержание 90 + налог 42 = 632.
+    expect(result).toMatchObject({
+      revenue: 1000,
+      materials: 300,
+      salary: 200,
+      upkeep: 132,
+      expenses: 632,
+      net: 368,
+    });
   });
 
   it('три новых квеста дают $5 200', () => {
