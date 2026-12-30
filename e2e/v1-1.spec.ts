@@ -86,4 +86,43 @@ test.describe('release 1.1', () => {
     await page.locator('.quest-chip').click();
     await expect(page.locator('.quest-card')).toBeVisible();
   });
+
+  test('факел ночью не вызывает перекомпиляцию шейдеров', async ({ page }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Факел');
+    await page.waitForFunction(() => typeof window.__VALLEY_SCENE__?.getPrograms === 'function');
+
+    const before = await page.evaluate(() => ({
+      programs: window.__VALLEY_SCENE__!.getPrograms(),
+      lights: window.__VALLEY_SCENE__!.getPointLights(),
+    }));
+    expect(before.programs).toBeGreaterThan(0);
+    expect(before.lights).toBeGreaterThanOrEqual(14);
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.setState({ cycleTime: 199.4 });
+    });
+    await page.waitForFunction(() => window.__VALLEY_SCENE__?.isTorchOut() === true, null, {
+      timeout: 15000,
+    });
+    const after = await page.evaluate(() => ({
+      programs: window.__VALLEY_SCENE__!.getPrograms(),
+      lights: window.__VALLEY_SCENE__!.getPointLights(),
+      night: window.__VALLEY_SCENE__!.isNight(),
+    }));
+    expect(after.night).toBe(true);
+    expect(after.programs).toBe(before.programs);
+    expect(after.lights).toBe(before.lights);
+
+    await page.keyboard.press('KeyF');
+    await page.waitForFunction(() => window.__VALLEY_SCENE__?.isTorchOut() === false);
+    await page.keyboard.press('KeyF');
+    await page.waitForFunction(() => window.__VALLEY_SCENE__?.isTorchOut() === true);
+    const afterToggle = await page.evaluate(() => ({
+      programs: window.__VALLEY_SCENE__!.getPrograms(),
+      lights: window.__VALLEY_SCENE__!.getPointLights(),
+    }));
+    expect(afterToggle.programs).toBe(before.programs);
+    expect(afterToggle.lights).toBe(before.lights);
+  });
 });

@@ -13,6 +13,7 @@ import { createGlowSprite, createGlowTexture } from './glow';
 
 export class HandTorch {
   readonly group = new Group();
+  private readonly visuals = new Group();
   private readonly flameMaterial: MeshStandardMaterial;
   private readonly light: PointLight;
   private readonly glowMaterial: SpriteMaterial;
@@ -22,6 +23,8 @@ export class HandTorch {
 
   constructor() {
     this.group.name = 'hand-torch';
+    this.visuals.name = 'hand-torch-visuals';
+    this.group.add(this.visuals);
 
     const wood = new MeshStandardMaterial({
       color: 0x6b4a2f,
@@ -31,7 +34,7 @@ export class HandTorch {
     const handle = new Mesh(new CylinderGeometry(0.045, 0.055, 0.62, 6), wood);
     handle.position.y = 0.16;
     handle.castShadow = true;
-    this.group.add(handle);
+    this.visuals.add(handle);
 
     const wrap = new Mesh(
       new CylinderGeometry(0.07, 0.07, 0.14, 6),
@@ -42,7 +45,7 @@ export class HandTorch {
       }),
     );
     wrap.position.y = 0.38;
-    this.group.add(wrap);
+    this.visuals.add(wrap);
 
     this.flameMaterial = new MeshStandardMaterial({
       color: 0xffca7a,
@@ -53,7 +56,7 @@ export class HandTorch {
     });
     const flame = new Mesh(new ConeGeometry(0.11, 0.34, 6), this.flameMaterial);
     flame.position.y = 0.62;
-    this.group.add(flame);
+    this.visuals.add(flame);
 
     const core = new Mesh(
       new SphereGeometry(0.07, 6, 5),
@@ -65,18 +68,21 @@ export class HandTorch {
       }),
     );
     core.position.y = 0.56;
-    this.group.add(core);
+    this.visuals.add(core);
 
+    // Источник света всегда в сцене (интенсивность 0, пока факел убран):
+    // иначе при появлении факела меняется число PointLight и three.js
+    // перекомпилирует шейдеры всех материалов сцены.
     this.light = new PointLight(0xffb066, 0, 13, 1.7);
     this.light.position.y = 0.62;
     this.group.add(this.light);
 
     const glow = createGlowSprite(this.texture, 0xffd08a, 1.5);
     glow.position.y = 0.62;
-    this.group.add(glow);
+    this.visuals.add(glow);
     this.glowMaterial = glow.material as SpriteMaterial;
 
-    this.group.visible = false;
+    this.visuals.visible = false;
   }
 
   get isActive(): boolean {
@@ -86,11 +92,15 @@ export class HandTorch {
   setActive(active: boolean): void {
     if (this.active === active) return;
     this.active = active;
-    this.group.visible = active;
+    this.visuals.visible = active;
+    if (!active) this.light.intensity = 0;
   }
 
   update(dt: number, night: number): void {
-    if (!this.active) return;
+    if (!this.active) {
+      this.light.intensity = 0;
+      return;
+    }
     this.time += dt;
     const flicker =
       0.88 +
@@ -100,7 +110,7 @@ export class HandTorch {
     this.light.intensity = 18 * glow * flicker;
     this.flameMaterial.emissiveIntensity = 2.2 * flicker;
     this.glowMaterial.opacity = 0.55 * glow * flicker;
-    this.group.scale.y = 0.97 + 0.04 * Math.sin(this.time * 11.3);
+    this.visuals.scale.y = 0.97 + 0.04 * Math.sin(this.time * 11.3);
   }
 
   dispose(): void {

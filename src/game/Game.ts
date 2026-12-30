@@ -7,6 +7,7 @@ import {
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
+  WebGLRenderTarget,
   type Material,
   type Mesh,
   type Points,
@@ -77,6 +78,20 @@ export interface ValleySceneStats {
   assetsLoaded: number;
   fallback: boolean;
   ambient: AmbientLifeStats & { npcs: number };
+}
+
+function countVisiblePointLights(root: Object3D): number {
+  let count = 0;
+  root.traverse((object) => {
+    if (!(object as { isPointLight?: boolean }).isPointLight) return;
+    let node: Object3D | null = object;
+    while (node) {
+      if (!node.visible) return;
+      node = node.parent;
+    }
+    count += 1;
+  });
+  return count;
 }
 
 export class Game {
@@ -242,6 +257,8 @@ export class Game {
             jump: () => void;
             isNight: () => boolean;
             isTorchOut: () => boolean;
+            getPrograms: () => number;
+            getPointLights: () => number;
             getStats: () => ValleySceneStats;
             getCutscene: () => ReturnType<CutsceneDirector['getState']>;
             skipCutscene: () => void;
@@ -263,6 +280,8 @@ export class Game {
         jump: () => this.controller.jump(),
         isNight: () => this.nightFactor > 0.5,
         isTorchOut: () => this.torchState.out,
+        getPrograms: () => this.renderer.info.programs?.length ?? 0,
+        getPointLights: () => countVisiblePointLights(this.scene),
         getStats: () => this.getStats(),
         getCutscene: () => this.cutsceneDirector.getState(),
         skipCutscene: () => this.cutsceneDirector.completeNow(),
@@ -598,6 +617,39 @@ export class Game {
     this.renderer.setSize(width, height);
     this.onResize();
     document.documentElement.dataset.quality = level;
+    this.warmupScene();
+  }
+
+  private warmupScene(): void {
+    const toggled: Object3D[] = [];
+    const torchWasActive = this.torch.isActive;
+    this.torch.setActive(true);
+    this.scene.traverse((object) => {
+      if (object.visible) return;
+      const candidate = object as Object3D & {
+        isSprite?: boolean;
+        isPoints?: boolean;
+      };
+      if (candidate.isSprite || candidate.isPoints) {
+        object.visible = true;
+        toggled.push(object);
+      }
+    });
+    // С постобработкой сцена рендерится в линейный промежуточный таргет
+    // (RenderPass), поэтому compile без таргета собрал бы программы для
+    // экранного вывода (sRGB + tone mapping), которые в игре не используются.
+    if (this.postfx) {
+      const previous = this.renderer.getRenderTarget();
+      const target = new WebGLRenderTarget(1, 1);
+      this.renderer.setRenderTarget(target);
+      this.renderer.compile(this.scene, this.camera);
+      this.renderer.setRenderTarget(previous);
+      target.dispose();
+    } else {
+      this.renderer.compile(this.scene, this.camera);
+    }
+    for (const object of toggled) object.visible = false;
+    this.torch.setActive(torchWasActive);
   }
 
   private updateMarkers(stage: number): void {
