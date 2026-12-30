@@ -155,6 +155,83 @@ export function businessMonthlyResult(
   };
 }
 
+/**
+ * Прогноз прибыли бизнеса на конец месяца по текущим настройкам.
+ * Повторяет цепочку endMonth: activeBusinessTypes → synergyForBusiness →
+ * businessMonthlyResult. override позволяет оценить эффект действия
+ * (улучшение, ремонт, сотрудник, цена, открытие, подработка).
+ * Для строящегося объекта возвращает null: в этом месяце дохода нет.
+ */
+export function forecastBusiness(
+  plotDef: PlotDef,
+  business: BusinessState,
+  plots: Record<string, PlotState>,
+  villageScore: number,
+  ownerId: string,
+  override?: Partial<BusinessState>,
+): BusinessMonthlyResult | null {
+  const current = override ? { ...business, ...override } : business;
+  if (current.constructionEndsCycle !== null) return null;
+  const activeTypes = activeBusinessTypes(plots, ownerId);
+  const synergy = synergyForBusiness(current.type, activeTypes);
+  return businessMonthlyResult(
+    plotDef,
+    current,
+    villageScore,
+    synergy.multiplier,
+  );
+}
+
+export interface BuildProjection {
+  revenue: number;
+  expenses: number;
+  net: number;
+  paybackMonths: number | null;
+}
+
+/**
+ * Оценка «при полной загрузке» для карточки стройки: уровень 1, состояние
+ * 100%, обычная цена, сотрудник. setupCost — стройка + лицензия.
+ */
+export function projectBusinessAtFullLoad(
+  plotDef: PlotDef,
+  type: BusinessType,
+  villageScore: number,
+  activeTypes: ReadonlySet<BusinessType>,
+  setupCost: number,
+): BuildProjection {
+  const template: BusinessState = {
+    type,
+    level: 1,
+    condition: 100,
+    employee: true,
+    priceLevel: 'normal',
+    open: true,
+    constructionEndsCycle: null,
+    revenueLastCycle: 0,
+    expensesLastCycle: 0,
+    pendingRevenue: 0,
+    priceChangedCycle: null,
+    shiftBonus: false,
+  };
+  const synergy = synergyForBusiness(type, activeTypes);
+  const result = businessMonthlyResult(
+    plotDef,
+    template,
+    villageScore,
+    synergy.multiplier,
+  );
+  return {
+    revenue: result.revenue,
+    expenses: result.expenses,
+    net: result.net,
+    paybackMonths:
+      setupCost > 0 && result.net > 0
+        ? Math.ceil(setupCost / result.net)
+        : null,
+  };
+}
+
 export function calculateVillageScore(plots: Record<string, PlotState>): number {
   let score = 0;
   for (const [plotId, plot] of Object.entries(plots)) {
