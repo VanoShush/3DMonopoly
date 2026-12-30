@@ -107,6 +107,12 @@ import {
 import { computeNearby, sameNearby } from '../systems/interaction';
 import { invalidateLeaderboardCache } from '../systems/leaderboardCache';
 import { resolveTutorialStep, sanitizeTutorialStep } from '../systems/tutorial';
+import {
+  canSleepWorkshop,
+  recordWorkshopSleep,
+  sanitizeWorkshopSleep,
+  workshopSleepsLeft,
+} from '../systems/workshopSleep';
 import { formatMoney, monthLabel } from '../utils/format';
 import { resolveQuality } from '../game/scene/quality';
 
@@ -225,6 +231,9 @@ export function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
     questStage: 0,
     questFlags: {},
     freeLicense: false,
+    licenses: 0,
+    workshopSleep: { year: 0, count: 0 },
+    questStageId: 'letter',
     freeRoom: false,
     repairDiscount: false,
     workedCycle: null,
@@ -290,6 +299,8 @@ export function hydratePlayer(raw: PlayerState): PlayerState {
     questFlags: raw.questFlags ?? {},
     workedCycle: raw.workedCycle ?? null,
     freeLicense: Boolean(raw.freeLicense),
+    licenses: Math.max(0, Math.trunc(finiteNumber(raw.licenses) ?? 0)),
+    workshopSleep: sanitizeWorkshopSleep(raw.workshopSleep),
     freeRoom: Boolean(raw.freeRoom),
     repairDiscount: Boolean(raw.repairDiscount),
     health: clamp(raw.health ?? START_HEALTH, 1, 100),
@@ -1716,8 +1727,27 @@ export const useGame = create<GameStore>((set, get) => {
         fail('В мастерской негде спать.');
         return;
       }
+      const left = workshopSleepsLeft(state.player.workshopSleep, state.cycle);
+      if (!canSleepWorkshop(state.player.workshopSleep, state.cycle)) {
+        fail(
+          'В этом году лимит 2 ночёвки в мастерской исчерпан. Переночуйте в отеле или ждите следующий год.',
+        );
+        return;
+      }
       const energy = clamp(state.player.energy + 60, 0, 100);
-      notify('Сон в мастерской: энергия +60.', 'good');
+      set({
+        player: {
+          ...state.player,
+          workshopSleep: recordWorkshopSleep(
+            state.player.workshopSleep,
+            state.cycle,
+          ),
+        },
+      });
+      notify(
+        `Сон в мастерской: энергия +60. Бесплатных ночёвок в этом году осталось: ${left - 1} из 2.`,
+        'good',
+      );
       sfx('sleep');
       if (state.settings.cutscenes) {
         presentCutscene(makeSleepCutscene('workshop', energy));

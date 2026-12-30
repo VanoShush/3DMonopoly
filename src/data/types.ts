@@ -140,6 +140,11 @@ export interface PlotState {
   listedPrice: number | null;
 }
 
+export interface WorkshopSleepState {
+  year: number;
+  count: number;
+}
+
 export interface PlayerState {
   id: string;
   name: string;
@@ -155,6 +160,9 @@ export interface PlayerState {
   questStage: number;
   questFlags: Record<string, string>;
   freeLicense: boolean;
+  licenses: number;
+  workshopSleep: WorkshopSleepState;
+  questStageId: string;
   freeRoom: boolean;
   repairDiscount: boolean;
   workedCycle: number | null;

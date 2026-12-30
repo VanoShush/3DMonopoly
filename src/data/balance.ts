@@ -145,6 +145,8 @@ export const SLEEP = {
   playerHotel: { label: 'Отель игрока', price: 60, energy: 100 },
 };
 
+export const WORKSHOP_SLEEPS_PER_YEAR = 2;
+
 export const CLINIC_PRICE = 50;
 export const CLINIC_HEAL = 50;
 export const NPC_SNACK_PRICE = 25;
