@@ -1,11 +1,8 @@
 import { BUSINESS_DEFS } from '../data/balance';
 import { NPCS } from '../data/npcs';
-import {
-  PLOT_DEFS,
-  SQUARE,
-  WORKSHOP_POSITION,
-  plotCorners,
-} from '../data/plots';
+import { PLOT_DEFS, SQUARE, plotCorners } from '../data/plots';
+import { activeQuest } from '../data/quests';
+import { questTarget } from '../data/questTargets';
 import { BUILDINGS } from '../data/villageLayout';
 import {
   BRIDGE,
@@ -121,6 +118,18 @@ export function MapScreen() {
   const nikita = NPCS.find((npc) => npc.id === 'nikita');
   const marina = NPCS.find((npc) => npc.id === 'marina');
   const questStage = player.questStage;
+  const questId = activeQuest(questStage)?.id;
+  const questPointRaw = questTarget(questId);
+  const questPoint =
+    questPointRaw &&
+    (questPointRaw.kind === 'npc' ||
+      questPointRaw.kind === 'ambientNpc' ||
+      questPointRaw.kind === 'landmark' ||
+      questPointRaw.kind === 'workshop') &&
+    questPointRaw.x !== undefined &&
+    questPointRaw.z !== undefined
+      ? { x: questPointRaw.x, z: questPointRaw.z }
+      : null;
 
   const px = mapX(player.x);
   const py = mapY(player.z);
@@ -309,7 +318,7 @@ export function MapScreen() {
                 : plot.ownerId
                   ? '#a76546'
                   : '#7e9569';
-              const isQuestTarget = questStage === 2 && !plot.ownerId;
+              const isQuestTarget = questId === 'first_deal' && !plot.ownerId;
               const centerX = mapX(plotDef.x);
               const centerY = mapY(plotDef.z);
               const points = plotCorners(plotDef)
@@ -446,24 +455,12 @@ export function MapScreen() {
               </g>
             )}
 
-            {questStage === 0 && nikita && (
+            {questPoint && (
               <g className="map-quest-ping">
                 <circle
-                  cx={mapX(nikita.x)}
-                  cy={mapY(nikita.z)}
-                  r={13}
-                  fill="none"
-                  stroke="#f3cd76"
-                  strokeWidth="2"
-                />
-              </g>
-            )}
-            {questStage === 1 && (
-              <g className="map-quest-ping">
-                <circle
-                  cx={mapX(WORKSHOP_POSITION.x)}
-                  cy={mapY(WORKSHOP_POSITION.z)}
-                  r={18}
+                  cx={mapX(questPoint.x)}
+                  cy={mapY(questPoint.z)}
+                  r={14}
                   fill="none"
                   stroke="#f3cd76"
                   strokeWidth="2"

@@ -8,6 +8,8 @@ import {
   PLOT_DEFS,
   WORKSHOP_POSITION,
 } from '../data/plots';
+import { activeQuest } from '../data/quests';
+import { QUEST_LANDMARKS, questTarget } from '../data/questTargets';
 import type { Nearby, NearbyKind, PlotState } from '../data/types';
 import { formatMoney } from '../utils/format';
 
@@ -19,6 +21,7 @@ interface Candidate {
   label: string;
   plotId?: string;
   npcId?: string;
+  landmarkId?: string;
 }
 
 export interface InteractionInput {
@@ -31,6 +34,7 @@ export interface InteractionInput {
 
 export function computeNearby(input: InteractionInput): Nearby | null {
   const candidates: Candidate[] = [];
+  const target = questTarget(activeQuest(input.questStage)?.id);
 
   for (const plot of PLOT_DEFS) {
     const state = input.plots[plot.id];
@@ -109,13 +113,26 @@ export function computeNearby(input: InteractionInput): Nearby | null {
     label: 'Клиника · лечение $50',
   });
   for (const npc of AMBIENT_NPCS) {
+    const isTarget = target?.kind === 'ambientNpc' && target.id === npc.id;
+    const action = isTarget && target?.interactLabel ? target.interactLabel : 'поговорить';
     candidates.push({
       kind: 'ambientNpc',
       npcId: npc.id,
       x: npc.x,
       z: npc.z,
       radius: npc.radius,
-      label: `${npc.name} · поговорить`,
+      label: `${npc.name} · ${action}`,
+    });
+  }
+  if (target?.kind === 'landmark' && target.id && target.id in QUEST_LANDMARKS) {
+    const landmark = QUEST_LANDMARKS[target.id as keyof typeof QUEST_LANDMARKS];
+    candidates.push({
+      kind: 'landmark',
+      landmarkId: landmark.id,
+      x: landmark.x,
+      z: landmark.z,
+      radius: landmark.radius,
+      label: landmark.interactLabel,
     });
   }
 
@@ -135,6 +152,7 @@ export function computeNearby(input: InteractionInput): Nearby | null {
     kind: best.kind,
     plotId: best.plotId,
     npcId: best.npcId,
+    landmarkId: best.landmarkId,
     label: best.label,
   };
 }
@@ -146,6 +164,7 @@ export function sameNearby(a: Nearby | null, b: Nearby | null): boolean {
     a.kind === b.kind &&
     a.plotId === b.plotId &&
     a.npcId === b.npcId &&
+    a.landmarkId === b.landmarkId &&
     a.label === b.label
   );
 }

@@ -43,10 +43,12 @@ import {
   NIKITA_LINES,
   QUEST_STAGE_SECOND_BUSINESS,
   QUEST_STAGE_SPECIALTY,
+  activeQuest,
   questIdForStage,
   resolveQuestStage,
   WORKSHOP_LINES,
 } from '../data/quests';
+import { QUEST_LANDMARKS, questTarget } from '../data/questTargets';
 import {
   TUTORIAL_COMPLETE,
   TUTORIAL_START,
@@ -90,13 +92,20 @@ import {
 } from '../systems/economy';
 import {
   chooseWorkshop,
+  completeBridge,
   completeFirstDeal,
+  completeFisherman,
+  completeHandyman,
+  completeLookout,
+  completeMill,
   completeSecondBusiness,
+  completeShepherd,
   completeSpecialty,
   completeTycoon,
   markWorkshopSnack,
   talkToNikita,
   workshopFoodAvailable,
+  type QuestResult,
   type WorkshopChoice,
 } from '../systems/quests';
 import {
@@ -125,6 +134,25 @@ import { resolveQuality } from '../game/scene/quality';
 
 const PLAYER_ID = 'player';
 const SETTINGS_KEY = 'valley-of-tycoons-settings';
+
+const NPC_QUEST_LINES: Record<string, string> = {
+  semyon: 'К причалу рыбацкая артель уже подтягивается — заглянем к тебе всем двором!',
+  tikhon: 'Пастухам в город за провизией — самое то; будем знать, куда идти.',
+  fedor: 'Доброе дело затеял. Зайду, посмотрю, как обустроился.',
+};
+
+const NPC_QUEST_COMPLETIONS: Record<string, (player: PlayerState) => QuestResult> = {
+  fisherman: completeFisherman,
+  shepherd: completeShepherd,
+  handyman: completeHandyman,
+};
+
+const LANDMARK_COMPLETIONS: Record<string, (player: PlayerState) => QuestResult> = {
+  bridge: completeBridge,
+  mill: completeMill,
+  lookout: completeLookout,
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 1,
   volume: 0.45,
@@ -881,6 +909,27 @@ export const useGame = create<GameStore>((set, get) => {
       if (state.screen !== 'game' || state.overlay !== null) return;
       const npc = AMBIENT_NPC_BY_ID.get(npcId);
       if (!npc) return;
+      const active = activeQuest(state.player.questStage);
+      const target = questTarget(active?.id);
+      if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
+        const completion = NPC_QUEST_COMPLETIONS[active.id]?.(state.player);
+        if (completion?.ok) {
+          set({
+            player: withTutorial(completion.player),
+            ambientSpeech: {
+              npcId,
+              speaker: npc.name,
+              text: NPC_QUEST_LINES[npcId] ?? completion.message,
+              lineIndex: 0,
+            },
+            nearby: state.nearby,
+          });
+          notify(completion.message, 'quest');
+          sfx('quest');
+          persist();
+          return;
+        }
+      }
       const current = state.ambientSpeech;
       const lineIndex =
         current && current.npcId === npcId
@@ -912,6 +961,36 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       sfx('click');
+
+      if (nearby.kind === 'landmark' && nearby.landmarkId) {
+        const active = activeQuest(state.player.questStage);
+        const target = questTarget(active?.id);
+        const landmark =
+          QUEST_LANDMARKS[nearby.landmarkId as keyof typeof QUEST_LANDMARKS];
+        if (
+          active &&
+          target?.kind === 'landmark' &&
+          target.id === nearby.landmarkId &&
+          landmark
+        ) {
+          const completion = LANDMARK_COMPLETIONS[active.id]?.(state.player);
+          if (completion?.ok) {
+            set({
+              player: withTutorial(completion.player),
+              overlay: 'dialogue',
+              dialogue: {
+                speaker: landmark.title,
+                lines: [landmark.flavor, completion.message],
+                lineIndex: 0,
+              },
+            });
+            notify(completion.message, 'quest');
+            sfx('quest');
+            persist();
+          }
+        }
+        return;
+      }
 
       if (nearby.kind === 'plot' && nearby.plotId) {
         set({ selectedPlotId: nearby.plotId, overlay: 'plot' });

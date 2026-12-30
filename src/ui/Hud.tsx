@@ -1,13 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { CYCLE_SECONDS } from '../data/balance';
-import { NPCS } from '../data/npcs';
-import {
-  PLOT_DEFS,
-  SQUARE,
-  WORKSHOP_POSITION,
-  plotCorners,
-} from '../data/plots';
+import { PLOT_DEFS, SQUARE, plotCorners } from '../data/plots';
 import { QUESTS, activeQuest } from '../data/quests';
+import { questTarget } from '../data/questTargets';
 import {
   BRIDGE,
   LAKE,
@@ -215,25 +210,19 @@ function Minimap() {
       context.fill();
       context.restore();
 
-      if (state.player.questStage === 0) {
-        const nikita = NPCS.find((npc) => npc.id === 'nikita');
-        if (nikita) {
-          context.fillStyle = '#f5cf74';
-          context.beginPath();
-          context.arc(mapX(nikita.x), mapY(nikita.z), 4, 0, Math.PI * 2);
-          context.fill();
-        }
-      }
-      if (state.player.questStage === 1) {
+      const target = questTarget(activeQuest(state.player.questStage)?.id);
+      if (
+        target &&
+        (target.kind === 'npc' ||
+          target.kind === 'ambientNpc' ||
+          target.kind === 'landmark' ||
+          target.kind === 'workshop') &&
+        target.x !== undefined &&
+        target.z !== undefined
+      ) {
         context.fillStyle = '#f5cf74';
         context.beginPath();
-        context.arc(
-          mapX(WORKSHOP_POSITION.x),
-          mapY(WORKSHOP_POSITION.z),
-          4,
-          0,
-          Math.PI * 2,
-        );
+        context.arc(mapX(target.x), mapY(target.z), 4, 0, Math.PI * 2);
         context.fill();
       }
 
