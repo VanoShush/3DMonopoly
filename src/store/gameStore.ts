@@ -1191,7 +1191,10 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: plotId,
         overlay: 'plot',
       });
-      notify(`Участок №${def.index + 1} куплен за ${formatMoney(def.price)}.`, 'good');
+      notify(
+        `Участок №${def.index + 1} куплен за ${formatMoney(def.price)}. Теперь на нём можно построить бизнес.`,
+        'good',
+      );
       sfx('cash');
       const deal = maybeFinishFirstDeal(player);
       player = withTutorial(deal.player);
@@ -1267,7 +1270,7 @@ export const useGame = create<GameStore>((set, get) => {
         set({ player });
       }
       notify(
-        `${businessDef.name}: стройка началась. Объект откроется в следующем месяце.`,
+        `Стройка началась: ${businessDef.name.toLowerCase()} откроется в следующем месяце.`,
         'good',
       );
       sfx('build');
@@ -1312,7 +1315,10 @@ export const useGame = create<GameStore>((set, get) => {
         player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
         ...withScore(plots),
       });
-      notify(`Улучшение готово. ${BUSINESS_DEFS[business.type].name} теперь уровня ${business.level + 1}.`, 'good');
+      notify(
+        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${business.level + 1}. Потрачено ${formatMoney(cost)} и 1 AP.`,
+        'good',
+      );
       sfx('upgrade');
       persist();
     },
@@ -1351,7 +1357,7 @@ export const useGame = create<GameStore>((set, get) => {
         player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
         ...withScore(plots),
       });
-      notify(`Ремонт завершён за ${formatMoney(cost)}. Состояние 100%.`, 'good');
+      notify(`Ремонт завершён: состояние 100%, потрачено ${formatMoney(cost)} и 1 AP.`, 'good');
       sfx('repair');
       persist();
     },
@@ -1367,11 +1373,12 @@ export const useGame = create<GameStore>((set, get) => {
       }));
       if (!plots) return;
       set({ ...withScore(plots) });
+      const salary = formatMoney(BUSINESS_DEFS[found.business.type].salary);
       notify(
         hired
-          ? 'Сотрудник нанят. Теперь бизнес работает на полную мощность.'
-          : 'Сотрудник уволен. Бизнес будет работать вдвое слабее.',
-        'info',
+          ? `Сотрудник нанят: выручка теперь полная, зарплата ${salary} в месяц.`
+          : `Сотрудник уволен: выручка упадёт вдвое, зато не нужно платить зарплату ${salary} в месяц.`,
+        hired ? 'good' : 'info',
       );
       persist();
     },
@@ -1395,7 +1402,12 @@ export const useGame = create<GameStore>((set, get) => {
       }));
       if (!plots) return;
       set({ ...withScore(plots) });
-      notify(business.open ? 'Бизнес закрыт до следующего открытия.' : 'Бизнес открыт.', 'info');
+      notify(
+        business.open
+          ? 'Бизнес закрыт: доход остановлен, закупок и зарплаты нет.'
+          : 'Бизнес открыт: снова принимаете покупателей.',
+        'info',
+      );
       persist();
     },
 
@@ -1415,8 +1427,13 @@ export const useGame = create<GameStore>((set, get) => {
       }));
       if (!plots) return;
       set({ ...withScore(plots) });
-      const label = level === 'low' ? 'низкая' : level === 'high' ? 'высокая' : 'обычная';
-      notify(`Цена изменена: ${label}.`, 'info');
+      const message =
+        level === 'low'
+          ? 'Цена снижена: выручка −6%, деревня довольна на 1 балл больше.'
+          : level === 'high'
+            ? 'Цена повышена: выручка +8%, деревня довольна на 1 балл меньше.'
+            : 'Цена обычная: без бонусов и штрафов.';
+      notify(message, 'info');
       persist();
     },
 
@@ -1445,7 +1462,10 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         nearby: null,
       });
-      notify(`Имущество продано банку за ${formatMoney(value)} (70% стоимости).`, 'good');
+      notify(
+        `Банк выкупил участок с постройкой за ${formatMoney(value)} — это 70% стоимости. Участок снова свободен.`,
+        'good',
+      );
       sfx('cash');
       persist();
     },
@@ -1480,7 +1500,7 @@ export const useGame = create<GameStore>((set, get) => {
         },
         ...withScore(plots),
       });
-      notify('Смена отработана: +$150 и +10% к выручке бизнеса в этом месяце.', 'good');
+      notify('Смена отработана: +$150 в карман и +10% к выручке бизнеса в этом месяце.', 'good');
       sfx('cash');
       persist();
     },
