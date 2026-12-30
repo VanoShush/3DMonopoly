@@ -1,33 +1,30 @@
 import { useEffect, useState } from 'react';
-import {
-  CUTSCENE_FADE,
-  cutsceneCopy,
-  cutsceneDuration,
-} from '../data/cutscenes';
+import { cutsceneCopy } from '../data/cutscenes';
 import type { CutsceneState } from '../data/types';
 import { useGame } from '../store/gameStore';
+
+type CutscenePhase = 'fade-in' | 'scene' | 'fade-out';
 
 export function CutsceneOverlay({ cutscene }: { cutscene: CutsceneState }) {
   const finishCutscene = useGame((state) => state.finishCutscene);
   const copy = cutsceneCopy(cutscene);
-  const duration = cutsceneDuration(cutscene.kind);
   const [shaded, setShaded] = useState(true);
 
   useEffect(() => {
     setShaded(true);
-    const reveal = window.setTimeout(
-      () => setShaded(false),
-      CUTSCENE_FADE * 1000,
-    );
-    const cover = window.setTimeout(
-      () => setShaded(true),
-      Math.max(CUTSCENE_FADE, duration - CUTSCENE_FADE) * 1000,
-    );
-    return () => {
-      window.clearTimeout(reveal);
-      window.clearTimeout(cover);
+    const onPhase = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ id: number; phase: CutscenePhase }>
+      ).detail;
+      if (!detail || detail.id !== cutscene.id) return;
+      if (detail.phase === 'scene') setShaded(false);
+      else if (detail.phase === 'fade-out') setShaded(true);
     };
-  }, [cutscene.id, duration]);
+    window.addEventListener('valley:cutscene-phase', onPhase);
+    return () => {
+      window.removeEventListener('valley:cutscene-phase', onPhase);
+    };
+  }, [cutscene.id]);
 
   return (
     <div
@@ -54,6 +51,9 @@ export function CutsceneOverlay({ cutscene }: { cutscene: CutsceneState }) {
         type="button"
         className="cutscene-skip"
         onMouseDown={(event) => {
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
           event.stopPropagation();
           event.preventDefault();
           finishCutscene();

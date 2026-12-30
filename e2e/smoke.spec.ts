@@ -427,12 +427,11 @@ test.describe('Долина Магнатов — вертикальный сре
     await page.evaluate(() => {
       const store = window.__VALLEY_GAME__!;
       store.getState().closeOverlay();
-      store.getState().setNearby({
-        kind: 'plot',
-        plotId: 'p0',
-        label: 'Участок №1 · строить',
-      });
+      window.__VALLEY_SCENE__?.teleport(-38, -96, 0);
     });
+    await expect
+      .poll(() => page.evaluate(() => window.__VALLEY_GAME__!.getState().nearby))
+      .toMatchObject({ kind: 'plot', plotId: 'p0' });
 
     await page.keyboard.press('KeyB');
     await expect(

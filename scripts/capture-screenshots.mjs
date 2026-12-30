@@ -303,8 +303,15 @@ try {
     store.getState().openOverlay('cafe');
   });
   await page.getByRole('button', { name: /Обед/ }).click();
-  await page.waitForSelector('.cutscene-overlay[data-cutscene="eat"]');
-  await page.waitForTimeout(2600);
+  await page.waitForFunction(
+    () => {
+      const cut = window.__VALLEY_SCENE__?.getCutscene();
+      return cut?.kind === 'eat' && cut.phase === 'scene' && cut.elapsed >= 2.4;
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
+  await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(OUT_DIR, '21-cutscene-eat.png') });
   console.log('  ✓ 21-cutscene-eat.png');
   await page.keyboard.press('Escape');
@@ -319,23 +326,19 @@ try {
     store.getState().openOverlay('hotel');
   });
   await page.getByRole('button', { name: /Снять комнату и лечь спать/ }).click();
-  await page.waitForSelector('.cutscene-overlay[data-cutscene="sleep"]');
-  // В headless первый кадр сценки компилирует шейдеры (в сцену добавляются
-  // источники света), и таймер React-затемнения срабатывает раньше игровых
-  // часов сценки — к 3-й секунде кадр уже чёрный. Ждём середину сценки по её
-  // собственным часам и снимаем затемнение, чтобы в кадр попала диорама.
+  // Ждём середину сценки по часам режиссёра (elapsed/phase), а не по
+  // настенным таймерам: в headless первый кадр компилирует шейдеры, но
+  // затемнение оверлея синхронизировано с режиссёром, поэтому к этому
+  // моменту phase === 'scene' и чёрный слой уже скрыт.
   await page.waitForFunction(
     () => {
-      const cutscene = window.__VALLEY_SCENE__?.getCutscene();
-      return cutscene?.kind === 'sleep' && cutscene.elapsed >= 3;
+      const cut = window.__VALLEY_SCENE__?.getCutscene();
+      return cut?.kind === 'sleep' && cut.phase === 'scene' && cut.elapsed >= 3;
     },
     undefined,
     { timeout: 30_000 },
   );
-  await page.evaluate(() => {
-    document.querySelector('.cutscene-black')?.classList.remove('is-on');
-  });
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(OUT_DIR, '22-cutscene-sleep.png') });
   console.log('  ✓ 22-cutscene-sleep.png');
   await page.keyboard.press('Escape');
@@ -352,7 +355,7 @@ try {
 
   const state = await gameState(page);
   console.log(
-    `Готово. Снимков: 17 · цикл ${state.cycle} · наличные $${state.player.cash}`,
+    `Готово. Снимков: 22 · цикл ${state.cycle} · наличные $${state.player.cash}`,
   );
   await browser.close();
 } finally {

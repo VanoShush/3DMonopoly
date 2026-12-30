@@ -132,6 +132,11 @@ test.describe('Сценки и панель бизнеса 1.0', () => {
     expect(mid?.place).toBe('npc-cafe');
 
     await page.keyboard.press('Escape');
+    await expect
+      .poll(() => page.evaluate(() => window.__VALLEY_SCENE__!.getCutscene()), {
+        timeout: 1500,
+      })
+      .toBeNull();
     await expect(overlay).toHaveCount(0);
     await expect(page.locator('.hud')).toBeVisible();
     const state = await page.evaluate(() => {

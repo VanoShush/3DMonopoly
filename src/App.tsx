@@ -106,7 +106,11 @@ export default function App() {
     const offPause = platform.onPause(() => {
       const state = useGame.getState();
       state.setAudioMuted(true);
-      if (state.screen === 'game' && state.overlay === null) {
+      if (
+        state.screen === 'game' &&
+        state.overlay === null &&
+        state.cutscene === null
+      ) {
         state.togglePause();
       }
     });

@@ -84,6 +84,7 @@ export interface CutsceneDebugState {
 export class CutsceneDirector {
   private active: CutsceneState | null = null;
   private elapsed = 0;
+  private lastPhase: CutsceneDebugState['phase'] | null = null;
   private eat: EatRuntime | null = null;
   private sleep: SleepRuntime | null = null;
   private readonly savedPos = new Vector3();
@@ -126,6 +127,7 @@ export class CutsceneDirector {
       this.rig.setStagePose({ kind: 'sit', high: stage.highTable });
       this.active = cutscene;
       this.elapsed = 0;
+      this.lastPhase = 'fade-in';
       this.applyCamera(this.eat.keys, this.eat.camCurve, this.eat.lookCurve, 0);
       return true;
     }
@@ -148,6 +150,7 @@ export class CutsceneDirector {
     this.rig.setStagePose({ kind: 'lie' });
     this.active = cutscene;
     this.elapsed = 0;
+    this.lastPhase = 'fade-in';
     this.applyCamera(this.sleep.keys, this.sleep.camCurve, this.sleep.lookCurve, 0);
     return true;
   }
@@ -156,6 +159,7 @@ export class CutsceneDirector {
     if (!this.active) return;
     this.elapsed += dt;
     const t = this.elapsed;
+    this.syncPhase();
 
     if (this.eat) {
       const eat = this.eat;
@@ -194,24 +198,42 @@ export class CutsceneDirector {
 
   getState(): CutsceneDebugState | null {
     if (!this.active) return null;
-    const duration = cutsceneDuration(this.active.kind);
-    const phase =
-      this.elapsed < CUTSCENE_FADE
-        ? 'fade-in'
-        : this.elapsed >= duration - CUTSCENE_FADE
-          ? 'fade-out'
-          : 'scene';
     return {
       kind: this.active.kind,
       place: this.active.place,
       elapsed: this.elapsed,
-      duration,
-      phase,
+      duration: cutsceneDuration(this.active.kind),
+      phase: this.currentPhase(),
     };
   }
 
   dispose(): void {
     this.cancel();
+  }
+
+  private currentPhase(): CutsceneDebugState['phase'] {
+    if (!this.active) return 'fade-in';
+    const duration = cutsceneDuration(this.active.kind);
+    if (this.elapsed < CUTSCENE_FADE) return 'fade-in';
+    if (this.elapsed >= duration - CUTSCENE_FADE) return 'fade-out';
+    return 'scene';
+  }
+
+  private syncPhase(): void {
+    if (!this.active) return;
+    const phase = this.currentPhase();
+    if (phase === this.lastPhase) return;
+    this.lastPhase = phase;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function'
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('valley:cutscene-phase', {
+          detail: { id: this.active.id, phase },
+        }),
+      );
+    }
   }
 
   private applyCamera(
@@ -342,5 +364,6 @@ export class CutsceneDirector {
     this.camera.updateProjectionMatrix();
     this.active = null;
     this.elapsed = 0;
+    this.lastPhase = null;
   }
 }
