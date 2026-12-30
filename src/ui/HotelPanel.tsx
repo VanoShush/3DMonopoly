@@ -42,13 +42,13 @@ export function HotelPanel() {
         </div>
         <div className="need-summary__foot">
           <span>Сейчас</span>
-          <b>месяц {cycle} · AP {player.ap}/{AP_PER_CYCLE}</b>
+          <b>месяц {cycle} · ОД {player.ap}/{AP_PER_CYCLE}</b>
         </div>
       </div>
 
       <div className="callout callout--gold">
         <strong>Сон завершит месяц.</strong> Бизнесы принесут выручку, спишутся налоги и
-        зарплаты, а AP снова станет {AP_PER_CYCLE}.
+        зарплаты, а ОД снова станет {AP_PER_CYCLE}.
       </div>
 
       <div className="service-grid service-grid--single">

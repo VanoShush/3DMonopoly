@@ -29,6 +29,7 @@ interface GameState {
   health: number;
   deaths: number;
   questStage: number;
+  licenses: number;
   ownedPlots: number;
   cafeLevel: number | null;
   cafeEmployee: boolean;
@@ -81,6 +82,7 @@ async function readState(page: Page): Promise<GameState> {
       health: state.player.health,
       deaths: state.player.deaths,
       questStage: state.player.questStage,
+      licenses: state.player.licenses,
       ownedPlots: Object.values(state.plots).filter(
         (plot: { ownerId: string | null }) => plot.ownerId === state.player.id,
       ).length,
@@ -184,7 +186,7 @@ test.describe('Долина Магнатов — вертикальный сре
       window.__VALLEY_GAME__!.getState().inspectPlot('p0');
     });
     await expect(page.getByRole('heading', { name: 'Участок №1' })).toBeVisible();
-    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Купить участок · 1 ОД' }).click();
     await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
 
     state = await readState(page);
@@ -192,6 +194,16 @@ test.describe('Долина Магнатов — вертикальный сре
     expect(state.questStage).toBe(3);
     expect(state.cash).toBe(3500);
 
+    await openNpc(page, 'marina');
+    await clickNextUntilChoice(page, /Получить бесплатную лицензию/);
+    await closeDialogue(page);
+    state = await readState(page);
+    expect(state.licenses).toBe(1);
+
+    await page.evaluate(() => {
+      window.__VALLEY_GAME__!.getState().inspectPlot('p0');
+    });
+    await expect(page.getByRole('heading', { name: 'Участок №1' })).toBeVisible();
     await page.getByRole('button', { name: 'Строить · $2 000' }).click();
     await expect(page.getByRole('heading', { name: 'Стройка идёт' })).toBeVisible();
 
@@ -199,6 +211,7 @@ test.describe('Долина Магнатов — вертикальный сре
     expect(state.cafeLevel).toBe(1);
     expect(state.cash).toBe(1500);
     expect(state.ap).toBe(0);
+    expect(state.licenses).toBe(0);
 
     await page.evaluate(() => {
       const store = window.__VALLEY_GAME__!;
@@ -301,13 +314,13 @@ test.describe('Долина Магнатов — вертикальный сре
       const store = window.__VALLEY_GAME__!;
       const state = store.getState();
       store.setState({
-        player: { ...state.player, cash: 5000, questStage: 3 },
+        player: { ...state.player, cash: 5000, questStage: 3, licenses: 1 },
       });
     });
     await page.evaluate(() => {
       window.__VALLEY_GAME__!.getState().inspectPlot('p0');
     });
-    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Купить участок · 1 ОД' }).click();
     await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
 
     await page.evaluate(() => {
@@ -418,11 +431,16 @@ test.describe('Долина Магнатов — вертикальный сре
       const store = window.__VALLEY_GAME__!;
       const state = store.getState();
       store.setState({
-        player: { ...state.player, cash: 5000, questStage: 3 },
+        player: {
+          ...state.player,
+          cash: 5000,
+          questStage: 3,
+          questStageId: 'specialty',
+        },
       });
       state.inspectPlot('p0');
     });
-    await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+    await page.getByRole('button', { name: 'Купить участок · 1 ОД' }).click();
     await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
     await page.evaluate(() => {
       const store = window.__VALLEY_GAME__!;
@@ -505,6 +523,8 @@ test.describe('Долина Магнатов — вертикальный сре
           cash: 9000,
           ap: 2,
           questStage: 3,
+          questStageId: 'specialty',
+          licenses: 4,
         },
         plots: {
           ...current.plots,
@@ -517,7 +537,7 @@ test.describe('Долина Магнатов — вертикальный сре
     await page.evaluate(() => {
       window.__VALLEY_GAME__!.getState().inspectPlot('p0');
     });
-    await page.getByRole('button', { name: 'Строить · $2 750' }).click();
+    await page.getByRole('button', { name: 'Строить · $2 600' }).click();
     await expect(
       page.getByRole('heading', { name: 'Стройка идёт' }),
     ).toBeVisible();
@@ -528,18 +548,31 @@ test.describe('Долина Магнатов — вертикальный сре
         stage: state.player.questStage,
         cash: state.player.cash,
         business: state.plots.p0.business?.type,
+        licenses: state.player.licenses,
       };
     });
     expect(result).toEqual({
       stage: 4,
-      cash: 7450,
+      cash: 7600,
       business: 'bakery',
+      licenses: 3,
     });
 
     await page.evaluate(() => {
-      window.__VALLEY_GAME__!.getState().inspectPlot('p2');
+      const store = window.__VALLEY_GAME__!;
+      const current = store.getState();
+      store.setState({
+        player: {
+          ...current.player,
+          ap: 2,
+          questStage: 10,
+          questStageId: 'second_business',
+          questFlags: { ...current.player.questFlags, specialty: 'bakery' },
+        },
+      });
+      store.getState().inspectPlot('p2');
     });
-    await page.getByRole('button', { name: 'Строить · $3 700' }).click();
+    await page.getByRole('button', { name: 'Строить · $3 400' }).click();
 
     result = await page.evaluate(() => {
       const state = window.__VALLEY_GAME__!.getState();
@@ -547,12 +580,14 @@ test.describe('Долина Магнатов — вертикальный сре
         stage: state.player.questStage,
         cash: state.player.cash,
         business: state.plots.p2.business?.type,
+        licenses: state.player.licenses,
       };
     });
     expect(result).toEqual({
-      stage: 5,
-      cash: 5250,
+      stage: 11,
+      cash: 5700,
       business: 'bar',
+      licenses: 2,
     });
 
     await page.evaluate(() => {
@@ -580,7 +615,7 @@ test.describe('Долина Магнатов — вертикальный сре
         ),
       };
     });
-    expect(summary.stage).toBe(6);
+    expect(summary.stage).toBe(12);
     expect(summary.reward).toEqual({
       name: 'Квест «Хозяин долины» — награда',
       revenue: 2500,
@@ -614,7 +649,7 @@ test.describe('Долина Магнатов — вертикальный сре
     await page.getByRole('button', { name: /Вернуться в деревню/ }).click();
 
     await page.getByRole('button', { name: /Журнал/ }).click();
-    await expect(page.getByText('Выполнено: 0 из 6')).toBeVisible();
+    await expect(page.getByText('Выполнено: 0 из 12')).toBeVisible();
     await expect(page.getByText('Хозяин долины')).toBeVisible();
   });
 });

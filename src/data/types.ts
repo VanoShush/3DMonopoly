@@ -20,7 +20,8 @@ export type Overlay =
   | 'workshop'
   | 'clinic'
   | 'dialogue'
-  | 'summary';
+  | 'summary'
+  | 'finale';
 export type FoodSource = 'npc' | 'player';
 export type SleepSource = 'npc' | 'player';
 
@@ -82,7 +83,8 @@ export type NearbyKind =
   | 'npc_cafe'
   | 'npc_hotel'
   | 'clinic'
-  | 'ambientNpc';
+  | 'ambientNpc'
+  | 'landmark';
 
 export interface BusinessSynergy {
   target: BusinessType;
@@ -140,6 +142,11 @@ export interface PlotState {
   listedPrice: number | null;
 }
 
+export interface WorkshopSleepState {
+  year: number;
+  count: number;
+}
+
 export interface PlayerState {
   id: string;
   name: string;
@@ -155,6 +162,9 @@ export interface PlayerState {
   questStage: number;
   questFlags: Record<string, string>;
   freeLicense: boolean;
+  licenses: number;
+  workshopSleep: WorkshopSleepState;
+  questStageId: string;
   freeRoom: boolean;
   repairDiscount: boolean;
   workedCycle: number | null;
@@ -167,6 +177,7 @@ export interface Nearby {
   kind: NearbyKind;
   plotId?: string;
   npcId?: string;
+  landmarkId?: string;
   label: string;
 }
 
@@ -200,5 +211,7 @@ export interface GameSnapshot {
   durationYears: 2 | 5 | 10;
   maxCycles: number;
   settings: Omit<Settings, 'cutscenes'>;
+  partyCompleted?: boolean;
+  endless?: boolean;
   savedAt: number;
 }

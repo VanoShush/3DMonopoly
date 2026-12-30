@@ -192,7 +192,7 @@ test.describe('Релизный пакет 3B — обучение, реклам
     expect(migrated.settings.tutorialEnabled).toBe(true);
   });
 
-  test('rewarded-реклама в паузе даёт +1 AP раз в игровой месяц', async ({ page }) => {
+  test('rewarded-реклама в паузе даёт +1 ОД раз в игровой месяц', async ({ page }) => {
     await resetStorage(page);
     await startNewGame(page, 'Реклама');
 
@@ -200,7 +200,7 @@ test.describe('Релизный пакет 3B — обучение, реклам
     await expect(page.locator('.pause-actions')).toBeVisible();
 
     const adButton = page.locator('.pause-actions .button--ad');
-    await expect(adButton).toHaveText('Смотреть рекламу: +1 AP');
+    await expect(adButton).toHaveText('Смотреть рекламу: +1 ОД');
     await expect(adButton).toBeEnabled();
 
     const apBefore = await page.evaluate(
@@ -242,7 +242,7 @@ test.describe('Релизный пакет 3B — обучение, реклам
     await page.getByRole('button', { name: /Пауза/ }).click();
     await expect(page.locator('.pause-actions')).toBeVisible();
     const nextAdButton = page.locator('.pause-actions .button--ad');
-    await expect(nextAdButton).toHaveText('Смотреть рекламу: +1 AP');
+    await expect(nextAdButton).toHaveText('Смотреть рекламу: +1 ОД');
     await expect(nextAdButton).toBeEnabled();
   });
 
@@ -302,10 +302,14 @@ test.describe('Релизный пакет 3B — обучение, реклам
       store.setState({ cycle: 24, cycleTime: 0, overlay: null, summary: null });
       store.getState().finishMonth(true, 100);
     });
-    const finalSummary = page.getByRole('dialog', { name: 'Итоги партии' });
+    const finalSummary = page.getByRole('dialog', { name: 'Итоги последнего месяца' });
     await expect(finalSummary).toBeVisible();
-    await finalSummary.getByRole('button', { name: 'Завершить партию' }).click();
-    await expect(page.getByRole('button', { name: 'Новая игра' })).toBeVisible();
+    await finalSummary.getByRole('button', { name: 'К итогам партии' }).click();
+    const finale = page.getByRole('dialog', { name: 'Партия завершена' });
+    await expect(finale).toBeVisible();
+    await finale.getByRole('button', { name: 'Сохранить и выйти в меню' }).click();
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toContainText('Партия завершена');
 
     expect(await readPlatformCalls(page)).not.toContain('showFullscreenAdv');
   });

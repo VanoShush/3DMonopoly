@@ -3,6 +3,7 @@ import { CafePanel } from './CafePanel';
 import { ClinicPanel } from './ClinicPanel';
 import { ControlsPanel } from './ControlsPanel';
 import { DialoguePanel } from './DialoguePanel';
+import { FinaleScreen } from './FinaleScreen';
 import { HotelPanel } from './HotelPanel';
 import { Leaderboard } from './Leaderboard';
 import { MapScreen } from './MapScreen';
@@ -44,6 +45,8 @@ export function OverlayRouter() {
       return <DialoguePanel />;
     case 'summary':
       return <MonthSummary />;
+    case 'finale':
+      return <FinaleScreen />;
     default:
       return null;
   }

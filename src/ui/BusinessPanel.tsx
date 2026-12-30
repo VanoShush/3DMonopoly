@@ -27,6 +27,8 @@ import {
   lowNeedsWarning,
   priceOption,
 } from './businessCopy';
+import { ApPill } from './ApBadge';
+import { apCostLabel, apReason } from './apCopy';
 import { synergyCopy } from './synergyText';
 
 interface BusinessPanelProps {
@@ -36,11 +38,6 @@ interface BusinessPanelProps {
 interface ActionState {
   disabled: boolean;
   reason: string | null;
-}
-
-function apReason(player: PlayerState): string | null {
-  if (player.ap >= 1) return null;
-  return `Нужно 1 AP — в этом месяце осталось ${player.ap}`;
 }
 
 function moneyReason(player: PlayerState, cost: number): string | null {
@@ -127,6 +124,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const lowWarning = lowNeedsWarning(player.hunger, player.energy);
 
   const buildBlock = constructing ? 'Объект ещё строится' : null;
+  const apBlocked = apReason(player);
   const upgradeState = actionState([
     buildBlock,
     business.level >= 3 ? 'Уровень 3 из 3 — максимальный' : null,
@@ -281,7 +279,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
           <div className="biz-fact">
             <span>Подработка</span>
             <b>{shiftDone ? 'Уже отработана' : 'Доступна'}</b>
-            <small>+$150 в карман и +10% к выручке месяца, стоит 1 AP</small>
+            <small>+$150 в карман и +10% к выручке месяца, стоит {apCostLabel(1)}</small>
           </div>
         </div>
 
@@ -302,6 +300,10 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
       </div>
 
       <div className="biz-col biz-col--actions">
+        <div className="biz-actions-head">
+          <span className="eyebrow">Действия</span>
+          <ApPill ap={player.ap} />
+        </div>
         <section className="biz-group">
           <h4 className="biz-group__title">Развитие</h4>
           <div className="biz-actions">
@@ -333,10 +335,14 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 <span className="action-card__meta">
                   {business.level >= 3
                     ? '—'
-                    : `${formatMoney(upgrade)} · 1 AP`}
+                    : `${formatMoney(upgrade)} · ${apCostLabel(1)}`}
                 </span>
                 {upgradeState.reason && (
-                  <span className="action-card__reason">{upgradeState.reason}</span>
+                  <span
+                    className={`action-card__reason ${upgradeState.reason === apBlocked ? 'action-card__reason--ap' : ''}`}
+                  >
+                    {upgradeState.reason}
+                  </span>
                 )}
               </span>
             </button>
@@ -359,12 +365,16 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 <span className="action-card__meta">
                   {business.condition >= 100
                     ? '—'
-                    : `${formatMoney(repair)} · 1 AP${
+                    : `${formatMoney(repair)} · ${apCostLabel(1)}${
                         player.repairDiscount ? ' · скидка 10% за мастерскую' : ''
                       }`}
                 </span>
                 {repairState.reason && (
-                  <span className="action-card__reason">{repairState.reason}</span>
+                  <span
+                    className={`action-card__reason ${repairState.reason === apBlocked ? 'action-card__reason--ap' : ''}`}
+                  >
+                    {repairState.reason}
+                  </span>
                 )}
               </span>
             </button>
@@ -396,7 +406,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                         staffForecast?.net,
                       )}), зарплата ${formatMoney(info.salary)} в месяц`}
                 </small>
-                <span className="action-card__meta">0 AP</span>
+                <span className="action-card__meta">{apCostLabel(0)}</span>
                 {staffState.reason && (
                   <span className="action-card__reason">{staffState.reason}</span>
                 )}
@@ -422,7 +432,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                         openForecast?.net,
                       )}`}
                 </small>
-                <span className="action-card__meta">0 AP</span>
+                <span className="action-card__meta">{apCostLabel(0)}</span>
                 {openState.reason && (
                   <span className="action-card__reason">{openState.reason}</span>
                 )}
@@ -440,9 +450,13 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 <small>
                   +$150 в карман и +10% к выручке месяца ({delta(forecast?.net, shiftForecast?.net)})
                 </small>
-                <span className="action-card__meta">1 AP · раз в месяц</span>
+                <span className="action-card__meta">{apCostLabel(1)} · раз в месяц</span>
                 {shiftState.reason && (
-                  <span className="action-card__reason">{shiftState.reason}</span>
+                  <span
+                    className={`action-card__reason ${shiftState.reason === apBlocked ? 'action-card__reason--ap' : ''}`}
+                  >
+                    {shiftState.reason}
+                  </span>
                 )}
               </span>
             </button>
@@ -452,7 +466,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
         <section className="biz-prices">
           <div className="biz-group__head">
             <h4 className="biz-group__title">Цены для гостей</h4>
-            <span className="muted">Менять можно раз в месяц · 0 AP</span>
+            <span className="muted">Менять можно раз в месяц · {apCostLabel(0)}</span>
           </div>
           <div className="price-grid">
             {PRICE_OPTIONS.map((option) => {

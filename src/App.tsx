@@ -180,7 +180,7 @@ export default function App() {
 
       if (event.code === 'Escape') {
         if (state.screen === 'death') return;
-        if (state.overlay === 'summary') return;
+        if (state.overlay === 'summary' || state.overlay === 'finale') return;
         if (state.screen === 'game' && state.overlay === null && state.ambientSpeech) {
           event.preventDefault();
           state.dismissAmbientSpeech();

@@ -1,9 +1,12 @@
 import { BUSINESS_LIST } from '../data/balance';
-import { canBuildOnPlot, licenseCost } from '../data/businesses';
+import { canBuildOnPlot } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
 import { activeBusinessTypes, projectBusinessAtFullLoad } from '../systems/economy';
+import { nextLicenseCost } from '../systems/licenses';
 import { useGame } from '../store/gameStore';
 import { formatMoney, formatSignedMoney, plural } from '../utils/format';
+import { ApPill } from './ApBadge';
+import { apReason } from './apCopy';
 import { BUILD_LEAD } from './businessCopy';
 import { supportBonusState, synergyCopy } from './synergyText';
 
@@ -22,10 +25,10 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
 
   if (!def || !plot) return null;
 
-  const count = Object.values(plots).filter(
-    (item) => item.ownerId === player.id && item.business,
-  ).length;
-  const license = licenseCost(count, player.freeLicense);
+  const licenseCount = Math.max(0, player.licenses);
+  const hasLicense = licenseCount >= 1;
+  const nextLicense = nextLicenseCost(plots, player);
+  const apBlocked = apReason(player);
 
   return (
     <div className="build-panel">
@@ -34,30 +37,36 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
           <p className="eyebrow">Свободный участок</p>
           <h3>Что здесь построить?</h3>
           <p className="muted build-lead">
-            Стройка занимает текущий месяц, а доход пойдёт со следующего. Цифры ниже —
-            при полной загрузке: уровень 1, сотрудник, обычная цена.
+            Стройка занимает текущий месяц, а доход пойдёт со следующего. Лицензию
+            на бизнес продаёт Марина на площади — одна лицензия нужна на один
+            бизнес. Цифры ниже — при полной загрузке: уровень 1, сотрудник, обычная
+            цена.
           </p>
         </div>
         <div className="resource-pills">
-          <span>AP <b>{player.ap}</b></span>
-          <span>Лицензия <b>{license === 0 ? 'бесплатно' : formatMoney(license)}</b></span>
+          <ApPill ap={player.ap} />
+          <span>
+            Лицензии <b>{licenseCount}</b>
+          </span>
         </div>
       </div>
 
       <div className="build-grid">
         {BUSINESS_LIST.map((business) => {
           const sizeOk = canBuildOnPlot(business.type, def);
-          const total = business.buildCost + license;
+          const total = business.buildCost;
           const affordable = player.cash >= total;
-          const hasAp = player.ap >= 1;
-          const disabled = !sizeOk || !affordable || !hasAp;
+          const disabled = !sizeOk || !hasLicense || apBlocked !== null || !affordable;
           const reason = !sizeOk
             ? `Нужен участок ${business.size} или больше`
-            : !hasAp
-              ? 'Нужно 1 AP'
-              : !affordable
-                ? `Не хватает ${formatMoney(total - player.cash)}`
-                : null;
+            : !hasLicense
+              ? 'Нужна лицензия — купите у Марины на площади'
+              : apBlocked !== null
+                ? apBlocked
+                : !affordable
+                  ? `Не хватает ${formatMoney(total - player.cash)}`
+                  : null;
+          const apTone = apBlocked !== null && reason === apBlocked ? 'disabled-reason--ap' : '';
           const boosted = synergyCopy(business.type, activeTypes);
           const support = supportBonusState(business.type, activeTypes);
           const lead = support ?? boosted;
@@ -91,9 +100,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
                 <h4>{business.name}</h4>
                 <p>{BUILD_LEAD[business.type]}</p>
                 {lead && (
-                  <p
-                    className={`build-card__synergy ${lead.active ? 'is-active' : ''}`}
-                  >
+                  <p className={`build-card__synergy ${lead.active ? 'is-active' : ''}`}>
                     <strong>{lead.title}</strong> {lead.detail}
                   </p>
                 )}
@@ -104,7 +111,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
                   </div>
                   <div>
                     <dt>Лицензия</dt>
-                    <dd>{license === 0 ? '0' : formatMoney(license)}</dd>
+                    <dd>{hasLicense ? `есть (в запасе ${licenseCount})` : 'нет — у Марины'}</dd>
                   </div>
                   <div>
                     <dt>Зарплата</dt>
@@ -125,7 +132,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
                       : 'Окупаемость зависит от загрузки и цены'}
                   </small>
                 </div>
-                {reason && <p className="disabled-reason">{reason}</p>}
+                {reason && <p className={`disabled-reason ${apTone}`}>{reason}</p>}
                 <button
                   type="button"
                   className="button button--primary button--block"
@@ -142,7 +149,10 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
 
       <div className="build-footnote">
         <span>Участок {def.size} · куплен за {formatMoney(def.price)}</span>
-        <span>Стройка занимает текущий месяц. Доход начнётся со следующего.</span>
+        <span>
+          Одна лицензия тратится на один бизнес. Следующая лицензия у Марины —{' '}
+          {formatMoney(nextLicense)}.
+        </span>
       </div>
     </div>
   );

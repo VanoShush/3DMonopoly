@@ -1,4 +1,10 @@
 import {
+  QUEST_STAGE_BRIDGE,
+  QUEST_STAGE_CAPITAL,
+  QUEST_STAGE_DONE,
+  QUEST_STAGE_SPECIALTY,
+} from '../data/quests';
+import {
   TUTORIAL_COMPLETE,
   TUTORIAL_STEPS,
   TUTORIAL_WALK_DISTANCE,
@@ -28,13 +34,13 @@ export function isTutorialStepSatisfied(step: number, ctx: TutorialContext): boo
     case 2:
       return ctx.questStage >= 2;
     case 3:
-      return ctx.questStage >= 3 || ctx.ownedPlots >= 1;
+      return ctx.questStage >= QUEST_STAGE_SPECIALTY || ctx.ownedPlots >= 1;
     case 4:
-      return ctx.ownedBusinesses >= 1 || ctx.questStage >= 4;
+      return ctx.ownedBusinesses >= 1 || ctx.questStage >= QUEST_STAGE_BRIDGE;
     case 5:
-      return ctx.ownedBusinesses >= 2 || ctx.questStage >= 5;
+      return ctx.ownedBusinesses >= 2 || ctx.questStage >= QUEST_STAGE_CAPITAL;
     case 6:
-      return ctx.questStage >= 6;
+      return ctx.questStage >= QUEST_STAGE_DONE;
     default:
       return step >= TUTORIAL_COMPLETE;
   }

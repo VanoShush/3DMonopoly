@@ -24,7 +24,9 @@ import {
   BRIDGE,
   PLATFORMS,
   ROADS,
+  VIEWPOINT_POSITION,
   WATER_LEVEL,
+  WINDMILL_POSITION,
   WORLD_BOUNDS,
   type PlatformDef,
 } from '../../data/world';
@@ -317,8 +319,8 @@ function createDock(): { group: Group; collider: Collider } {
 function createWindmill(): { group: Group; collider: Collider; update: (dt: number) => void } {
   const group = new Group();
   group.name = 'windmill';
-  const x = -112;
-  const z = 20;
+  const x = WINDMILL_POSITION.x;
+  const z = WINDMILL_POSITION.z;
   const ground = terrainHeightAt(x, z);
   group.position.set(x, ground, z);
 
@@ -480,8 +482,8 @@ function createPaddock(assets?: WorldAssetLibrary): Group {
 function createViewpoint(): { group: Group; colliders: Collider[] } {
   const group = new Group();
   group.name = 'viewpoint';
-  const x = -118;
-  const z = -66;
+  const x = VIEWPOINT_POSITION.x;
+  const z = VIEWPOINT_POSITION.z;
   const ground = terrainHeightAt(x, z);
   const deck = new Mesh(new CircleGeometry(5.2, 12), material(0xa49472));
   deck.rotation.x = -Math.PI / 2;

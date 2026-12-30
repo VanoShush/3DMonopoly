@@ -7,6 +7,7 @@ import {
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
+  WebGLRenderTarget,
   type Material,
   type Mesh,
   type Points,
@@ -14,7 +15,8 @@ import {
 } from 'three';
 import { CYCLE_SECONDS } from '../data/balance';
 import { NPCS } from '../data/npcs';
-import { WORKSHOP_POSITION } from '../data/plots';
+import { activeQuest } from '../data/quests';
+import { questTarget } from '../data/questTargets';
 import type { PlotState, QualityLevel } from '../data/types';
 import { computeNearby } from '../systems/interaction';
 import { playSound } from '../systems/audio';
@@ -54,7 +56,7 @@ import {
   updateTorchForNight,
   type TorchState,
 } from './torchLogic';
-import { groundHeightAt, terrainHeightAt } from './world/heightfield';
+import { groundHeightAt } from './world/heightfield';
 import type { ChunkStats } from './world/streaming';
 import type { Collider, WorldPart } from './worldTypes';
 
@@ -76,6 +78,20 @@ export interface ValleySceneStats {
   assetsLoaded: number;
   fallback: boolean;
   ambient: AmbientLifeStats & { npcs: number };
+}
+
+function countVisiblePointLights(root: Object3D): number {
+  let count = 0;
+  root.traverse((object) => {
+    if (!(object as { isPointLight?: boolean }).isPointLight) return;
+    let node: Object3D | null = object;
+    while (node) {
+      if (!node.visible) return;
+      node = node.parent;
+    }
+    count += 1;
+  });
+  return count;
 }
 
 export class Game {
@@ -117,8 +133,7 @@ export class Game {
   private dynamicColliders: Collider[] = [];
   private readonly blockers: Object3D[] = [];
   private readonly npcViews: NpcView[] = [];
-  private readonly nikitaMarker: CanvasSprite;
-  private readonly workshopMarker: CanvasSprite;
+  private readonly questMarker: CanvasSprite;
   private readonly keys = new Set<string>();
   private unsubscribe: (() => void) | null = null;
   private raf = 0;
@@ -126,10 +141,8 @@ export class Game {
   private nearbyTimer = 0;
   private lastPlots: Record<string, PlotState> | null = null;
   private lastStage = -1;
-  private lastWorkshop = '';
   private lastScreen = 'game';
-  private nikitaMarkerBaseY = 0;
-  private workshopMarkerBaseY = 0;
+  private questMarkerBaseY = 0;
   private lockHint: HTMLDivElement | null = null;
   private autoLockTimer = 0;
   private postfx: PostFX | null = null;
@@ -244,6 +257,8 @@ export class Game {
             jump: () => void;
             isNight: () => boolean;
             isTorchOut: () => boolean;
+            getPrograms: () => number;
+            getPointLights: () => number;
             getStats: () => ValleySceneStats;
             getCutscene: () => ReturnType<CutsceneDirector['getState']>;
             skipCutscene: () => void;
@@ -265,6 +280,8 @@ export class Game {
         jump: () => this.controller.jump(),
         isNight: () => this.nightFactor > 0.5,
         isTorchOut: () => this.torchState.out,
+        getPrograms: () => this.renderer.info.programs?.length ?? 0,
+        getPointLights: () => countVisiblePointLights(this.scene),
         getStats: () => this.getStats(),
         getCutscene: () => this.cutsceneDirector.getState(),
         skipCutscene: () => this.cutsceneDirector.completeNow(),
@@ -305,26 +322,9 @@ export class Game {
       this.npcViews.push({ rig, nameTag });
     }
 
-    const nikita = NPCS.find((npc) => npc.id === 'nikita');
-    const nikitaX = nikita?.x ?? 0;
-    const nikitaZ = nikita?.z ?? 0;
-    this.nikitaMarkerBaseY = terrainHeightAt(nikitaX, nikitaZ) + 3.15;
-    this.nikitaMarker = makeMarker();
-    this.nikitaMarker.sprite.position.set(
-      nikitaX,
-      this.nikitaMarkerBaseY,
-      nikitaZ,
-    );
-    this.scene.add(this.nikitaMarker.sprite);
-    this.workshopMarkerBaseY =
-      terrainHeightAt(WORKSHOP_POSITION.x, WORKSHOP_POSITION.z) + 9.2;
-    this.workshopMarker = makeMarker();
-    this.workshopMarker.sprite.position.set(
-      WORKSHOP_POSITION.x,
-      this.workshopMarkerBaseY,
-      WORKSHOP_POSITION.z,
-    );
-    this.scene.add(this.workshopMarker.sprite);
+    this.questMarker = makeMarker();
+    this.questMarker.sprite.visible = false;
+    this.scene.add(this.questMarker.sprite);
 
     // Контактные тени: один инстанс на игрока, NPC, жителей и животных.
     this.contactShadows = new ContactShadows([
@@ -341,10 +341,9 @@ export class Game {
     this.dynamicColliders = this.buildings.getColliders();
     this.lastPlots = state.plots;
     this.lastStage = state.player.questStage;
-    this.lastWorkshop = state.player.questFlags.workshop ?? '';
     this.lastScreen = state.screen;
 
-    this.updateMarkers(state.player.questStage, state.player.questFlags.workshop);
+    this.updateMarkers(state.player.questStage);
     this.updateSky(state.cycleTime / CYCLE_SECONDS, 0);
     this.cameraController.update(0.016, this.controller.position, this.blockers);
     this.applyQuality(state.settings.quality, true);
@@ -373,13 +372,9 @@ export class Game {
         this.ambientLife.syncBusinesses(next.plots);
         this.dynamicColliders = this.buildings.getColliders();
       }
-      if (
-        next.player.questStage !== this.lastStage ||
-        (next.player.questFlags.workshop ?? '') !== this.lastWorkshop
-      ) {
+      if (next.player.questStage !== this.lastStage) {
         this.lastStage = next.player.questStage;
-        this.lastWorkshop = next.player.questFlags.workshop ?? '';
-        this.updateMarkers(next.player.questStage, next.player.questFlags.workshop);
+        this.updateMarkers(next.player.questStage);
       }
       if (next.overlay !== previous.overlay || next.screen !== previous.screen) {
         this.keys.clear();
@@ -529,8 +524,7 @@ export class Game {
     this.contactShadows.update();
 
     const bob = Math.sin(this.elapsed * 2.4) * 0.13;
-    this.nikitaMarker.sprite.position.y = this.nikitaMarkerBaseY + bob;
-    this.workshopMarker.sprite.position.y = this.workshopMarkerBaseY + bob;
+    this.questMarker.sprite.position.y = this.questMarkerBaseY + bob;
 
     this.nearbyTimer += dt;
     if (this.nearbyTimer >= 0.18) {
@@ -623,11 +617,59 @@ export class Game {
     this.renderer.setSize(width, height);
     this.onResize();
     document.documentElement.dataset.quality = level;
+    this.warmupScene();
   }
 
-  private updateMarkers(stage: number, workshop: string | undefined): void {
-    this.nikitaMarker.sprite.visible = stage === 0;
-    this.workshopMarker.sprite.visible = stage === 1 && workshop === undefined;
+  private warmupScene(): void {
+    const toggled: Object3D[] = [];
+    const torchWasActive = this.torch.isActive;
+    this.torch.setActive(true);
+    this.scene.traverse((object) => {
+      if (object.visible) return;
+      const candidate = object as Object3D & {
+        isSprite?: boolean;
+        isPoints?: boolean;
+      };
+      if (candidate.isSprite || candidate.isPoints) {
+        object.visible = true;
+        toggled.push(object);
+      }
+    });
+    // С постобработкой сцена рендерится в линейный промежуточный таргет
+    // (RenderPass), поэтому compile без таргета собрал бы программы для
+    // экранного вывода (sRGB + tone mapping), которые в игре не используются.
+    if (this.postfx) {
+      const previous = this.renderer.getRenderTarget();
+      const target = new WebGLRenderTarget(1, 1);
+      this.renderer.setRenderTarget(target);
+      this.renderer.compile(this.scene, this.camera);
+      this.renderer.setRenderTarget(previous);
+      target.dispose();
+    } else {
+      this.renderer.compile(this.scene, this.camera);
+    }
+    for (const object of toggled) object.visible = false;
+    this.torch.setActive(torchWasActive);
+  }
+
+  private updateMarkers(stage: number): void {
+    const target = questTarget(activeQuest(stage)?.id);
+    const visible = Boolean(
+      target &&
+        (target.kind === 'npc' ||
+          target.kind === 'ambientNpc' ||
+          target.kind === 'landmark' ||
+          target.kind === 'workshop') &&
+        target.x !== undefined &&
+        target.z !== undefined,
+    );
+    this.questMarker.sprite.visible = visible;
+    if (!visible || !target || target.x === undefined || target.z === undefined) {
+      return;
+    }
+    this.questMarkerBaseY =
+      groundHeightAt(target.x, target.z) + (target.markerHeight ?? 4.5);
+    this.questMarker.sprite.position.set(target.x, this.questMarkerBaseY, target.z);
   }
 
   private snapToStore(): void {
@@ -751,10 +793,8 @@ export class Game {
       npc.nameTag.dispose();
       this.scene.remove(npc.nameTag.sprite);
     }
-    this.nikitaMarker.dispose();
-    this.workshopMarker.dispose();
-    this.scene.remove(this.nikitaMarker.sprite);
-    this.scene.remove(this.workshopMarker.sprite);
+    this.questMarker.dispose();
+    this.scene.remove(this.questMarker.sprite);
     this.sky.dispose();
     this.lighting.dispose();
     this.environment.dispose();

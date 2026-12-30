@@ -15,13 +15,13 @@ import {
   START_ENERGY,
   START_HEALTH,
   START_HUNGER,
+  WORKSHOP_SLEEPS_PER_YEAR,
   WORKSHOP_SNACK_HUNGER,
   WORKSHOP_SNACK_PRICE,
 } from '../data/balance';
 import {
   canBuildOnPlot,
   createBusiness,
-  licenseCost,
   playerMealPrice,
   playerSleepPrice,
   propertyValue,
@@ -41,12 +41,15 @@ import {
 import { WATER_LEVEL, WORLD_BOUNDS } from '../data/world';
 import { isDeepWaterAt, terrainHeightAt } from '../game/world/heightfield';
 import {
-  MARINA_LINES,
   NIKITA_LINES,
   QUEST_STAGE_SECOND_BUSINESS,
   QUEST_STAGE_SPECIALTY,
+  activeQuest,
+  questIdForStage,
+  resolveQuestStage,
   WORKSHOP_LINES,
 } from '../data/quests';
+import { QUEST_LANDMARKS, questTarget } from '../data/questTargets';
 import {
   TUTORIAL_COMPLETE,
   TUTORIAL_START,
@@ -90,28 +93,74 @@ import {
 } from '../systems/economy';
 import {
   chooseWorkshop,
+  completeBridge,
   completeFirstDeal,
+  completeFisherman,
+  completeHandyman,
+  completeLookout,
+  completeMill,
   completeSecondBusiness,
+  completeShepherd,
   completeSpecialty,
   completeTycoon,
   markWorkshopSnack,
   talkToNikita,
   workshopFoodAvailable,
+  type QuestResult,
   type WorkshopChoice,
 } from '../systems/quests';
 import {
+  applyExtension,
+  isPartyFinal,
+  type ExtensionChoice,
+} from '../systems/party';
+import {
   deleteGameRecord,
   loadGameRecord,
+  makeSaveLabel,
   saveGameRecord,
 } from '../systems/save';
 import { computeNearby, sameNearby } from '../systems/interaction';
 import { invalidateLeaderboardCache } from '../systems/leaderboardCache';
+import {
+  buyLicense,
+  claimFreeLicense,
+  marinaAdviceDialogue,
+  marinaDialogue,
+  ownedBusinessCount,
+} from '../systems/licenses';
 import { resolveTutorialStep, sanitizeTutorialStep } from '../systems/tutorial';
-import { formatMoney, monthLabel } from '../utils/format';
+import {
+  canSleepWorkshop,
+  recordWorkshopSleep,
+  sanitizeWorkshopSleep,
+  workshopSleepsLeft,
+} from '../systems/workshopSleep';
+import { formatMoney, plural } from '../utils/format';
 import { resolveQuality } from '../game/scene/quality';
+import { readQuestCardHidden, writeQuestCardHidden } from '../systems/uiPrefs';
 
 const PLAYER_ID = 'player';
 const SETTINGS_KEY = 'valley-of-tycoons-settings';
+
+const NPC_QUEST_LINES: Record<string, string> = {
+  semyon: 'К причалу рыбацкая артель уже подтягивается — заглянем к тебе всем двором!',
+  tikhon: 'Пастухам в город за провизией — самое то; будем знать, куда идти.',
+  fedor: 'Доброе дело затеял. Зайду, посмотрю, как обустроился.',
+};
+
+const NPC_QUEST_COMPLETIONS: Record<string, (player: PlayerState) => QuestResult> = {
+  fisherman: completeFisherman,
+  shepherd: completeShepherd,
+  handyman: completeHandyman,
+};
+
+const LANDMARK_COMPLETIONS: Record<string, (player: PlayerState) => QuestResult> = {
+  bridge: completeBridge,
+  mill: completeMill,
+  lookout: completeLookout,
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 1,
   volume: 0.45,
@@ -225,6 +274,9 @@ export function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
     questStage: 0,
     questFlags: {},
     freeLicense: false,
+    licenses: 0,
+    workshopSleep: { year: 0, count: 0 },
+    questStageId: 'letter',
     freeRoom: false,
     repairDiscount: false,
     workedCycle: null,
@@ -282,14 +334,22 @@ export function hydratePlayer(raw: PlayerState): PlayerState {
     isDeepWaterAt(x, z) ||
     terrainHeightAt(x, z) < WATER_LEVEL + 0.2;
   const rewardedAdCycle = finiteNumber(raw.rewardedAdCycle);
+  const questStage = resolveQuestStage(
+    typeof raw.questStageId === 'string' ? raw.questStageId : undefined,
+    finiteNumber(raw.questStage) ?? 0,
+  );
   return {
     ...base,
     ...raw,
     x: blocked ? SPAWN_POSITION.x : x,
     z: blocked ? SPAWN_POSITION.z : z,
+    questStage,
+    questStageId: questIdForStage(questStage),
     questFlags: raw.questFlags ?? {},
     workedCycle: raw.workedCycle ?? null,
     freeLicense: Boolean(raw.freeLicense),
+    licenses: Math.max(0, Math.trunc(finiteNumber(raw.licenses) ?? 0)),
+    workshopSleep: sanitizeWorkshopSleep(raw.workshopSleep),
     freeRoom: Boolean(raw.freeRoom),
     repairDiscount: Boolean(raw.repairDiscount),
     health: clamp(raw.health ?? START_HEALTH, 1, 100),
@@ -314,14 +374,10 @@ function snapshotOf(state: GameStore): GameSnapshot {
     durationYears: state.durationYears,
     maxCycles: state.maxCycles,
     settings: snapshotSettings,
+    endless: state.endless,
+    partyCompleted: state.partyCompleted,
     savedAt: Date.now(),
   };
-}
-
-function ownedBusinessCount(plots: Record<string, PlotState>): number {
-  return Object.values(plots).filter(
-    (plot) => plot.ownerId === PLAYER_ID && plot.business,
-  ).length;
 }
 
 function ownedPlotCount(plots: Record<string, PlotState>): number {
@@ -346,6 +402,8 @@ export interface GameStore {
   selectedPlotId: string | null;
   summary: MonthSummary | null;
   summaryFinal: boolean;
+  partyCompleted: boolean;
+  endless: boolean;
   settings: Settings;
   saveExists: boolean;
   saveLabel: string;
@@ -354,8 +412,10 @@ export interface GameStore {
   toasts: Toast[];
   adBusy: boolean;
   audioMuted: boolean;
+  questCardHidden: boolean;
 
   setAudioMuted: (muted: boolean) => void;
+  setQuestCardHidden: (hidden: boolean) => void;
   requestRewardedAd: () => Promise<void>;
   completeTutorialStep: () => void;
   notify: (text: string, tone?: Toast['tone']) => void;
@@ -367,6 +427,8 @@ export interface GameStore {
   startNewGame: (options: NewGameOptions) => void;
   continueGame: () => Promise<void>;
   leaveToMenu: () => void;
+  extendParty: (choice: ExtensionChoice) => void;
+  deleteCompletedParty: () => Promise<void>;
 
   advance: (
     dt: number,
@@ -505,7 +567,7 @@ export const useGame = create<GameStore>((set, get) => {
     const step = resolveTutorialStep(player.tutorialStep, {
       questStage: player.questStage,
       ownedPlots: ownedPlotCount(plots),
-      ownedBusinesses: ownedBusinessCount(plots),
+      ownedBusinesses: ownedBusinessCount(plots, PLAYER_ID),
       walked,
     });
     return step === player.tutorialStep ? player : { ...player, tutorialStep: step };
@@ -529,6 +591,8 @@ export const useGame = create<GameStore>((set, get) => {
     selectedPlotId: null,
     summary: null,
     summaryFinal: false,
+    partyCompleted: false,
+    endless: false,
     settings: readSettings(),
     saveExists: false,
     saveLabel: '',
@@ -537,10 +601,16 @@ export const useGame = create<GameStore>((set, get) => {
     toasts: [],
     adBusy: false,
     audioMuted: false,
+    questCardHidden: readQuestCardHidden(),
 
     setAudioMuted: (muted) => {
       if (get().audioMuted === muted) return;
       set({ audioMuted: muted });
+    },
+
+    setQuestCardHidden: (hidden) => {
+      set({ questCardHidden: hidden });
+      writeQuestCardHidden(hidden);
     },
 
     requestRewardedAd: async () => {
@@ -567,7 +637,7 @@ export const useGame = create<GameStore>((set, get) => {
         ) {
           set({ player: applyRewardedAp(current.player, current.cycle) });
           sfx('notify');
-          notify('Награда за рекламу: +1 AP.', 'good');
+          notify('Награда за рекламу: +1 ОД.', 'good');
           persist();
         } else if (result.outcome === 'closed') {
           notify('Реклама закрыта без награды.', 'info');
@@ -613,9 +683,7 @@ export const useGame = create<GameStore>((set, get) => {
       set({
         saveExists: true,
         lastSavedAt: snapshot.savedAt,
-        saveLabel: `${monthLabel(state.cycle)} · ${formatMoney(
-          calculateCapital(state.player.cash, state.plots),
-        )}`,
+        saveLabel: makeSaveLabel(snapshot),
       });
     },
 
@@ -663,6 +731,8 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        partyCompleted: false,
+        endless: false,
         adBusy: false,
         toasts: [],
       });
@@ -685,11 +755,13 @@ export const useGame = create<GameStore>((set, get) => {
       const snapshot = record.snapshot;
       const plots = hydratePlots(snapshot.plots);
       const player = hydratePlayer(snapshot.player);
+      const partyCompleted = Boolean(snapshot.partyCompleted);
+      const endless = Boolean(snapshot.endless);
       resetRuntime();
       set({
         screen: 'game',
         cycle: Math.max(1, snapshot.cycle),
-        cycleTime: clamp(snapshot.time, 0, CYCLE_SECONDS),
+        cycleTime: partyCompleted ? 0 : clamp(snapshot.time, 0, CYCLE_SECONDS),
         durationYears: snapshot.durationYears ?? 2,
         maxCycles:
           snapshot.maxCycles ??
@@ -698,7 +770,7 @@ export const useGame = create<GameStore>((set, get) => {
         plots,
         deathMode: snapshot.deathMode ?? 'soft',
         villageScore: snapshot.villageScore ?? calculateVillageScore(plots),
-        overlay: null,
+        overlay: partyCompleted ? 'finale' : null,
         cutscene: null,
         dialogue: null,
         ambientSpeech: null,
@@ -706,6 +778,8 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        endless,
+        partyCompleted,
         settings: {
           ...(snapshot.settings ? sanitizeSettings(snapshot.settings) : get().settings),
           cutscenes: get().settings.cutscenes,
@@ -717,8 +791,10 @@ export const useGame = create<GameStore>((set, get) => {
         adBusy: false,
         toasts: [],
       });
-      notify('Партия загружена. Продолжайте с того же места.', 'good');
-      sfx('notify');
+      if (!partyCompleted) {
+        notify('Партия загружена. Продолжайте с того же места.', 'good');
+        sfx('notify');
+      }
     },
 
     leaveToMenu: () => {
@@ -736,9 +812,70 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        partyCompleted: false,
+        endless: false,
         adBusy: false,
         toasts: [],
       });
+    },
+
+    extendParty: (choice) => {
+      const state = get();
+      if (state.overlay !== 'finale') return;
+      const next = applyExtension(
+        {
+          cycle: state.cycle,
+          maxCycles: state.maxCycles,
+          durationYears: state.durationYears,
+          endless: state.endless,
+        },
+        choice,
+      );
+      const monthsLeft = Math.max(0, next.maxCycles - state.cycle);
+      set({
+        durationYears: next.durationYears,
+        maxCycles: next.maxCycles,
+        endless: next.endless,
+        cycle: state.cycle + 1,
+        cycleTime: 0,
+        overlay: null,
+        summary: null,
+        summaryFinal: false,
+        partyCompleted: false,
+        nearby: null,
+        selectedPlotId: null,
+      });
+      notify(
+        next.endless
+          ? 'Бессрочная игра: развивайте долину в своём темпе.'
+          : `Партия продолжена: впереди ещё ${monthsLeft} ${plural(monthsLeft, 'месяц', 'месяца', 'месяцев')}.`,
+        'good',
+      );
+      sfx('quest');
+      persist();
+    },
+
+    deleteCompletedParty: async () => {
+      await deleteGameRecord();
+      set({
+        screen: 'menu',
+        overlay: null,
+        cutscene: null,
+        dialogue: null,
+        ambientSpeech: null,
+        nearby: null,
+        selectedPlotId: null,
+        summary: null,
+        summaryFinal: false,
+        partyCompleted: false,
+        endless: false,
+        adBusy: false,
+        saveExists: false,
+        saveLabel: '',
+        lastSavedAt: null,
+        toasts: [],
+      });
+      notify('Сохранение удалено. Долина ждёт новой истории.', 'info');
     },
 
     advance: (dt, pose) => {
@@ -863,6 +1000,27 @@ export const useGame = create<GameStore>((set, get) => {
       if (state.screen !== 'game' || state.overlay !== null) return;
       const npc = AMBIENT_NPC_BY_ID.get(npcId);
       if (!npc) return;
+      const active = activeQuest(state.player.questStage);
+      const target = questTarget(active?.id);
+      if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
+        const completion = NPC_QUEST_COMPLETIONS[active.id]?.(state.player);
+        if (completion?.ok) {
+          set({
+            player: withTutorial(completion.player),
+            ambientSpeech: {
+              npcId,
+              speaker: npc.name,
+              text: NPC_QUEST_LINES[npcId] ?? completion.message,
+              lineIndex: 0,
+            },
+            nearby: state.nearby,
+          });
+          notify(completion.message, 'quest');
+          sfx('quest');
+          persist();
+          return;
+        }
+      }
       const current = state.ambientSpeech;
       const lineIndex =
         current && current.npcId === npcId
@@ -893,6 +1051,38 @@ export const useGame = create<GameStore>((set, get) => {
         if (nearby.npcId) get().talkToAmbientNpc(nearby.npcId);
         return;
       }
+
+      if (nearby.kind === 'landmark' && nearby.landmarkId) {
+        const active = activeQuest(state.player.questStage);
+        const target = questTarget(active?.id);
+        const landmark =
+          QUEST_LANDMARKS[nearby.landmarkId as keyof typeof QUEST_LANDMARKS];
+        if (
+          !active ||
+          target?.kind !== 'landmark' ||
+          target.id !== nearby.landmarkId ||
+          !landmark
+        ) {
+          return;
+        }
+        const completion = LANDMARK_COMPLETIONS[active.id]?.(state.player);
+        if (!completion?.ok) return;
+        sfx('click');
+        set({
+          player: withTutorial(completion.player),
+          overlay: 'dialogue',
+          dialogue: {
+            speaker: landmark.title,
+            lines: [landmark.flavor, completion.message],
+            lineIndex: 0,
+          },
+        });
+        notify(completion.message, 'quest');
+        sfx('quest');
+        persist();
+        return;
+      }
+
       sfx('click');
 
       if (nearby.kind === 'plot' && nearby.plotId) {
@@ -956,11 +1146,7 @@ export const useGame = create<GameStore>((set, get) => {
       if (nearby.kind === 'marina') {
         set({
           overlay: 'dialogue',
-          dialogue: {
-            speaker: 'Марина',
-            lines: MARINA_LINES,
-            lineIndex: 0,
-          },
+          dialogue: marinaDialogue(state.player, state.plots),
         });
         return;
       }
@@ -1016,22 +1202,20 @@ export const useGame = create<GameStore>((set, get) => {
 
     closeOverlay: () => {
       const state = get();
+      if (state.overlay === 'finale') return;
       if (state.overlay === 'map') sfx('map');
+      if (state.overlay === 'summary' && state.summaryFinal) {
+        set({
+          overlay: 'finale',
+          summary: null,
+          summaryFinal: false,
+          nearby: null,
+          dialogue: null,
+          cycleTime: 0,
+        });
+        return;
+      }
       if (state.overlay === 'summary') {
-        if (state.summaryFinal) {
-          void deleteGameRecord();
-          set({
-            screen: 'menu',
-            overlay: null,
-            summary: null,
-            summaryFinal: false,
-            nearby: null,
-            dialogue: null,
-            saveExists: false,
-            saveLabel: '',
-          });
-          return;
-        }
         if (state.adBusy) return;
         const summaryCycle = state.summary?.cycle ?? state.cycle;
         const history = readAdHistory();
@@ -1089,7 +1273,7 @@ export const useGame = create<GameStore>((set, get) => {
     togglePause: () => {
       const state = get();
       if (state.screen !== 'game') return;
-      if (state.overlay === 'summary') return;
+      if (state.overlay === 'summary' || state.overlay === 'finale') return;
       if (state.overlay === 'pause') {
         set({ overlay: null });
         return;
@@ -1150,6 +1334,43 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
 
+      if (choiceId === 'marina-free') {
+        const result = claimFreeLicense(state.player);
+        if (!result.ok) {
+          fail(result.message);
+          return;
+        }
+        set({
+          player: result.player,
+          dialogue: marinaDialogue(result.player, state.plots, result.message),
+        });
+        notify(result.message, 'quest');
+        sfx('quest');
+        persist();
+        return;
+      }
+
+      if (choiceId === 'marina-buy') {
+        const result = buyLicense(state.player, state.plots);
+        if (!result.ok) {
+          fail(result.message);
+          return;
+        }
+        set({
+          player: result.player,
+          dialogue: marinaDialogue(result.player, state.plots, result.message),
+        });
+        notify(result.message, 'good');
+        sfx('cash');
+        persist();
+        return;
+      }
+
+      if (choiceId === 'marina-advice') {
+        set({ dialogue: marinaAdviceDialogue() });
+        return;
+      }
+
       if (choiceId === 'workshop-restore' || choiceId === 'workshop-sell') {
         const choice: WorkshopChoice =
           choiceId === 'workshop-restore' ? 'restore' : 'sell';
@@ -1193,7 +1414,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP. Действия ограничены 2 в месяц.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       if (state.player.cash < def.price) {
@@ -1248,17 +1469,17 @@ export const useGame = create<GameStore>((set, get) => {
         fail(`Для ${businessDef.name.toLowerCase()} нужен участок размера ${businessDef.size} или больше.`);
         return;
       }
-      if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+      if (state.player.licenses < 1) {
+        fail('Нужна лицензия на бизнес. Купите её у Марины на площади.');
         return;
       }
-      const license = licenseCost(
-        ownedBusinessCount(state.plots),
-        state.player.freeLicense,
-      );
-      const total = businessDef.buildCost + license;
+      if (state.player.ap < 1) {
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
+        return;
+      }
+      const total = businessDef.buildCost;
       if (state.player.cash < total) {
-        fail(`Не хватает денег: стройка и лицензия стоят ${formatMoney(total)}.`);
+        fail(`Не хватает денег на стройку: нужно ${formatMoney(total)}.`);
         return;
       }
       const business = createBusiness(type, state.cycle);
@@ -1267,7 +1488,7 @@ export const useGame = create<GameStore>((set, get) => {
         ...state.player,
         cash: state.player.cash - total,
         ap: state.player.ap - 1,
-        freeLicense: false,
+        licenses: Math.max(0, state.player.licenses - 1),
       };
       let questMessage: string | null = null;
       if (player.questStage === QUEST_STAGE_SPECIALTY) {
@@ -1297,7 +1518,7 @@ export const useGame = create<GameStore>((set, get) => {
         set({ player });
       }
       notify(
-        `Стройка началась: ${businessDef.name.toLowerCase()} откроется в следующем месяце.`,
+        `Стройка началась: ${businessDef.name.toLowerCase()} откроется в следующем месяце. Лицензия использована, в запасе осталось: ${player.licenses}.`,
         'good',
       );
       sfx('build');
@@ -1325,7 +1546,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       const cost = upgradeCost(business.type, business.level);
@@ -1343,7 +1564,7 @@ export const useGame = create<GameStore>((set, get) => {
         ...withScore(plots),
       });
       notify(
-        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${business.level + 1}. Потрачено ${formatMoney(cost)} и 1 AP.`,
+        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${business.level + 1}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
         'good',
       );
       sfx('upgrade');
@@ -1363,7 +1584,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       const cost = repairCost(
@@ -1384,7 +1605,7 @@ export const useGame = create<GameStore>((set, get) => {
         player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
         ...withScore(plots),
       });
-      notify(`Ремонт завершён: состояние 100%, потрачено ${formatMoney(cost)} и 1 AP.`, 'good');
+      notify(`Ремонт завершён: состояние 100%, потрачено ${formatMoney(cost)} и 1 ОД.`, 'good');
       sfx('repair');
       persist();
     },
@@ -1510,7 +1731,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       const plots = updateBusiness(plotId, (item) => ({
@@ -1534,7 +1755,7 @@ export const useGame = create<GameStore>((set, get) => {
 
     takeNpcJob: () => {
       const state = get();
-      if (ownedBusinessCount(state.plots) > 0) {
+      if (ownedBusinessCount(state.plots, PLAYER_ID) > 0) {
         fail('Подработка у NPC доступна только без своего бизнеса.');
         return;
       }
@@ -1543,7 +1764,7 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
       if (state.player.ap < 1) {
-        fail('Нужен 1 AP.');
+        fail('Нужен 1 ОД: очки действий восстанавливаются в следующем месяце.');
         return;
       }
       set({
@@ -1716,8 +1937,27 @@ export const useGame = create<GameStore>((set, get) => {
         fail('В мастерской негде спать.');
         return;
       }
+      const left = workshopSleepsLeft(state.player.workshopSleep, state.cycle);
+      if (!canSleepWorkshop(state.player.workshopSleep, state.cycle)) {
+        fail(
+          `В этом году лимит ${WORKSHOP_SLEEPS_PER_YEAR} ночёвки в мастерской исчерпан. Переночуйте в отеле или ждите следующий год.`,
+        );
+        return;
+      }
       const energy = clamp(state.player.energy + 60, 0, 100);
-      notify('Сон в мастерской: энергия +60.', 'good');
+      set({
+        player: {
+          ...state.player,
+          workshopSleep: recordWorkshopSleep(
+            state.player.workshopSleep,
+            state.cycle,
+          ),
+        },
+      });
+      notify(
+        `Сон в мастерской: энергия +60. Бесплатных ночёвок в этом году осталось: ${left - 1} из ${WORKSHOP_SLEEPS_PER_YEAR}.`,
+        'good',
+      );
       sfx('sleep');
       if (state.settings.cutscenes) {
         presentCutscene(makeSleepCutscene('workshop', energy));
@@ -1780,7 +2020,12 @@ export const useGame = create<GameStore>((set, get) => {
           calculateCapital(player.cash, result.plots),
         );
       }
-      const final = state.cycle >= state.maxCycles;
+      const final = isPartyFinal({
+        cycle: state.cycle,
+        maxCycles: state.maxCycles,
+        durationYears: state.durationYears,
+        endless: state.endless,
+      });
       set({
         cycle: final ? state.cycle : state.cycle + 1,
         cycleTime: 0,
@@ -1789,6 +2034,7 @@ export const useGame = create<GameStore>((set, get) => {
         villageScore: result.villageScore,
         summary,
         summaryFinal: final,
+        partyCompleted: final ? true : state.partyCompleted,
         overlay: 'summary',
         cutscene: null,
         dialogue: null,

@@ -174,11 +174,38 @@ try {
   await clearToasts(page);
   await shot(page, '05-plot-purchase');
 
-  await page.getByRole('button', { name: 'Купить участок · 1 AP' }).click();
+  await page.getByRole('button', { name: 'Купить участок · 1 ОД' }).click();
   await page.getByRole('button', { name: 'Подтвердить покупку' }).click();
   await page.waitForSelector('.build-grid');
   await clearToasts(page);
   await shot(page, '06-build-options');
+
+  // 1.1: бесплатную лицензию за «Первую сделку» выдаёт Марина на площади.
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().closeOverlay();
+    window.__VALLEY_GAME__.getState().setNearby({ kind: 'marina' });
+    window.__VALLEY_GAME__.getState().interact();
+    let guard = 0;
+    while (guard < 20) {
+      const current = window.__VALLEY_GAME__.getState();
+      if (
+        !current.dialogue ||
+        current.dialogue.lineIndex >= current.dialogue.lines.length - 1
+      ) {
+        break;
+      }
+      current.advanceDialogue();
+      guard += 1;
+    }
+  });
+  await page
+    .getByRole('button', { name: 'Получить бесплатную лицензию' })
+    .click();
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().closeOverlay();
+    window.__VALLEY_GAME__.getState().inspectPlot('p0');
+  });
+  await page.waitForSelector('.build-grid');
 
   await page.getByRole('button', { name: 'Строить · $2 000' }).click();
   await page.waitForTimeout(400);
@@ -346,6 +373,27 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
 
+  // 23. Финал партии (1.1): сводка последнего месяца → экран «Партия завершена».
+  await page.evaluate(() => {
+    const store = window.__VALLEY_GAME__;
+    const current = store.getState();
+    store.setState({
+      cycle: current.maxCycles,
+      cycleTime: 0,
+      overlay: null,
+      summary: null,
+    });
+    store.getState().finishMonth(true, 100);
+  });
+  await page.getByRole('button', { name: 'К итогам партии' }).click();
+  await page.waitForSelector('.finale-panel');
+  await clearToasts(page);
+  await shot(page, '23-finale');
+  await page.evaluate(() => {
+    window.__VALLEY_GAME__.getState().extendParty('endless');
+  });
+  await page.waitForTimeout(400);
+
   await page.evaluate(() => {
     const state = window.__VALLEY_GAME__.getState();
     state.closeOverlay();
@@ -357,7 +405,7 @@ try {
 
   const state = await gameState(page);
   console.log(
-    `Готово. Снимков: 22 · цикл ${state.cycle} · наличные $${state.player.cash}`,
+    `Готово. Снимков: 23 · цикл ${state.cycle} · наличные $${state.player.cash}`,
   );
   await browser.close();
 } finally {

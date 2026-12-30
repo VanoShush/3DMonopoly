@@ -67,7 +67,7 @@ const SEEDS: PlotSeed[] = [
   { x: -34, z: -128, size: 'L', district: 'meadow', rotation: 10 },
 
   // Расширение 3A: свободные карманы вдоль существующих улиц.
-  { x: -5, z: -30, size: 'M', district: 'center', rotation: 0, zone: 'expansion' },
+  { x: -5, z: -30, size: 'M', district: 'center', rotation: 180, zone: 'expansion' },
   { x: -20, z: -89, size: 'S', district: 'center', rotation: 0, zone: 'expansion' },
   { x: 98, z: 37, size: 'L', district: 'river', rotation: -15, zone: 'expansion' },
   { x: 62, z: -123, size: 'S', district: 'river', rotation: -15, zone: 'expansion' },

@@ -92,7 +92,7 @@ test.describe('Сценки и панель бизнеса 1.0', () => {
 
     const upgrade = panel.getByRole('button', { name: /Улучшить до уровня 2/ });
     await expect(upgrade).toBeDisabled();
-    await expect(panel.getByText(/Нужно 1 AP/).first()).toBeVisible();
+    await expect(panel.getByText(/Не хватает ОД/).first()).toBeVisible();
 
     await panel.getByRole('button', { name: /Нанять сотрудника/ }).click();
     await expect(

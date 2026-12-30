@@ -397,19 +397,19 @@
 <circle cx="600.7" cy="-19.3" r="17" fill="#edf4df" fill-opacity="0.8"/>
 <text x="600.7" y="-20.3" font-size="15.5" font-weight="800" fill="#253a20" text-anchor="middle">30</text>
 <text x="600.7" y="-7.3" font-size="9.5" font-weight="600" fill="#39512f" text-anchor="middle">L · 10°</text>
-<polygon points="752.3,669.0 900.1,669.0 900.1,816.8 752.3,816.8" fill="#f0e8c6" fill-opacity="0.8" stroke="#38522d" stroke-width="1.8"/>
-<line x1="784.8" y1="817.9" x2="867.6" y2="817.9" stroke="#2f7d55" stroke-width="4" stroke-linecap="round"/>
-<line x1="826.2" y1="742.9" x2="826.2" y2="835.4" stroke="#2f7d55" stroke-width="1.7" stroke-dasharray="3 3"/>
-<circle cx="826.2" cy="835.4" r="2.7" fill="#2f7d55"/>
-<line x1="761.7" y1="674.4" x2="890.8" y2="674.4" stroke="#7b5233" stroke-width="3" stroke-linecap="round"/>
-<circle cx="761.7" cy="674.4" r="1.9" fill="#5f3d24"/>
-<circle cx="793.9" cy="674.4" r="1.9" fill="#5f3d24"/>
-<circle cx="826.2" cy="674.4" r="1.9" fill="#5f3d24"/>
-<circle cx="858.5" cy="674.4" r="1.9" fill="#5f3d24"/>
-<circle cx="890.8" cy="674.4" r="1.9" fill="#5f3d24"/>
+<polygon points="900.1,816.8 752.3,816.8 752.3,669.0 900.1,669.0" fill="#f0e8c6" fill-opacity="0.8" stroke="#38522d" stroke-width="1.8"/>
+<line x1="867.6" y1="667.8" x2="784.8" y2="667.8" stroke="#2f7d55" stroke-width="4" stroke-linecap="round"/>
+<line x1="826.2" y1="742.9" x2="826.2" y2="650.3" stroke="#2f7d55" stroke-width="1.7" stroke-dasharray="3 3"/>
+<circle cx="826.2" cy="650.3" r="2.7" fill="#2f7d55"/>
+<line x1="890.8" y1="811.3" x2="761.7" y2="811.3" stroke="#7b5233" stroke-width="3" stroke-linecap="round"/>
+<circle cx="890.8" cy="811.3" r="1.9" fill="#5f3d24"/>
+<circle cx="858.5" cy="811.3" r="1.9" fill="#5f3d24"/>
+<circle cx="826.2" cy="811.3" r="1.9" fill="#5f3d24"/>
+<circle cx="793.9" cy="811.3" r="1.9" fill="#5f3d24"/>
+<circle cx="761.7" cy="811.3" r="1.9" fill="#5f3d24"/>
 <circle cx="826.2" cy="742.9" r="17" fill="#f6efd9" fill-opacity="0.8"/>
 <text x="826.2" y="741.9" font-size="15.5" font-weight="800" fill="#253a20" text-anchor="middle">31</text>
-<text x="826.2" y="754.9" font-size="9.5" font-weight="600" fill="#39512f" text-anchor="middle">M · 0°</text>
+<text x="826.2" y="754.9" font-size="9.5" font-weight="600" fill="#39512f" text-anchor="middle">M · 180°</text>
 <polygon points="647.3,221.8 771.8,221.8 771.8,346.2 647.3,346.2" fill="#f0e8c6" fill-opacity="0.8" stroke="#38522d" stroke-width="1.8"/>
 <line x1="674.7" y1="347.4" x2="744.4" y2="347.4" stroke="#2f7d55" stroke-width="4" stroke-linecap="round"/>
 <line x1="709.6" y1="284.0" x2="709.6" y2="364.9" stroke="#2f7d55" stroke-width="1.7" stroke-dasharray="3 3"/>

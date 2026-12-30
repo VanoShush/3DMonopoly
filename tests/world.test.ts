@@ -141,7 +141,7 @@ const FIRST_THIRTY: LayoutRow[] = [
 ];
 
 const NEW_TEN: LayoutRow[] = [
-  { id: 'p30', x: -5, z: -30, size: 'M', district: 'center', rotation: 0, price: 750 },
+  { id: 'p30', x: -5, z: -30, size: 'M', district: 'center', rotation: 180, price: 750 },
   { id: 'p31', x: -20, z: -89, size: 'S', district: 'center', rotation: 0, price: 500 },
   { id: 'p32', x: 98, z: 37, size: 'L', district: 'river', rotation: -15, price: 1100 },
   { id: 'p33', x: 62, z: -123, size: 'S', district: 'river', rotation: -15, price: 500 },
@@ -398,5 +398,17 @@ describe('раскладка мира', () => {
     expect(rawTerrainHeight(cx + RIVER.width / 2 + 8, cz)).toBeGreaterThan(
       WATER_LEVEL,
     );
+  });
+
+  it('центральные участки смотрят фасадом к площади', () => {
+    for (const id of ['p2', 'p3', 'p30', 'p31']) {
+      const plot = PLOT_DEFS.find((item) => item.id === id)!;
+      const front = { x: Math.sin(plot.rotation), z: Math.cos(plot.rotation) };
+      const toSquare = { x: SQUARE.x - plot.x, z: SQUARE.z - plot.z };
+      const length = Math.hypot(toSquare.x, toSquare.z);
+      const dot =
+        (front.x * toSquare.x + front.z * toSquare.z) / length;
+      expect(dot, `${id} смотрит мимо площади`).toBeGreaterThan(0.8);
+    }
   });
 });

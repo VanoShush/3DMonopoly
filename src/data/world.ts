@@ -75,6 +75,9 @@ export const BRIDGE = {
   ramp: 7,
 };
 
+export const WINDMILL_POSITION = { x: -112, z: 20 };
+export const VIEWPOINT_POSITION = { x: -118, z: -66 };
+
 export const ROADS: RoadDef[] = [
   {
     id: 'main',

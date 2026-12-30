@@ -145,6 +145,8 @@ export const SLEEP = {
   playerHotel: { label: 'Отель игрока', price: 60, energy: 100 },
 };
 
+export const WORKSHOP_SLEEPS_PER_YEAR = 2;
+
 export const CLINIC_PRICE = 50;
 export const CLINIC_HEAL = 50;
 export const NPC_SNACK_PRICE = 25;
@@ -179,6 +181,12 @@ export const QUEST_REWARDS = {
   workshopRestoreCost: 300,
   workshopSell: 800,
   specialty: 1200,
+  bridge: 350,
+  fisherman: 400,
+  shepherd: 400,
+  mill: 400,
+  lookout: 450,
+  handyman: 350,
   secondBusiness: 1500,
   tycoon: 2500,
 };
