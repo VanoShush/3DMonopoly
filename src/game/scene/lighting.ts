@@ -54,7 +54,7 @@ export class Lighting {
    * (обычно игрок). Небольшой охват даёт плотные мягкие тени деревьев и
    * персонажей на дороге вместо грубой карты на всю долину.
    */
-  update(t: number, focusX = 0, focusZ = -30): void {
+  update(t: number, focusX = 0, focusZ = -30, dim = false): void {
     const altitude = sunAltitude(t);
     const day = daylight(t);
     const angle = (t + 0.08) * Math.PI * 2;
@@ -81,6 +81,16 @@ export class Lighting {
     );
 
     this.ambient.intensity = 0.08 + day * 0.18;
+
+    if (dim) {
+      // Диорама спальни: глобальный свет почти погашен, работают только
+      // локальные источники комнаты.
+      this.sun.intensity = 0;
+      this.hemi.intensity = 0.04;
+      this.hemi.color.setHex(0x33415c);
+      this.hemi.groundColor.setHex(0x1a2030);
+      this.ambient.intensity = 0.02;
+    }
   }
 
   setShadowMapSize(size: number): void {
