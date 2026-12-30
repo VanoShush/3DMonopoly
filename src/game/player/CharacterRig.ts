@@ -29,6 +29,59 @@ export interface CharacterRigOptions {
   pants?: number;
 }
 
+export type StagePoseName = 'sit' | 'drink' | 'eat' | 'lie';
+
+export interface StagePose {
+  kind: StagePoseName;
+  /** Сидя за высоким столиком: руки лежат выше. */
+  high?: boolean;
+}
+
+interface StageTarget {
+  rootY: number;
+  rootZ: number;
+  poseX: number;
+  torsoX: number;
+  headX: number;
+  armLX: number;
+  armLZ: number;
+  armRX: number;
+  armRZ: number;
+  legLX: number;
+  legRX: number;
+}
+
+const STAGE_POSES: Record<StagePoseName, StageTarget> = {
+  sit: {
+    rootY: -0.29, rootZ: -0.05, poseX: 0, torsoX: 0.05, headX: 0.04,
+    armLX: -1.08, armLZ: 0.16, armRX: -1.12, armRZ: -0.16,
+    legLX: -1.25, legRX: -1.25,
+  },
+  drink: {
+    rootY: -0.29, rootZ: -0.05, poseX: 0, torsoX: 0.02, headX: -0.1,
+    armLX: -1.05, armLZ: 0.16, armRX: -2.35, armRZ: -0.3,
+    legLX: -1.25, legRX: -1.25,
+  },
+  eat: {
+    rootY: -0.29, rootZ: -0.05, poseX: 0, torsoX: 0.05, headX: 0.08,
+    armLX: -1.05, armLZ: 0.16, armRX: -2.05, armRZ: -0.24,
+    legLX: -1.25, legRX: -1.25,
+  },
+  lie: {
+    rootY: 0.3, rootZ: -0.05, poseX: -Math.PI * 0.5, torsoX: 0, headX: 0,
+    armLX: -0.15, armLZ: -0.03, armRX: 0.15, armRZ: 0.03,
+    legLX: 0.05, legRX: -0.05,
+  },
+};
+
+const SIT_HIGH_ARMS = { armLX: -1.62, armRX: -1.72 };
+
+function stageTarget(pose: StagePose): StageTarget {
+  const base = STAGE_POSES[pose.kind];
+  if (pose.high && pose.kind === 'sit') return { ...base, ...SIT_HIGH_ARMS };
+  return base;
+}
+
 function coloredPart(
   geometry: BufferGeometry,
   color: number,
@@ -100,6 +153,7 @@ export class CharacterRig {
   private readonly legLeft = new Group();
   private readonly legRight = new Group();
   readonly torchAnchor = new Group();
+  readonly handAnchor = new Group();
   private readonly material: MeshToonMaterial;
   private phase = 0;
   private lie = false;
@@ -107,6 +161,9 @@ export class CharacterRig {
   private idleTime = 0;
   private holdTorch = false;
   private torchAmount = 0;
+  private stagePose: StagePose | null = null;
+  private stageBlend = 0;
+  private stageTargetState: StageTarget = STAGE_POSES.sit;
 
   constructor(options: CharacterRigOptions) {
     const female = options.character === 'female';
@@ -353,6 +410,9 @@ export class CharacterRig {
     this.torchAnchor.position.set(0, -0.61, 0.14);
     this.armRight.add(this.torchAnchor);
 
+    this.handAnchor.position.set(0, -0.62, 0.1);
+    this.armRight.add(this.handAnchor);
+
     // Ноги: штанина и ботинок.
     const legParts: BufferGeometry[] = [
       coloredPart(new RoundedBoxGeometry(0.2, 0.56, 0.22, 2, 0.07), pants, 0, -0.3, 0),
@@ -380,6 +440,11 @@ export class CharacterRig {
     this.holdTorch = hold;
   }
 
+  setStagePose(pose: StagePose | null): void {
+    this.stagePose = pose;
+    if (pose) this.stageTargetState = stageTarget(pose);
+  }
+
   update(dt: number, speed: number, running: boolean): void {
     this.idleTime += dt;
     const targetLie = this.lie ? 1 : 0;
@@ -393,10 +458,11 @@ export class CharacterRig {
       this.armRight.rotation.x = MathUtils.damp(this.armRight.rotation.x, 0.15, 8, dt);
       this.legLeft.rotation.x = MathUtils.damp(this.legLeft.rotation.x, 0.05, 8, dt);
       this.legRight.rotation.x = MathUtils.damp(this.legRight.rotation.x, -0.05, 8, dt);
-      return;
-    }
-
-    if (speed > 0.15) {
+      this.torso.rotation.x = MathUtils.damp(this.torso.rotation.x, 0, 8, dt);
+      this.head.rotation.x = MathUtils.damp(this.head.rotation.x, 0, 8, dt);
+      this.armLeft.rotation.z = MathUtils.damp(this.armLeft.rotation.z, -0.03, 8, dt);
+      this.armRight.rotation.z = MathUtils.damp(this.armRight.rotation.z, 0.03, 8, dt);
+    } else if (speed > 0.15) {
       const frequency = running ? 11.5 : 7.2;
       this.phase += dt * frequency * Math.min(1.5, 0.65 + speed / 6);
       const amplitude = running ? 0.82 : 0.52;
@@ -407,6 +473,8 @@ export class CharacterRig {
       this.torso.position.y = 1.18 + Math.abs(Math.sin(this.phase)) * 0.035;
       this.torso.rotation.x = running ? 0.13 : 0.035;
       this.head.rotation.x = running ? -0.08 : 0;
+      this.armLeft.rotation.z = MathUtils.damp(this.armLeft.rotation.z, -0.03, 5, dt);
+      this.armRight.rotation.z = MathUtils.damp(this.armRight.rotation.z, 0.03, 5, dt);
     } else {
       const breath = Math.sin(this.idleTime * 1.8) * 0.5 + 0.5;
       this.legLeft.rotation.x = MathUtils.damp(this.legLeft.rotation.x, 0, 8, dt);
@@ -415,20 +483,11 @@ export class CharacterRig {
       this.armRight.rotation.x = MathUtils.damp(this.armRight.rotation.x, -0.02, 6, dt);
       this.torso.position.y = 1.18 + breath * 0.012;
       this.torso.rotation.x = MathUtils.damp(this.torso.rotation.x, 0, 6, dt);
+      this.head.rotation.x = MathUtils.damp(this.head.rotation.x, 0, 6, dt);
       this.head.rotation.y = Math.sin(this.idleTime * 0.5) * 0.06;
+      this.armLeft.rotation.z = MathUtils.damp(this.armLeft.rotation.z, -0.03, 5, dt);
+      this.armRight.rotation.z = MathUtils.damp(this.armRight.rotation.z, 0.03, 5, dt);
     }
-    this.armLeft.rotation.z = MathUtils.damp(
-      this.armLeft.rotation.z,
-      -0.03,
-      5,
-      dt,
-    );
-    this.armRight.rotation.z = MathUtils.damp(
-      this.armRight.rotation.z,
-      0.03,
-      5,
-      dt,
-    );
 
     this.torchAmount = MathUtils.damp(
       this.torchAmount,
@@ -449,6 +508,26 @@ export class CharacterRig {
         this.torchAmount,
       );
     }
+
+    // Сценическая поза (еда, сон) плавно перекрывает обычную анимацию.
+    this.stageBlend = MathUtils.damp(this.stageBlend, this.stagePose ? 1 : 0, 8, dt);
+    if (this.stageBlend > 0.001) {
+      const t = this.stageTargetState;
+      const k = this.stageBlend;
+      this.poseRoot.rotation.x = MathUtils.lerp(this.poseRoot.rotation.x, t.poseX, k);
+      this.poseRoot.position.y = MathUtils.lerp(this.poseRoot.position.y, t.rootY, k);
+      this.poseRoot.position.z = MathUtils.lerp(this.poseRoot.position.z, t.rootZ, k);
+      this.torso.rotation.x = MathUtils.lerp(this.torso.rotation.x, t.torsoX, k);
+      this.head.rotation.x = MathUtils.lerp(this.head.rotation.x, t.headX, k);
+      this.head.rotation.y = MathUtils.lerp(this.head.rotation.y, 0, k);
+      this.armLeft.rotation.x = MathUtils.lerp(this.armLeft.rotation.x, t.armLX, k);
+      this.armLeft.rotation.z = MathUtils.lerp(this.armLeft.rotation.z, t.armLZ, k);
+      this.armRight.rotation.x = MathUtils.lerp(this.armRight.rotation.x, t.armRX, k);
+      this.armRight.rotation.z = MathUtils.lerp(this.armRight.rotation.z, t.armRZ, k);
+      this.legLeft.rotation.x = MathUtils.lerp(this.legLeft.rotation.x, t.legLX, k);
+      this.legRight.rotation.x = MathUtils.lerp(this.legRight.rotation.x, t.legRX, k);
+    }
+
     // Компенсируем поворот руки, чтобы факел оставался вертикальным.
     this.torchAnchor.rotation.x = -this.armRight.rotation.x;
     this.torchAnchor.rotation.z = -this.armRight.rotation.z;
