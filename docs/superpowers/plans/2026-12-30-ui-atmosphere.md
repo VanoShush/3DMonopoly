@@ -62,7 +62,7 @@
 - Использует: `activeBusinessTypes(plots, ownerId)`, `synergyForBusiness(type, activeTypes)`, `businessMonthlyResult(plotDef, business, villageScore, synergyMultiplier)` из `src/systems/economy.ts`; `makeBusiness`, `makeOwnedPlot`, `makeTestPlayer`, `makeFreePlot` из `tests/fixtures.ts`.
 - Даёт: `forecastBusiness(plotDef, business, plots, villageScore, ownerId, override?) → BusinessMonthlyResult | null`; `projectBusinessAtFullLoad(plotDef, type, villageScore, activeTypes, setupCost) → BuildProjection`.
 
-- [ ] **Step 1: Написать падающий тест** `tests/forecast.test.ts`:
+- [x] **Step 1: Написать падающий тест** `tests/forecast.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -239,12 +239,12 @@ describe('projectBusinessAtFullLoad', () => {
 });
 ```
 
-- [ ] **Step 2: Запустить тест и убедиться, что он падает**
+- [x] **Step 2: Запустить тест и убедиться, что он падает**
 
 Run: `npx vitest run tests/forecast.test.ts`
 Expected: FAIL — `forecastBusiness is not a function` / `projectBusinessAtFullLoad is not a function`.
 
-- [ ] **Step 3: Реализовать функции в `src/systems/economy.ts`** (вставить после `businessMonthlyResult`):
+- [x] **Step 3: Реализовать функции в `src/systems/economy.ts`** (вставить после `businessMonthlyResult`):
 
 ```ts
 /**
@@ -325,12 +325,12 @@ export function projectBusinessAtFullLoad(
 }
 ```
 
-- [ ] **Step 4: Запустить тест и убедиться, что он проходит**
+- [x] **Step 4: Запустить тест и убедиться, что он проходит**
 
 Run: `npx vitest run tests/forecast.test.ts`
 Expected: PASS (8 тестов).
 
-- [ ] **Step 5: Коммит**
+- [x] **Step 5: Коммит**
 
 ```bash
 git add src/systems/economy.ts tests/forecast.test.ts
@@ -351,7 +351,7 @@ git commit -m "feat: add business forecast helpers"
 - Использует: `NEED_RATES` из `src/data/balance`, `formatMoney` из `src/utils/format`, типы `BusinessState`, `BusinessType`, `PriceLevel`.
 - Даёт: `businessStatus`, `businessStatusLabel`, `businessStatusHeading`, `businessStatusPhrase`, `conditionInfo`, `conditionSummary`, `PRICE_OPTIONS`, `priceOption`, `lastMonthSummary`, `lowNeedsWarning`, `BUILD_LEAD`; `synergyCopy(type, activeTypes)` с прежней сигнатурой `SynergyCopy | null`.
 
-- [ ] **Step 1: Написать падающие тесты** `tests/businessCopy.test.ts`:
+- [x] **Step 1: Написать падающие тесты** `tests/businessCopy.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -437,12 +437,12 @@ describe('businessCopy: цены, отчёт, предупреждения, ст
 });
 ```
 
-- [ ] **Step 2: Запустить тесты и убедиться, что они падают**
+- [x] **Step 2: Запустить тесты и убедиться, что они падают**
 
 Run: `npx vitest run tests/businessCopy.test.ts tests/synergy.test.ts`
 Expected: FAIL — модуль `../src/ui/businessCopy` не найден; тесты синергии падают на старых строках.
 
-- [ ] **Step 3: Создать `src/ui/businessCopy.ts`:**
+- [x] **Step 3: Создать `src/ui/businessCopy.ts`:**
 
 ```ts
 import { NEED_RATES } from '../data/balance';
@@ -583,7 +583,7 @@ export const BUILD_LEAD: Record<BusinessType, string> = {
 };
 ```
 
-- [ ] **Step 4: Заменить `src/ui/synergyText.ts` целиком:**
+- [x] **Step 4: Заменить `src/ui/synergyText.ts` целиком:**
 
 ```ts
 import { BUSINESS_DEFS } from '../data/balance';
@@ -691,7 +691,7 @@ export function supportBonusState(
 }
 ```
 
-- [ ] **Step 5: Обновить `tests/synergy.test.ts`** под новые строки:
+- [x] **Step 5: Обновить `tests/synergy.test.ts`** под новые строки:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -751,12 +751,12 @@ describe('тексты бонуса от партнёра', () => {
 });
 ```
 
-- [ ] **Step 6: Запустить тесты**
+- [x] **Step 6: Запустить тесты**
 
 Run: `npx vitest run tests/businessCopy.test.ts tests/synergy.test.ts`
 Expected: PASS (8 тестов).
 
-- [ ] **Step 7: Коммит**
+- [x] **Step 7: Коммит**
 
 ```bash
 git add src/ui/businessCopy.ts src/ui/synergyText.ts tests/businessCopy.test.ts tests/synergy.test.ts
@@ -774,7 +774,7 @@ git commit -m "feat: add human business copy helpers"
 - Использует: существующие `notify(text, tone)`, `formatMoney`, `BUSINESS_DEFS`.
 - Даёт: те же действия с обновлёнными текстами тостов; сигнатуры и эффекты не меняются.
 
-- [ ] **Step 1: Заменить тексты уведомлений** (точные пары «было → стало»):
+- [x] **Step 1: Заменить тексты уведомлений** (точные пары «было → стало»):
 
 1. `buyPlot`:
 ```ts
@@ -886,12 +886,12 @@ notify('Смена отработана: +$150 и +10% к выручке биз�
 notify('Смена отработана: +$150 в карман и +10% к выручке бизнеса в этом месяце.', 'good');
 ```
 
-- [ ] **Step 2: Прогнать юнит-тесты и типы**
+- [x] **Step 2: Прогнать юнит-тесты и типы**
 
 Run: `npx tsc --noEmit && npm test`
 Expected: без ошибок (существующие тесты не проверяют эти строки; если какой-то проверяет — обновить ожидание на новую строку).
 
-- [ ] **Step 3: Коммит**
+- [x] **Step 3: Коммит**
 
 ```bash
 git add src/store/gameStore.ts
@@ -911,7 +911,7 @@ git commit -m "feat: humanize business notifications"
 - Использует: `forecastBusiness` (Task 1), `businessCopy` и `synergyCopy` (Task 2), действия стора `upgradeBusiness`, `repairBusiness`, `toggleEmployee`, `toggleOpen`, `changePrice`, `workAtBusiness`, `eatAtCafe`, `sleepAtHotel`, `sellToBank`.
 - Даёт: `BusinessPanel({ plotId })`; в разметке — `data-testid` не нужны, e2e ищет по текстам и ролям. Ключевые тексты: «Прогноз на конец месяца», «Бонус от партнёра», «Развитие», «Команда и режим», «Цены для гостей», «Продажа банку», «Стройка идёт» / «Бизнес открыт» / «Бизнес закрыт» (заголовок `h3`).
 
-- [ ] **Step 1: Заменить `src/ui/BusinessPanel.tsx` целиком:**
+- [x] **Step 1: Заменить `src/ui/BusinessPanel.tsx` целиком:**
 
 ```tsx
 import { useState } from 'react';
@@ -1484,7 +1484,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
 }
 ```
 
-- [ ] **Step 2: Заменить `src/ui/PlotPanel.tsx` целиком** (заголовок с названием бизнеса, `wide` для бизнеса, обновлённый текст покупки):
+- [x] **Step 2: Заменить `src/ui/PlotPanel.tsx` целиком** (заголовок с названием бизнеса, `wide` для бизнеса, обновлённый текст покупки):
 
 ```tsx
 import { useState } from 'react';
@@ -1604,7 +1604,7 @@ export function PlotPanel() {
 }
 ```
 
-- [ ] **Step 3: Дописать CSS панели бизнеса в конец `src/styles.css`:**
+- [x] **Step 3: Дописать CSS панели бизнеса в конец `src/styles.css`:**
 
 ```css
 /* ===== 1.0: панель бизнеса ===== */
@@ -2035,12 +2035,12 @@ export function PlotPanel() {
 }
 ```
 
-- [ ] **Step 4: Проверить типы, тесты и сборку**
+- [x] **Step 4: Проверить типы, тесты и сборку**
 
 Run: `npx tsc --noEmit && npm test`
 Expected: чисто, все юнит-тесты зелёные.
 
-- [ ] **Step 5: Визуальная проверка (обязательно)**
+- [x] **Step 5: Визуальная проверка (обязательно)**
 
 Запустить `npm run dev`, открыть игру, через консоль браузера выполнить:
 ```js
@@ -2053,7 +2053,7 @@ window.__VALLEY_GAME__.getState().inspectPlot('p0');
 ```
 Убедиться: две колонки, слева крупный прогноз, плитки и «Бонус от партнёра», справа действия с причинами и прогнозами, цены с прогнозом, блок «Для себя», внизу «Продажа банку»; ничего не вылезает за пределы панели при 1440×900 и 1280×720. Если нужно — поправить отступы в CSS.
 
-- [ ] **Step 6: Коммит**
+- [x] **Step 6: Коммит**
 
 ```bash
 git add src/ui/BusinessPanel.tsx src/ui/PlotPanel.tsx src/styles.css
@@ -2072,7 +2072,7 @@ git commit -m "feat: redesign business management panel"
 - Использует: `projectBusinessAtFullLoad` (Task 1), `BUILD_LEAD`, `supportBonusState`, `synergyCopy` (Task 2), `plural` из `src/utils/format.ts`.
 - Даёт: кнопки с прежними доступными именами: «Строить · $…», «Перекус», «Обед», «Снять комнату и лечь спать», «Переночевать в мастерской», «Чай с бутербродом», «Закрыть» (крестик оверлея).
 
-- [ ] **Step 1: Заменить `src/ui/BuildPanel.tsx` целиком:**
+- [x] **Step 1: Заменить `src/ui/BuildPanel.tsx` целиком:**
 
 ```tsx
 import { BUSINESS_LIST } from '../data/balance';
@@ -2226,7 +2226,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
 }
 ```
 
-- [ ] **Step 2: Заменить `src/ui/CafePanel.tsx` целиком:**
+- [x] **Step 2: Заменить `src/ui/CafePanel.tsx` целиком:**
 
 ```tsx
 import {
@@ -2339,7 +2339,7 @@ export function CafePanel() {
 }
 ```
 
-- [ ] **Step 3: Заменить `src/ui/HotelPanel.tsx` целиком:**
+- [x] **Step 3: Заменить `src/ui/HotelPanel.tsx` целиком:**
 
 ```tsx
 import { AP_PER_CYCLE, NPC_HOTEL_PRICE } from '../data/balance';
@@ -2427,7 +2427,7 @@ export function HotelPanel() {
 }
 ```
 
-- [ ] **Step 4: Заменить `src/ui/WorkshopPanel.tsx` целиком:**
+- [x] **Step 4: Заменить `src/ui/WorkshopPanel.tsx` целиком:**
 
 ```tsx
 import {
@@ -2539,7 +2539,7 @@ export function WorkshopPanel() {
 }
 ```
 
-- [ ] **Step 5: Дописать CSS в конец `src/styles.css`:**
+- [x] **Step 5: Дописать CSS в конец `src/styles.css`:**
 
 ```css
 /* ===== 1.0: стройка и услуги ===== */
@@ -2615,12 +2615,12 @@ export function WorkshopPanel() {
 }
 ```
 
-- [ ] **Step 6: Проверки**
+- [x] **Step 6: Проверки**
 
 Run: `npx tsc --noEmit && npm test`
 Expected: чисто, тесты зелёные. В dev-режиме открыть `BuildPanel` (пустой свой участок) и панели кафе/отеля/мастерской: карточки читаемы, кнопки с прежними названиями, причины видны.
 
-- [ ] **Step 7: Коммит**
+- [x] **Step 7: Коммит**
 
 ```bash
 git add src/ui/BuildPanel.tsx src/ui/CafePanel.tsx src/ui/HotelPanel.tsx src/ui/WorkshopPanel.tsx src/styles.css
@@ -2643,7 +2643,7 @@ git commit -m "feat: refresh build and service panels"
 - Использует: `sanitizeSettings`, `DEFAULT_SETTINGS`, `updateSettings`.
 - Даёт: `Settings.cutscenes: boolean` (по умолчанию `true`), тумблер в панели настроек.
 
-- [ ] **Step 1: Обновить тесты** `tests/settings.test.ts`:
+- [x] **Step 1: Обновить тесты** `tests/settings.test.ts`:
   - в первом тесте ожидаемый объект дополнить `cutscenes: true`;
   - во втором тесте ожидаемый объект дополнить `cutscenes: true`;
   - в тесте «сохраняет отключённые подсказки…» добавить проверки:
@@ -2655,12 +2655,12 @@ git commit -m "feat: refresh build and service panels"
 ```
   - тест `DEFAULT_SETTINGS` переименовать в «DEFAULT_SETTINGS содержит все шесть полей» и добавить в ожидание `cutscenes: true`.
 
-- [ ] **Step 2: Запустить тест — должен упасть**
+- [x] **Step 2: Запустить тест — должен упасть**
 
 Run: `npx vitest run tests/settings.test.ts`
 Expected: FAIL — в объектах нет `cutscenes`.
 
-- [ ] **Step 3: Добавить поле в `src/data/types.ts`:**
+- [x] **Step 3: Добавить поле в `src/data/types.ts`:**
 ```ts
 export interface Settings {
   sensitivity: number;
@@ -2672,7 +2672,7 @@ export interface Settings {
 }
 ```
 
-- [ ] **Step 4: Обновить `src/store/gameStore.ts`:**
+- [x] **Step 4: Обновить `src/store/gameStore.ts`:**
 ```ts
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 1,
@@ -2691,7 +2691,7 @@ export const DEFAULT_SETTINGS: Settings = {
         : DEFAULT_SETTINGS.cutscenes,
 ```
 
-- [ ] **Step 5: Добавить тумблер в `src/ui/SettingsPanel.tsx`:**
+- [x] **Step 5: Добавить тумблер в `src/ui/SettingsPanel.tsx`:**
   - в подзаголовок `Overlay`: «Качество графики, чувствительность камеры, громкость звука, обучение и сценки.»
   - после строки «Обучающие подсказки» добавить:
 ```tsx
@@ -2716,7 +2716,7 @@ export const DEFAULT_SETTINGS: Settings = {
 ```
   - в кнопке «Вернуть значения по умолчанию» добавить `cutscenes: true`.
 
-- [ ] **Step 6: Проверки и коммит**
+- [x] **Step 6: Проверки и коммит**
 
 Run: `npx tsc --noEmit && npx vitest run tests/settings.test.ts`
 Expected: PASS.
@@ -2739,7 +2739,7 @@ git commit -m "feat: add cutscenes setting"
 - Использует: типы из `src/data/types.ts`.
 - Даёт: `CutsceneState`, `CutsceneKind`, `CutscenePlace`, `CutsceneVariant`; `CUTSCENE_FADE = 0.4`, `EAT_SCENE_SECONDS = 6.4`, `SLEEP_SCENE_SECONDS = 6.8`, `SLEEP_STAGE_ORIGIN = { x: 0, y: -46, z: -100 }`; `cutsceneDuration(kind)`, `cutsceneCopy(state)`, `makeEatCutscene(place, variant, plotId?)`, `makeSleepCutscene(place, sleepEnergy, plotId?)`.
 
-- [ ] **Step 1: Написать падающий тест** `tests/cutscenes.test.ts`:
+- [x] **Step 1: Написать падающий тест** `tests/cutscenes.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -2821,12 +2821,12 @@ describe('данные сценок', () => {
 });
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [x] **Step 2: Убедиться, что тест падает**
 
 Run: `npx vitest run tests/cutscenes.test.ts`
 Expected: FAIL — модуль `../src/data/cutscenes` не найден.
 
-- [ ] **Step 3: Добавить типы в `src/data/types.ts`** (после `export type SleepSource = 'npc' | 'player';`):
+- [x] **Step 3: Добавить типы в `src/data/types.ts`** (после `export type SleepSource = 'npc' | 'player';`):
 
 ```ts
 export type CutsceneKind = 'eat' | 'sleep';
@@ -2849,7 +2849,7 @@ export interface CutsceneState {
 }
 ```
 
-- [ ] **Step 4: Создать `src/data/cutscenes.ts`:**
+- [x] **Step 4: Создать `src/data/cutscenes.ts`:**
 
 ```ts
 import type { CutsceneKind, CutsceneState } from './types';
@@ -2927,12 +2927,12 @@ export function cutsceneCopy(
 }
 ```
 
-- [ ] **Step 5: Запустить тест**
+- [x] **Step 5: Запустить тест**
 
 Run: `npx vitest run tests/cutscenes.test.ts`
 Expected: PASS (4 теста).
 
-- [ ] **Step 6: Коммит**
+- [x] **Step 6: Коммит**
 
 ```bash
 git add src/data/types.ts src/data/cutscenes.ts tests/cutscenes.test.ts
@@ -2951,7 +2951,7 @@ git commit -m "feat: add cutscene data and copy"
 - Использует: `CutsceneState`, `makeEatCutscene`, `makeSleepCutscene` (Task 7), `settings.cutscenes` (Task 6), `finishMonth`.
 - Даёт: поле `cutscene: CutsceneState | null`; действие `finishCutscene(): void`; действия `eatNpc`, `eatAtCafe`, `eatWorkshopSnack`, `sleepNpcHotel`, `sleepAtHotel`, `sleepWorkshop` при включённых сценках закрывают оверлей и выставляют `cutscene`; для сна `finishMonth` вызывается только в `finishCutscene`.
 
-- [ ] **Step 1: Написать падающие тесты** `tests/cutsceneStore.test.ts`:
+- [x] **Step 1: Написать падающие тесты** `tests/cutsceneStore.test.ts`:
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -3173,12 +3173,12 @@ describe('сценки в сторе', () => {
 });
 ```
 
-- [ ] **Step 2: Убедиться, что тесты падают**
+- [x] **Step 2: Убедиться, что тесты падают**
 
 Run: `npx vitest run tests/cutsceneStore.test.ts`
 Expected: FAIL — `cutscene` отсутствует в состоянии, `finishCutscene` не функция.
 
-- [ ] **Step 3: Внести изменения в `src/store/gameStore.ts`:**
+- [x] **Step 3: Внести изменения в `src/store/gameStore.ts`:**
 
 1. Импорты (после импорта `ambientNpcs`):
 ```ts
@@ -3288,12 +3288,12 @@ let cutsceneCounter = 0;
     },
 ```
 
-- [ ] **Step 4: Запустить тесты**
+- [x] **Step 4: Запустить тесты**
 
 Run: `npx vitest run tests/cutsceneStore.test.ts tests/cutscenes.test.ts tests/settings.test.ts`
 Expected: PASS. Если падает из-за `persist()`/IndexedDB — убедиться, что `installStorage` подключён до вызова действий (как в `tests/ambientSpeech.test.ts`).
 
-- [ ] **Step 5: Коммит**
+- [x] **Step 5: Коммит**
 
 ```bash
 git add src/store/gameStore.ts tests/cutsceneStore.test.ts
@@ -3312,7 +3312,7 @@ git commit -m "feat: wire eat and sleep cutscenes into store"
 - Использует: существующие группы рига `poseRoot`, `torso`, `head`, `armLeft`, `armRight`, `legLeft`, `legRight`, `torchAnchor`.
 - Даёт: `export type StagePoseName = 'sit' | 'drink' | 'eat' | 'lie'`; `export interface StagePose { kind: StagePoseName; high?: boolean }`; `rig.setStagePose(pose: StagePose | null): void`; `rig.handAnchor: Group` (точка хвата в правой руке, локально `(0, -0.62, 0.1)`).
 
-- [ ] **Step 1: Написать падающий тест** `tests/characterRig.test.ts`:
+- [x] **Step 1: Написать падающий тест** `tests/characterRig.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -3404,12 +3404,12 @@ describe('CharacterRig: сценические позы', () => {
 });
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [x] **Step 2: Убедиться, что тест падает**
 
 Run: `npx vitest run tests/characterRig.test.ts`
 Expected: FAIL — `rig.handAnchor`/`setStagePose` отсутствуют.
 
-- [ ] **Step 3: Добавить типы и таблицу поз в `src/game/player/CharacterRig.ts`** (после `CharacterRigOptions`):
+- [x] **Step 3: Добавить типы и таблицу поз в `src/game/player/CharacterRig.ts`** (после `CharacterRigOptions`):
 
 ```ts
 export type StagePoseName = 'sit' | 'drink' | 'eat' | 'lie';
@@ -3466,7 +3466,7 @@ function stageTarget(pose: StagePose): StageTarget {
 }
 ```
 
-- [ ] **Step 4: В классе `CharacterRig` добавить поля и `handAnchor`:**
+- [x] **Step 4: В классе `CharacterRig` добавить поля и `handAnchor`:**
   - рядом с `readonly torchAnchor = new Group();`:
 ```ts
   readonly handAnchor = new Group();
@@ -3483,7 +3483,7 @@ function stageTarget(pose: StagePose): StageTarget {
     this.armRight.add(this.handAnchor);
 ```
 
-- [ ] **Step 5: Добавить `setStagePose` и заменить `update` целиком:**
+- [x] **Step 5: Добавить `setStagePose` и заменить `update` целиком:**
 
 ```ts
   setStagePose(pose: StagePose | null): void {
@@ -3575,12 +3575,12 @@ function stageTarget(pose: StagePose): StageTarget {
   }
 ```
 
-- [ ] **Step 6: Запустить тесты**
+- [x] **Step 6: Запустить тесты**
 
 Run: `npx vitest run tests/characterRig.test.ts`
 Expected: PASS (3 теста). Существующие тесты (`npm test`) не должны сломаться: поведение без `setStagePose` идентично прежнему.
 
-- [ ] **Step 7: Коммит**
+- [x] **Step 7: Коммит**
 
 ```bash
 git add src/game/player/CharacterRig.ts tests/characterRig.test.ts
@@ -3600,7 +3600,7 @@ git commit -m "feat: add staged character poses for cutscenes"
 - Использует: `BUILDINGS`, `localToWorld`, `worldToLocal` из `src/data/villageLayout.ts`; `PLOT_BY_ID`, `plotLocalToWorld`; `terrainHeightAt`; `toonMaterial` из `src/game/scene/materials.ts`; `PALETTE`; `RoundedBoxGeometry`, `CylinderGeometry`, `BoxGeometry`, `SphereGeometry`, `TorusGeometry`, `ConeGeometry`, `CanvasTexture`, `Sprite`, `SpriteMaterial`.
 - Даёт: `CameraKey { t; cam; look; fov }`; `EatStage { seat; table; spawnTable; spawnChair; spawnParasol; highTable; keys }`; `EAT_LIFT_WINDOWS`; `eatStageFor(place, plotId?) → EatStage | null`; `stageToWorld(seat, local) → Vector3`; `disposeObject3D(root)`; `createBistroTable(radius, topY)`, `createChair()`, `createParasol()`, `createMug(kind)`, `createFork()`, `createPlate(kind)`, `createSteam() → { group, update(t) }`.
 
-- [ ] **Step 1: Написать падающий тест** `tests/cinematics.test.ts` (только перечисленные импорты, без лишних строк):
+- [x] **Step 1: Написать падающий тест** `tests/cinematics.test.ts` (только перечисленные импорты, без лишних строк):
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -3685,12 +3685,12 @@ describe('staging: площадки сценки еды', () => {
 });
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [x] **Step 2: Убедиться, что тест падает**
 
 Run: `npx vitest run tests/cinematics.test.ts`
 Expected: FAIL — модуль `../src/game/cinematics/staging` не найден.
 
-- [ ] **Step 3: Создать `src/game/cinematics/staging.ts`:**
+- [x] **Step 3: Создать `src/game/cinematics/staging.ts`:**
 
 ```ts
 import { Vector3 } from 'three';
@@ -3824,7 +3824,7 @@ export function eatStageFor(place: EatPlace, plotId?: string): EatStage | null {
 }
 ```
 
-- [ ] **Step 4: Создать `src/game/cinematics/props.ts`:**
+- [x] **Step 4: Создать `src/game/cinematics/props.ts`:**
 
 ```ts
 import {
@@ -4029,12 +4029,12 @@ export function createSteam(): { group: Group; update: (t: number) => void } {
 }
 ```
 
-- [ ] **Step 5: Запустить тесты**
+- [x] **Step 5: Запустить тесты**
 
 Run: `npx vitest run tests/cinematics.test.ts`
 Expected: PASS (4 теста).
 
-- [ ] **Step 6: Коммит**
+- [x] **Step 6: Коммит**
 
 ```bash
 git add src/game/cinematics/staging.ts src/game/cinematics/props.ts tests/cinematics.test.ts
@@ -4053,7 +4053,7 @@ git commit -m "feat: add cutscene staging and props"
 - Использует: `SLEEP_STAGE_ORIGIN` из `src/data/cutscenes.ts`, `toonMaterial` из `src/game/scene/materials.ts`, `PALETTE`, `CameraKey` из `./staging`, `disposeObject3D` из `./props`, three.js (`BoxGeometry`, `CanvasTexture`, `ConeGeometry`, `CylinderGeometry`, `DoubleSide`, `Group`, `Mesh`, `MeshBasicMaterial`, `MeshStandardMaterial`, `PlaneGeometry`, `PointLight`, `Sprite`, `SpriteMaterial`, `AmbientLight`, `SRGBColorSpace`, `Vector3`).
 - Даёт: `SleepStage { group; origin; keys; rig; update(t, elapsed); dispose() }`; `createSleepStage(variant: 'bed' | 'bunk'): SleepStage`; `Lighting.update(t, focusX, focusZ, dim = false)`.
 
-- [ ] **Step 1: Изменить `src/game/scene/lighting.ts`:** сигнатура и конец метода `update`:
+- [x] **Step 1: Изменить `src/game/scene/lighting.ts`:** сигнатура и конец метода `update`:
 
 ```ts
   update(t: number, focusX = 0, focusZ = -30, dim = false): void {
@@ -4072,7 +4072,7 @@ git commit -m "feat: add cutscene staging and props"
   }
 ```
 
-- [ ] **Step 2: Создать `src/game/cinematics/sleepStage.ts`:**
+- [x] **Step 2: Создать `src/game/cinematics/sleepStage.ts`:**
 
 ```ts
 import {
@@ -4348,7 +4348,7 @@ export function createSleepStage(variant: 'bed' | 'bunk'): SleepStage {
 }
 ```
 
-- [ ] **Step 3: Проверка типов и коммит**
+- [x] **Step 3: Проверка типов и коммит**
 
 Run: `npx tsc --noEmit && npm test`
 Expected: чисто, все тесты зелёные.
@@ -4372,7 +4372,7 @@ git commit -m "feat: add sleep diorama stage and light dimming"
 - Использует: `CutsceneState`, `cutsceneDuration`, `CUTSCENE_FADE`, `EAT_SCENE_SECONDS`, `SLEEP_SCENE_SECONDS`, `cutsceneCopy`; `eatStageFor`, `stageToWorld`, `EAT_LIFT_WINDOWS`, `CameraKey`; реквизит из `props.ts`; `createSleepStage`; `CharacterRig.setStagePose`, `handAnchor`.
 - Даёт: `CutsceneDirector` с `play(cutscene): boolean`, `update(dt)`, `cancel()`, `completeNow()`, `isActive()`, `isSleeping()`, `getState()`, `dispose()`; `CutsceneOverlay({ cutscene })`; в `__VALLEY_SCENE__` — `getCutscene()` и `skipCutscene()`.
 
-- [ ] **Step 1: Создать `src/game/cinematics/CutsceneDirector.ts`:**
+- [x] **Step 1: Создать `src/game/cinematics/CutsceneDirector.ts`:**
 
 ```ts
 import {
@@ -4723,7 +4723,7 @@ export class CutsceneDirector {
 }
 ```
 
-- [ ] **Step 2: Создать `src/ui/CutsceneOverlay.tsx`:**
+- [x] **Step 2: Создать `src/ui/CutsceneOverlay.tsx`:**
 
 ```tsx
 import { useEffect, useState } from 'react';
@@ -4798,7 +4798,7 @@ export function CutsceneOverlay({ cutscene }: { cutscene: CutsceneState }) {
 }
 ```
 
-- [ ] **Step 3: Заменить `src/ui/GameView.tsx` целиком:**
+- [x] **Step 3: Заменить `src/ui/GameView.tsx` целиком:**
 
 ```tsx
 import { GameCanvas } from '../game/GameCanvas';
@@ -4825,7 +4825,7 @@ export function GameView() {
 }
 ```
 
-- [ ] **Step 4: Интегрировать директор в `src/game/Game.ts`:**
+- [x] **Step 4: Интегрировать директор в `src/game/Game.ts`:**
   1. Импорт: `import { CutsceneDirector } from './cinematics/CutsceneDirector';`
   2. Поля класса (рядом с `private readonly playerRig`): `private readonly cutsceneDirector: CutsceneDirector;` и `private lastCutsceneId = 0;`
   3. В `__VALLEY_SCENE__` (dev-блок): в тип добавить `getCutscene: () => ReturnType<CutsceneDirector['getState']>; skipCutscene: () => void;` и в объект:
@@ -4927,7 +4927,7 @@ export function GameView() {
      - `updateLockHint`: `const active = state.screen === 'game' && state.overlay === null && state.cutscene === null;`
   10. В `dispose()`: добавить `this.cutsceneDirector.dispose();` (рядом с `this.playerRig.dispose();`).
 
-- [ ] **Step 5: Изменить `src/App.tsx`:**
+- [x] **Step 5: Изменить `src/App.tsx`:**
   1. В `isGameplayActive`: добавить условие `state.cutscene === null &&`.
   2. В `App()`: `const cutsceneActive = useGame((state) => state.cutscene !== null);`
   3. Эффект захвата мыши:
@@ -4955,7 +4955,7 @@ export function GameView() {
       }
 ```
 
-- [ ] **Step 6: Дописать CSS сценок в конец `src/styles.css`:**
+- [x] **Step 6: Дописать CSS сценок в конец `src/styles.css`:**
 
 ```css
 /* ===== 1.0: сценки еды и сна ===== */
@@ -5056,12 +5056,12 @@ export function GameView() {
 }
 ```
 
-- [ ] **Step 7: Проверки**
+- [x] **Step 7: Проверки**
 
 Run: `npx tsc --noEmit && npm test`
 Expected: чисто, юнит-тесты зелёные.
 
-- [ ] **Step 8: Визуальная калибровка сценок (обязательно, с реальным рендером)**
+- [x] **Step 8: Визуальная калибровка сценок (обязательно, с реальным рендером)**
 
 1. Запустить `npm run dev`. В консоли браузера: начать новую игру, выполнить `window.__VALLEY_GAME__.getState().updateSettings({ cutscenes: true })`.
 2. **Кафе «Ключ»:** `openOverlay('cafe')` → «Обед». Подождать ~2.5 с, сделать скриншот. Проверить: герой сидит за высоким столиком у входа, чашка/вилка у рта, кафе и рынок в кадре, камера не внутри стойки/стены/зонта, в теле кадра нет обрезанных объектов. При необходимости подправить `EAT_KEYS_LEFT`/`EAT_KEYS_RIGHT`, `seat`/`table` в `src/game/cinematics/staging.ts` (числа, не интерфейсы) и повторить.
@@ -5070,7 +5070,7 @@ Expected: чисто, юнит-тесты зелёные.
 5. **Отель и мастерская (сон):** `openOverlay('hotel')` → «Снять комнату и лечь спать», скриншот на ~2.8–3.5 с (лампа погасла, «Z» видны, комната читается, герой лежит на кровати под одеялом, голова на подушке); затем `sleepWorkshop` — проверить «чердачный» вариант и подпись. При необходимости подправить `SLEEP_KEYS`, `rig` или габариты кровати в `sleepStage.ts`.
 6. Убедиться, что после сценки (пропуск и естественное завершение) камера и персонаж возвращаются в игровой режим, HUD снова виден, а в консоли нет ошибок.
 
-- [ ] **Step 9: Коммит**
+- [x] **Step 9: Коммит**
 
 ```bash
 git add src/game/cinematics/CutsceneDirector.ts src/ui/CutsceneOverlay.tsx src/ui/GameView.tsx src/game/Game.ts src/App.tsx src/styles.css
@@ -5088,7 +5088,7 @@ git commit -m "feat: play eat and sleep cutscenes in game"
 **Интерфейсы:**
 - Использует: `window.__VALLEY_GAME__`, `window.__VALLEY_SCENE__.getCutscene()`, `window.__VALLEY_SCENE__.skipCutscene()`; UI-селекторы `.cutscene-overlay[data-cutscene="eat"|"sleep"]`, `.hud`, `dialog` сводки месяца.
 
-- [ ] **Step 1: Обновить `e2e/smoke.spec.ts`** — заменить блок еды и сна:
+- [x] **Step 1: Обновить `e2e/smoke.spec.ts`** — заменить блок еды и сна:
 
 ```ts
 // было
@@ -5124,7 +5124,7 @@ git commit -m "feat: play eat and sleep cutscenes in game"
     await expect(page.getByRole('dialog', { name: /Итоги месяца 1/ })).toBeVisible();
 ```
 
-- [ ] **Step 2: Создать `e2e/cutscenes.spec.ts`:**
+- [x] **Step 2: Создать `e2e/cutscenes.spec.ts`:**
 
 ```ts
 import { expect, test, type Page } from '@playwright/test';
@@ -5337,12 +5337,12 @@ test.describe('Сценки и панель бизнеса 1.0', () => {
 });
 ```
 
-- [ ] **Step 3: Запустить e2e-сценарии**
+- [x] **Step 3: Запустить e2e-сценарии**
 
 Run: `npx playwright test e2e/cutscenes.spec.ts e2e/smoke.spec.ts`
 Expected: все тесты PASS. Если сценка сна не доходит до конца за 20 с — проверить, что `CutsceneDirector.update` вызывается в `Game.update` (см. Task 12) и что `useGame.getState().cutscene` очищается в `finishCutscene`.
 
-- [ ] **Step 4: Коммит**
+- [x] **Step 4: Коммит**
 
 ```bash
 git add e2e/smoke.spec.ts e2e/cutscenes.spec.ts
@@ -5363,7 +5363,7 @@ git commit -m "test: cover eat and sleep cutscenes and business forecast"
 - Использует: `CatmullRomCurve3`, `Vector3` из `three`; `terrainHeightAt` из `src/game/world/heightfield.ts`.
 - Даёт: `FlyoverWaypoint`, `FLYOVER_LOOP_SECONDS = 75`, `FLYOVER_FOV = 55`, `FLYOVER_WAYPOINTS` (10 точек), `flyoverAt(elapsedSeconds) → { position, target, fov, dayPhase, u, waypointIndex, waypointId, waypointTitle }`.
 
-- [ ] **Step 1: Написать падающий тест** `tests/flyover.test.ts`:
+- [x] **Step 1: Написать падающий тест** `tests/flyover.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -5447,12 +5447,12 @@ describe('flyover: маршрут главного меню', () => {
 });
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [x] **Step 2: Убедиться, что тест падает**
 
 Run: `npx vitest run tests/flyover.test.ts`
 Expected: FAIL — модуль не найден.
 
-- [ ] **Step 3: Создать `src/game/menu/flyover.ts`:**
+- [x] **Step 3: Создать `src/game/menu/flyover.ts`:**
 
 ```ts
 import { CatmullRomCurve3, Vector3 } from 'three';
@@ -5672,12 +5672,12 @@ export function flyoverAt(elapsedSeconds: number): FlyoverSample {
 }
 ```
 
-- [ ] **Step 4: Запустить тест**
+- [x] **Step 4: Запустить тест**
 
 Run: `npx vitest run tests/flyover.test.ts`
 Expected: PASS (5 тестов).
 
-- [ ] **Step 5: Коммит**
+- [x] **Step 5: Коммит**
 
 ```bash
 git add src/game/menu/flyover.ts tests/flyover.test.ts
@@ -5698,7 +5698,7 @@ git commit -m "feat: add menu flyover route and day cycle"
 - Использует: `loadWorldAssets()` из `src/game/assets/worldAssets.ts`, билдеры сцены (как в `Game`), `flyoverAt`, `FLYOVER_LOOP_SECONDS` (Task 14), `qualityPreset`, `useGame`.
 - Даёт: `class MenuScene { constructor(container, assets); seek(seconds); getDebugState(); dispose(); }`; `window.__VALLEY_MENU__ = { ready: boolean; seek(seconds): void; getState(): MenuSceneDebugState }` (только dev); React-компонент `MenuBackdrop` (монтирует сцену, плавно проявляет, при ошибке оставляет CSS-арт, уважает `prefers-reduced-motion`).
 
-- [ ] **Step 1: Создать `src/game/menu/MenuScene.ts`:**
+- [x] **Step 1: Создать `src/game/menu/MenuScene.ts`:**
 
 ```ts
 import {
@@ -6079,7 +6079,7 @@ export class MenuScene {
 }
 ```
 
-- [ ] **Step 2: Создать `src/ui/MenuBackdrop.tsx`:**
+- [x] **Step 2: Создать `src/ui/MenuBackdrop.tsx`:**
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
@@ -6138,11 +6138,11 @@ export function MenuBackdrop() {
 }
 ```
 
-- [ ] **Step 3: Подключить `MenuBackdrop` в `src/ui/MainMenu.tsx`** (до Task 16 — минимально):
+- [x] **Step 3: Подключить `MenuBackdrop` в `src/ui/MainMenu.tsx`** (до Task 16 — минимально):
   - добавить `import { MenuBackdrop } from './MenuBackdrop';`
   - сразу после `<div className="menu-screen">` вставить `<MenuBackdrop />`.
 
-- [ ] **Step 4: Добавить базовые стили в конец `src/styles.css`:**
+- [x] **Step 4: Добавить базовые стили в конец `src/styles.css`:**
 
 ```css
 /* ===== 1.0: 3D-подложка меню ===== */
@@ -6167,12 +6167,12 @@ export function MenuBackdrop() {
 }
 ```
 
-- [ ] **Step 5: Проверка в браузере**
+- [x] **Step 5: Проверка в браузере**
 
 Run: `npm run dev`, открыть `http://127.0.0.1:5173`.
 Expected: поверх старого меню появляется живой 3D-пролёт (старый текст пока читается поверх, т.к. новый UI ещё не готов); в консоли `__VALLEY_MENU__.ready === true`, `__VALLEY_MENU__.getState().live === true`; `__VALLEY_MENU__.seek(42)` переключает на закатное озеро; после нажатия «Новая игра» → «Приехать в деревню» сцена меню исчезает, игра запускается; ошибок в консоли нет. Если пролёт не появляется — проверить вкладку Console/Network (ошибка динамического импорта или WebGL).
 
-- [ ] **Step 6: Коммит**
+- [x] **Step 6: Коммит**
 
 ```bash
 git add src/game/menu/MenuScene.ts src/ui/MenuBackdrop.tsx src/ui/MainMenu.tsx src/styles.css
@@ -6191,7 +6191,7 @@ git commit -m "feat: add live 3d backdrop scene for main menu"
 - Использует: `MenuBackdrop` (Task 15), прежние стор-хуки (`saveExists`, `saveLabel`, `menuBusy`, `continueGame`, `startNewGame`, `deleteSave`, `openOverlay`), `platform`, `DURATION_OPTIONS`, `PLOT_DEFS`.
 - Даёт: кнопки с доступными именами «Продолжить», «Новая игра», «Как играть», «Настройки», «Управление», «Удалить сохранение»; `.menu-tags` с «40 участков» и «5 бизнесов»; модалка `role="dialog" aria-label="Как играть"` с кнопкой «Понятно»; прежняя модалка «Новая игра» без изменений логики.
 
-- [ ] **Step 1: Заменить `src/ui/MainMenu.tsx` целиком:**
+- [x] **Step 1: Заменить `src/ui/MainMenu.tsx` целиком:**
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
@@ -6614,7 +6614,7 @@ export function MainMenu() {
 }
 ```
 
-- [ ] **Step 2: Дописать CSS меню в конец `src/styles.css`:**
+- [x] **Step 2: Дописать CSS меню в конец `src/styles.css`:**
 
 ```css
 /* ===== 1.0: главное меню ===== */
@@ -6810,12 +6810,12 @@ export function MainMenu() {
 }
 ```
 
-- [ ] **Step 3: Визуальная проверка меню**
+- [x] **Step 3: Визуальная проверка меню**
 
 Run: `npm run dev`; открыть меню; дождаться `__VALLEY_MENU__.ready`.
 Проверить: 3D-пролёт на весь экран, по центру заголовок, лид, чипы, кнопки; текст читаем на дневных (`seek(5)`), закатных (`seek(42)`) и ночных (`seek(57)`) кадрах; «Как играть» открывает и закрывает модалку (крестик, клик по фону, Esc, «Понятно»); «Новая игра» открывает прежнюю модалку; «Настройки» и «Управление» открывают оверлеи; при возврате в меню после финала/выхода из паузы сцена создаётся заново. На ширине 720×900 вёрстка не ломается. При необходимости поправить градиенты/размеры в блоке `/* ===== 1.0: главное меню ===== */`.
 
-- [ ] **Step 4: Коммит**
+- [x] **Step 4: Коммит**
 
 ```bash
 git add src/ui/MainMenu.tsx src/styles.css
@@ -6834,7 +6834,7 @@ git commit -m "feat: redesign main menu around live valley flyover"
 - Использует: `window.__VALLEY_MENU__` (`ready`, `seek`, `getState`), `.menu-backdrop.is-live`, `.menu-backdrop canvas`, кнопки меню.
 - Даёт: e2e-покрытие 3D-меню; скриншоты `01-main-menu.png` (обновлён), `19-menu-sunset.png`, `20-menu-night.png`, `21-cutscene-eat.png`, `22-cutscene-sleep.png`.
 
-- [ ] **Step 1: Создать `e2e/menu.spec.ts`:**
+- [x] **Step 1: Создать `e2e/menu.spec.ts`:**
 
 ```ts
 import { expect, test, type Page } from '@playwright/test';
@@ -6936,7 +6936,7 @@ test.describe('Главное меню 1.0', () => {
 });
 ```
 
-- [ ] **Step 2: Обновить начало `scripts/capture-screenshots.mjs`** — заменить
+- [x] **Step 2: Обновить начало `scripts/capture-screenshots.mjs`** — заменить
 ```js
   await page.waitForSelector('.menu-screen');
   await shot(page, '01-main-menu');
@@ -6962,7 +6962,7 @@ test.describe('Главное меню 1.0', () => {
   console.log('  ✓ 20-menu-night.png');
 ```
 
-- [ ] **Step 3: Добавить блок сценок в `scripts/capture-screenshots.mjs`** — вставить перед блоком
+- [x] **Step 3: Добавить блок сценок в `scripts/capture-screenshots.mjs`** — вставить перед блоком
 ```js
   await page.evaluate(() => {
     const state = window.__VALLEY_GAME__.getState();
@@ -7009,12 +7009,12 @@ test.describe('Главное меню 1.0', () => {
   await page.waitForTimeout(400);
 ```
 
-- [ ] **Step 4: Запустить e2e**
+- [x] **Step 4: Запустить e2e**
 
 Run: `npx playwright test`
 Expected: все тесты зелёные (прежние 23 + новые в `cutscenes.spec.ts` и `menu.spec.ts`). Если `menu.spec.ts` падает по таймауту `__VALLEY_MENU__.ready` — открыть вкладку Network/Console, проверить ошибки динамического импорта; если падает `cutscenes.spec.ts` на сне — проверить, что сводка открывается после `finishCutscene`.
 
-- [ ] **Step 5: Коммит**
+- [x] **Step 5: Коммит**
 
 ```bash
 git add e2e/menu.spec.ts scripts/capture-screenshots.mjs
@@ -7037,16 +7037,16 @@ git commit -m "test: cover live menu and capture 1.0 screenshots"
 - Использует: все предыдущие задачи.
 - Даёт: релиз 1.0.0 с зелёными тестами, свежими скриншотами и собранным архивом Яндекс.Игр.
 
-- [ ] **Step 1: Поднять версию** в `package.json`: `"version": "1.0.0"` (и `package-lock.json` — `npm install --package-lock-only` или `npm version 1.0.0 --no-git-tag-version`).
+- [x] **Step 1: Поднять версию** в `package.json`: `"version": "1.0.0"` (и `package-lock.json` — `npm install --package-lock-only` или `npm version 1.0.0 --no-git-tag-version`).
 
-- [ ] **Step 2: Обновить `README.md`:**
+- [x] **Step 2: Обновить `README.md`:**
   - в первом абзаце добавить предложение о 1.0.0: живое 3D-меню с пролётом по долине, панель бизнеса с прогнозом прибыли, сценки еды и ночёвки с пропуском и тумблером в настройках;
   - строку «**Статус:** версия `0.9.0` …» заменить на `1.0.0` и дописать «+ „Интерфейс и атмосфера“ (1.0.0)»;
   - после строки с `![Главное меню]` добавить подпись/скриншоты `19-menu-sunset.png`, `20-menu-night.png`, `21-cutscene-eat.png`, `22-cutscene-sleep.png`;
   - добавить раздел `## Интерфейс и атмосфера (1.0.0)` (после блока «Что уже есть» или перед «Посадка мира»): 8–12 пунктов о меню (`MenuScene`, маршрут 75 с, фазы суток, fallback), панели бизнеса (два столбца, `forecastBusiness`, «Бонус от партнёра», причины недоступности), панелях услуг/стройки, сценках (еда в мире, диорама сна, `CutsceneDirector`, тайминги 6.4/6.8 с, пропуск, `settings.cutscenes`), тестах и перфомансе (фактические числа после прогона);
   - в разделе «Управление» добавить строку: `Esc / Space / Enter` — пропустить сценку еды или ночёвки.
 
-- [ ] **Step 3: Обновить `docs/DECISIONS.md`** — добавить раздел `## §15. Интерфейс и атмосфера (1.0.0)` с подпунктами:
+- [x] **Step 3: Обновить `docs/DECISIONS.md`** — добавить раздел `## §15. Интерфейс и атмосфера (1.0.0)` с подпунктами:
   - 15.1. Меню как отдельная сцена `MenuScene`, а не режим `Game`: игра не тянет меню-логику, сцена освобождается при старте; мир собирается теми же билдерами; при ошибке/`prefers-reduced-motion` остаётся CSS-арт.
   - 15.2. Маршрут и время суток — замкнутые `CatmullRomCurve3` + монотонный PCHIP по ключевым кадрам; инварианты в `tests/flyover.test.ts`.
   - 15.3. Прогноз бизнеса — `forecastBusiness` поверх `businessMonthlyResult`/`synergyForBusiness`; совпадает с `endMonth`; окупаемость — `projectBusinessAtFullLoad`.
@@ -7055,9 +7055,9 @@ git commit -m "test: cover live menu and capture 1.0 screenshots"
   - 15.6. Скилл `brag` и растровые генерации не используются (обоснование: промо-видео ≠ внутриигровые анимации; процедурный toon-стиль).
   - 15.7. Результаты проверок: `tsc`, `npm test` (число), `playwright` (число), `check:perf` (FPS/p95/draw calls/треугольники), `release:yandex` (файлов/размер).
 
-- [ ] **Step 4: Обновить `docs/GDD.md`** — добавить в конец раздел `## 1.0.0. Интерфейс и атмосфера` (2–3 абзаца: меню, панель, сценки, настройки) со ссылкой на `docs/superpowers/specs/2026-12-30-ui-atmosphere-design.md`; в `docs/CREDITS.md` добавить строку «1.0.0 — новых внешних ассетов нет: реквизит и диорама процедурные».
+- [x] **Step 4: Обновить `docs/GDD.md`** — добавить в конец раздел `## 1.0.0. Интерфейс и атмосфера` (2–3 абзаца: меню, панель, сценки, настройки) со ссылкой на `docs/superpowers/specs/2026-12-30-ui-atmosphere-design.md`; в `docs/CREDITS.md` добавить строку «1.0.0 — новых внешних ассетов нет: реквизит и диорама процедурные».
 
-- [ ] **Step 5: Полный прогон проверок (по очереди, dev-сервер не должен висеть в фоне):**
+- [x] **Step 5: Полный прогон проверок (по очереди, dev-сервер не должен висеть в фоне):**
 
 ```bash
 npx tsc --noEmit
@@ -7071,9 +7071,9 @@ npm run release:yandex
 
 Ожидается: `tsc` — чисто; `npm test` — все тесты зелёные (было 223 юнит-теста + новые из задач 1, 2, 6–10, 14); `playwright` — все тесты зелёные (было 23 + новые из задач 13 и 17); `build` — успешно; `check:perf` — в порогах (45 FPS / 34 мс / 360 draw calls / 500k треугольников; зафиксировать фактические числа); `screenshots` — 22 снимка, визуально проверить `01-main-menu.png`, `08-business-panel.png`, `19-menu-sunset.png`, `20-menu-night.png`, `21-cutscene-eat.png`, `22-cutscene-sleep.png`; `release:yandex` — архив ≤ 20 МБ, новых внешних файлов нет.
 
-- [ ] **Step 6: Заполнить раздел «Итог» в этом плане** (фактические числа тестов, перфоманса, размер архива, список коммитов), отметить все чекбоксы.
+- [x] **Step 6: Заполнить раздел «Итог» в этом плане** (фактические числа тестов, перфоманса, размер архива, список коммитов), отметить все чекбоксы.
 
-- [ ] **Step 7: Финальный коммит**
+- [x] **Step 7: Финальный коммит**
 
 ```bash
 git add package.json package-lock.json README.md docs/DECISIONS.md docs/GDD.md docs/CREDITS.md docs/screenshots docs/superpowers/plans/2026-12-30-ui-atmosphere.md
@@ -7084,5 +7084,53 @@ git commit -m "docs: release interface and atmosphere 1.0.0"
 
 ## Итог
 
-_Заполняется исполнителем после Tasks 1–18: номера коммитов, количество юнит- и e2e-тестов, фактические метрики `check:perf`, размер архива `release:yandex`, список обновлённых скриншотов._
+**Дата:** 30.12.2026. **Релиз:** 1.0.0 «Интерфейс и атмосфера» на ветке `feat/ui-atmosphere`.
+
+**Выполнено:** все задачи 1–18 + fix wave (`ab9fc1d` — синхронизация затемнения оверлея сценок с часами режиссёра, e2e и скриншоты). Задачи 1–17 закоммичены `de581c5..ab9fc1d`; задача 18 — финальный коммит `docs: release interface and atmosphere 1.0.0` (версия 1.0.0, README, DECISIONS §15, GDD, CREDITS, PUBLISHING, 22 скриншота, этот план).
+
+**Ключевые коммиты (`git log --oneline de581c5..HEAD`):**
+
+- `0991f0f` feat: add business forecast helpers
+- `70a1061` feat: add human business copy helpers
+- `4417b57` feat: humanize business notifications
+- `75e0832` feat: redesign business management panel
+- `92b8679` feat: refresh build and service panels
+- `b7d1996` feat: add cutscenes setting
+- `257da24` feat: add cutscene data and copy
+- `fa399b4` feat: wire eat and sleep cutscenes into store
+- `d7e2755` feat: add staged character poses for cutscenes
+- `8d3c7f3` feat: add cutscene staging and props
+- `7a5958c` feat: add sleep diorama stage and light dimming
+- `21625c0` feat: play eat and sleep cutscenes in game
+- `b788c6a` test: cover eat and sleep cutscenes and business forecast
+- `0eba0e1` feat: add menu flyover route and day cycle
+- `a2a7bdf` feat: add live 3d backdrop scene for main menu
+- `b60031d` fix: drive menu postfx day cycle and debug state
+- `c7c1a5f` feat: redesign main menu around live valley flyover
+- `c886f02` test: cover live menu and capture 1.0 screenshots
+- `ab9fc1d` fix: sync cutscene overlay with director time and polish e2e
+- `docs: release interface and atmosphere 1.0.0` — финальный коммит задачи 18
+
+**Фактические числа (30.12.2026):**
+
+- `npx tsc --noEmit` — чисто.
+- `npm test` — **41 файл / 261 тест** (8.33 с); новые `forecast` (8), `businessCopy` (7), `cutscenes` (4), `cutsceneStore` (7), `characterRig` (4), `cinematics` (4), `flyover` (5), обновлённые `synergy`, `settings`, `lighting` и др.
+- `npx playwright test` — **28/28** за 3.5 мин (0 ретраев, 0 падений).
+- `npm run build` — успешно (4.32 с; `MenuScene` — отдельный чанк 8.61 КБ / 3.43 КБ gzip).
+- `npm run check:perf` (1920×1080, Medium, ~12 с) — средний FPS **58.7**, p95 кадра **16.8 мс** (710 кадров), максимум **263 draw call** (порог 360), максимум **302 596 треугольников** (порог 500 000), чанки built 47 / near 6 / far 35 / culled 12, ассеты 111, fallback нет.
+- `npm run release:yandex` — **187 файлов**, **3.06 МБ** распакованными, архив **1.50 МБ** (1 576 674 байта) при лимите 20 МБ.
+- `npm run screenshots` — **22 снимка** в `docs/screenshots` (21 игровой кадр + `18-village-plan.png`).
+
+**Обновлённые скриншоты:** пересняты все 21 игровой кадр (`01-main-menu.png`, `02-village-hud.png` … `17-ambient-npc.png`, `12-death.png`) и добавлены новые `19-menu-sunset.png`, `20-menu-night.png`, `21-cutscene-eat.png`, `22-cutscene-sleep.png`; `18-village-plan.png` не менялся. Визуально проверены `01-main-menu.png`, `08-business-panel.png`, `19-menu-sunset.png`, `20-menu-night.png`, `21-cutscene-eat.png`, `22-cutscene-sleep.png` (а также `02-village-hud.png`, `06-build-options.png`): сцены корректные, тоста в `21-cutscene-eat.png` нет, чёрных кадров нет.
+
+**Отклонения от плана:**
+
+- Калибровки при визуальной проверке: `EAT_KEYS_CAFE` (отдельный набор камеры для кафе «Ключ», чтобы не заходить в зонт и прилавки), `EAT_KEYS_RIGHT`/`EAT_KEYS_LEFT`, `SLEEP_KEYS` (общий план → лампа гаснет → отъезд), `FLYOVER_WAYPOINTS` для `square`, `hotel-clinic`, `square-night` (ракурсы и высоты уточнены относительно стартовой таблицы спеки); высоты точек меню считаются от рельефа через `above()`.
+- Dev-хуки: `__VALLEY_SCENE__` расширен `getCutscene()` (с `phase` и `elapsed`) и `skipCutscene()` (вызывает `CutsceneDirector.completeNow()`), `__VALLEY_MENU__` — `ready`, `seek(seconds)`, `getState()`; оба только в DEV-сборке. `__VALLEY_GAME__` в скрипте скриншотов дополнительно очищает тосты.
+- Затемнение оверлея сценок: вместо настенных таймеров `CutsceneOverlay` слушает события `valley:cutscene-phase` (`fade-in`/`scene`/`fade-out`) от `CutsceneDirector` (fix wave `ab9fc1d`) — синхронизация с часами режиссёра в headless.
+- `MenuBackdrop`: `.menu-backdrop` и `.menu-scrim` закреплены `position: fixed`, чтобы сцена и скрим занимали весь вьюпорт независимо от потока `.menu-screen`; `MenuScene` синхронизирует постобработку с фазой суток через `postfx.setTime(phase)` (`b60031d`).
+- В `MenuScene` вместе с `AmbientNpcs` в кадр попадают именные NPC с табличками имён («Фёдор», «Лиза» и др.) — оставлены как часть живого мира, хотя спека упоминала отсутствие имён NPC в меню.
+- `scripts/capture-screenshots.mjs`: перед кадрами сценок добавлена очистка тостов (`clearToasts(page)`), чтобы `21-cutscene-eat.png` снимался без тоста заказа.
+- `MainMenu`: бейдж «Релиз 1.0», футер `v1.0.0`; `MenuScene` вынесена в отдельный ленивый чанк (8.61 КБ).
+- Публикация: в `docs/PUBLISHING.md` обновлены только актуальные упоминания версии и чисел (версия 1.0.0, 261 тест, 28 e2e, ориентиры сборки 1.0.0); исторические разделы и релиз-ноты 0.7–0.9 не переписаны.
 

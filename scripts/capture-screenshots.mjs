@@ -311,6 +311,7 @@ try {
     undefined,
     { timeout: 30_000 },
   );
+  await clearToasts(page);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(OUT_DIR, '21-cutscene-eat.png') });
   console.log('  ✓ 21-cutscene-eat.png');
@@ -338,6 +339,7 @@ try {
     undefined,
     { timeout: 30_000 },
   );
+  await clearToasts(page);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(OUT_DIR, '22-cutscene-sleep.png') });
   console.log('  ✓ 22-cutscene-sleep.png');
