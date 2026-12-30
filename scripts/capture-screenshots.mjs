@@ -93,7 +93,22 @@ try {
   });
   await page.reload();
   await page.waitForSelector('.menu-screen');
+  await page.waitForFunction(
+    () => window.__VALLEY_MENU__?.ready === true,
+    undefined,
+    { timeout: 45_000 },
+  );
+  await page.evaluate(() => window.__VALLEY_MENU__.seek(1.2));
+  await page.waitForTimeout(500);
   await shot(page, '01-main-menu');
+  await page.evaluate(() => window.__VALLEY_MENU__.seek(42));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(OUT_DIR, '19-menu-sunset.png') });
+  console.log('  ✓ 19-menu-sunset.png');
+  await page.evaluate(() => window.__VALLEY_MENU__.seek(57));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(OUT_DIR, '20-menu-night.png') });
+  console.log('  ✓ 20-menu-night.png');
 
   await page.getByRole('button', { name: 'Новая игра' }).click();
   await page.getByLabel('Имя персонажа').fill('Иван');
@@ -275,6 +290,56 @@ try {
       ?.style.removeProperty('display');
     window.__VALLEY_GAME__.getState().dismissAmbientSpeech();
   });
+
+  // 21–22. Сценки еды и ночёвки (1.0).
+  await page.evaluate(() => {
+    const store = window.__VALLEY_GAME__;
+    store.getState().closeOverlay();
+    store.getState().updateSettings({ cutscenes: true });
+    const cur = store.getState();
+    store.setState({
+      player: { ...cur.player, hunger: 40, cash: 900, energy: 40 },
+    });
+    store.getState().openOverlay('cafe');
+  });
+  await page.getByRole('button', { name: /Обед/ }).click();
+  await page.waitForSelector('.cutscene-overlay[data-cutscene="eat"]');
+  await page.waitForTimeout(2600);
+  await page.screenshot({ path: path.join(OUT_DIR, '21-cutscene-eat.png') });
+  console.log('  ✓ 21-cutscene-eat.png');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+
+  await page.evaluate(() => {
+    const store = window.__VALLEY_GAME__;
+    const cur = store.getState();
+    store.setState({
+      player: { ...cur.player, hunger: 100, cash: 900, energy: 40 },
+    });
+    store.getState().openOverlay('hotel');
+  });
+  await page.getByRole('button', { name: /Снять комнату и лечь спать/ }).click();
+  await page.waitForSelector('.cutscene-overlay[data-cutscene="sleep"]');
+  // В headless первый кадр сценки компилирует шейдеры (в сцену добавляются
+  // источники света), и таймер React-затемнения срабатывает раньше игровых
+  // часов сценки — к 3-й секунде кадр уже чёрный. Ждём середину сценки по её
+  // собственным часам и снимаем затемнение, чтобы в кадр попала диорама.
+  await page.waitForFunction(
+    () => {
+      const cutscene = window.__VALLEY_SCENE__?.getCutscene();
+      return cutscene?.kind === 'sleep' && cutscene.elapsed >= 3;
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
+  await page.evaluate(() => {
+    document.querySelector('.cutscene-black')?.classList.remove('is-on');
+  });
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(OUT_DIR, '22-cutscene-sleep.png') });
+  console.log('  ✓ 22-cutscene-sleep.png');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
 
   await page.evaluate(() => {
     const state = window.__VALLEY_GAME__.getState();
