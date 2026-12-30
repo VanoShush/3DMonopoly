@@ -2,6 +2,7 @@ import {
   ACESFilmicToneMapping,
   Clock,
   Fog,
+  PCFSoftShadowMap,
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
@@ -98,6 +99,7 @@ export class MenuScene {
       Math.max(1, container.clientHeight),
     );
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.domElement.className = 'menu-canvas-element';
@@ -197,7 +199,7 @@ export class MenuScene {
     this.elapsed =
       ((seconds % FLYOVER_LOOP_SECONDS) + FLYOVER_LOOP_SECONDS) %
       FLYOVER_LOOP_SECONDS;
-    this.update(0.016);
+    this.update(0);
     this.renderFrame();
   }
 
@@ -215,6 +217,7 @@ export class MenuScene {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.live = false;
     cancelAnimationFrame(this.raf);
     this.unsubscribe();
     this.resizeObserver?.disconnect();
@@ -274,6 +277,7 @@ export class MenuScene {
       this.camera.updateProjectionMatrix();
     }
     const phase = sample.dayPhase;
+    this.postfx?.setTime(phase);
     this.sky.update(phase, this.scene, dt);
     this.lighting.update(phase, sample.target.x, sample.target.z);
     this.environment.update(phase);
