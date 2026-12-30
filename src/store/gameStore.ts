@@ -109,8 +109,14 @@ import {
   type WorkshopChoice,
 } from '../systems/quests';
 import {
+  applyExtension,
+  isPartyFinal,
+  type ExtensionChoice,
+} from '../systems/party';
+import {
   deleteGameRecord,
   loadGameRecord,
+  makeSaveLabel,
   saveGameRecord,
 } from '../systems/save';
 import { computeNearby, sameNearby } from '../systems/interaction';
@@ -129,7 +135,7 @@ import {
   sanitizeWorkshopSleep,
   workshopSleepsLeft,
 } from '../systems/workshopSleep';
-import { formatMoney, monthLabel } from '../utils/format';
+import { formatMoney, plural } from '../utils/format';
 import { resolveQuality } from '../game/scene/quality';
 import { readQuestCardHidden, writeQuestCardHidden } from '../systems/uiPrefs';
 
@@ -367,6 +373,8 @@ function snapshotOf(state: GameStore): GameSnapshot {
     durationYears: state.durationYears,
     maxCycles: state.maxCycles,
     settings: snapshotSettings,
+    endless: state.endless,
+    partyCompleted: state.partyCompleted,
     savedAt: Date.now(),
   };
 }
@@ -393,6 +401,8 @@ export interface GameStore {
   selectedPlotId: string | null;
   summary: MonthSummary | null;
   summaryFinal: boolean;
+  partyCompleted: boolean;
+  endless: boolean;
   settings: Settings;
   saveExists: boolean;
   saveLabel: string;
@@ -416,6 +426,8 @@ export interface GameStore {
   startNewGame: (options: NewGameOptions) => void;
   continueGame: () => Promise<void>;
   leaveToMenu: () => void;
+  extendParty: (choice: ExtensionChoice) => void;
+  deleteCompletedParty: () => void;
 
   advance: (
     dt: number,
@@ -578,6 +590,8 @@ export const useGame = create<GameStore>((set, get) => {
     selectedPlotId: null,
     summary: null,
     summaryFinal: false,
+    partyCompleted: false,
+    endless: false,
     settings: readSettings(),
     saveExists: false,
     saveLabel: '',
@@ -668,9 +682,7 @@ export const useGame = create<GameStore>((set, get) => {
       set({
         saveExists: true,
         lastSavedAt: snapshot.savedAt,
-        saveLabel: `${monthLabel(state.cycle)} · ${formatMoney(
-          calculateCapital(state.player.cash, state.plots),
-        )}`,
+        saveLabel: makeSaveLabel(snapshot),
       });
     },
 
@@ -718,6 +730,8 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        partyCompleted: false,
+        endless: false,
         adBusy: false,
         toasts: [],
       });
@@ -740,11 +754,13 @@ export const useGame = create<GameStore>((set, get) => {
       const snapshot = record.snapshot;
       const plots = hydratePlots(snapshot.plots);
       const player = hydratePlayer(snapshot.player);
+      const partyCompleted = Boolean(snapshot.partyCompleted);
+      const endless = Boolean(snapshot.endless);
       resetRuntime();
       set({
         screen: 'game',
         cycle: Math.max(1, snapshot.cycle),
-        cycleTime: clamp(snapshot.time, 0, CYCLE_SECONDS),
+        cycleTime: partyCompleted ? 0 : clamp(snapshot.time, 0, CYCLE_SECONDS),
         durationYears: snapshot.durationYears ?? 2,
         maxCycles:
           snapshot.maxCycles ??
@@ -753,7 +769,7 @@ export const useGame = create<GameStore>((set, get) => {
         plots,
         deathMode: snapshot.deathMode ?? 'soft',
         villageScore: snapshot.villageScore ?? calculateVillageScore(plots),
-        overlay: null,
+        overlay: partyCompleted ? 'finale' : null,
         cutscene: null,
         dialogue: null,
         ambientSpeech: null,
@@ -761,6 +777,8 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        endless,
+        partyCompleted,
         settings: {
           ...(snapshot.settings ? sanitizeSettings(snapshot.settings) : get().settings),
           cutscenes: get().settings.cutscenes,
@@ -772,8 +790,10 @@ export const useGame = create<GameStore>((set, get) => {
         adBusy: false,
         toasts: [],
       });
-      notify('Партия загружена. Продолжайте с того же места.', 'good');
-      sfx('notify');
+      if (!partyCompleted) {
+        notify('Партия загружена. Продолжайте с того же места.', 'good');
+        sfx('notify');
+      }
     },
 
     leaveToMenu: () => {
@@ -791,9 +811,71 @@ export const useGame = create<GameStore>((set, get) => {
         selectedPlotId: null,
         summary: null,
         summaryFinal: false,
+        partyCompleted: false,
+        endless: false,
         adBusy: false,
         toasts: [],
       });
+    },
+
+    extendParty: (choice) => {
+      const state = get();
+      if (state.overlay !== 'finale' && !state.partyCompleted) return;
+      const next = applyExtension(
+        {
+          cycle: state.cycle,
+          maxCycles: state.maxCycles,
+          durationYears: state.durationYears,
+          endless: state.endless,
+        },
+        choice,
+      );
+      const monthsLeft = Math.max(0, next.maxCycles - state.cycle);
+      set({
+        durationYears: next.durationYears,
+        maxCycles: next.maxCycles,
+        endless: next.endless,
+        cycle: state.cycle + 1,
+        cycleTime: 0,
+        overlay: null,
+        summary: null,
+        summaryFinal: false,
+        partyCompleted: false,
+        nearby: null,
+        selectedPlotId: null,
+      });
+      notify(
+        next.endless
+          ? 'Бессрочная игра: развивайте долину в своём темпе.'
+          : `Партия продолжена: впереди ещё ${monthsLeft} ${plural(monthsLeft, 'месяц', 'месяца', 'месяцев')}.`,
+        'good',
+      );
+      sfx('quest');
+      persist();
+    },
+
+    deleteCompletedParty: () => {
+      void deleteGameRecord();
+      sfx('notify');
+      set({
+        screen: 'menu',
+        overlay: null,
+        cutscene: null,
+        dialogue: null,
+        ambientSpeech: null,
+        nearby: null,
+        selectedPlotId: null,
+        summary: null,
+        summaryFinal: false,
+        partyCompleted: false,
+        endless: false,
+        adBusy: false,
+        saveExists: false,
+        saveLabel: '',
+        lastSavedAt: null,
+        toasts: [],
+      });
+      notify('Сохранение удалено. Долина ждёт новой истории.', 'info');
     },
 
     advance: (dt, pose) => {
@@ -1119,21 +1201,18 @@ export const useGame = create<GameStore>((set, get) => {
     closeOverlay: () => {
       const state = get();
       if (state.overlay === 'map') sfx('map');
+      if (state.overlay === 'summary' && state.summaryFinal) {
+        set({
+          overlay: 'finale',
+          summary: null,
+          summaryFinal: false,
+          nearby: null,
+          dialogue: null,
+          cycleTime: 0,
+        });
+        return;
+      }
       if (state.overlay === 'summary') {
-        if (state.summaryFinal) {
-          void deleteGameRecord();
-          set({
-            screen: 'menu',
-            overlay: null,
-            summary: null,
-            summaryFinal: false,
-            nearby: null,
-            dialogue: null,
-            saveExists: false,
-            saveLabel: '',
-          });
-          return;
-        }
         if (state.adBusy) return;
         const summaryCycle = state.summary?.cycle ?? state.cycle;
         const history = readAdHistory();
@@ -1938,7 +2017,12 @@ export const useGame = create<GameStore>((set, get) => {
           calculateCapital(player.cash, result.plots),
         );
       }
-      const final = state.cycle >= state.maxCycles;
+      const final = isPartyFinal({
+        cycle: state.cycle,
+        maxCycles: state.maxCycles,
+        durationYears: state.durationYears,
+        endless: state.endless,
+      });
       set({
         cycle: final ? state.cycle : state.cycle + 1,
         cycleTime: 0,
@@ -1947,6 +2031,7 @@ export const useGame = create<GameStore>((set, get) => {
         villageScore: result.villageScore,
         summary,
         summaryFinal: final,
+        partyCompleted: final ? true : state.partyCompleted,
         overlay: 'summary',
         cutscene: null,
         dialogue: null,

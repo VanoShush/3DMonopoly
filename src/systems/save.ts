@@ -33,16 +33,17 @@ function getDatabase(): ValleyDatabase | null {
   return database;
 }
 
-function makeLabel(snapshot: GameSnapshot): string {
+export function makeSaveLabel(snapshot: GameSnapshot): string {
   const capital = calculateCapital(snapshot.player.cash, snapshot.plots);
-  return `${monthLabel(snapshot.cycle)} · ${formatMoney(capital)}`;
+  const prefix = snapshot.partyCompleted ? 'Партия завершена · ' : '';
+  return `${prefix}${monthLabel(snapshot.cycle)} · ${formatMoney(capital)}`;
 }
 
 export async function saveGameRecord(snapshot: GameSnapshot): Promise<void> {
   const record: SaveRecord = {
     id: DEFAULT_SAVE_SLOT,
     savedAt: Date.now(),
-    label: makeLabel(snapshot),
+    label: makeSaveLabel(snapshot),
     snapshot,
   };
   try {

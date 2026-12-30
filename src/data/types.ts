@@ -20,7 +20,8 @@ export type Overlay =
   | 'workshop'
   | 'clinic'
   | 'dialogue'
-  | 'summary';
+  | 'summary'
+  | 'finale';
 export type FoodSource = 'npc' | 'player';
 export type SleepSource = 'npc' | 'player';
 
@@ -210,5 +211,7 @@ export interface GameSnapshot {
   durationYears: 2 | 5 | 10;
   maxCycles: number;
   settings: Omit<Settings, 'cutscenes'>;
+  partyCompleted?: boolean;
+  endless?: boolean;
   savedAt: number;
 }
