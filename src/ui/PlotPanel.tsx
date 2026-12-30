@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BUSINESS_LIST } from '../data/balance';
+import { BUSINESS_DEFS, BUSINESS_LIST } from '../data/balance';
 import { canBuildOnPlot } from '../data/businesses';
 import { DISTRICT_LABELS, PLOT_BY_ID } from '../data/plots';
 import { useGame } from '../store/gameStore';
@@ -7,6 +7,7 @@ import { formatMoney } from '../utils/format';
 import { BuildPanel } from './BuildPanel';
 import { BusinessPanel } from './BusinessPanel';
 import { Overlay } from './Overlay';
+import { businessStatus, businessStatusLabel } from './businessCopy';
 
 export function PlotPanel() {
   const selectedPlotId = useGame((state) => state.selectedPlotId);
@@ -24,6 +25,21 @@ export function PlotPanel() {
   const availableTypes = BUSINESS_LIST.filter((business) =>
     canBuildOnPlot(business.type, def),
   ).map((business) => business.name);
+
+  if (own && plot.business) {
+    const info = BUSINESS_DEFS[plot.business.type];
+    return (
+      <Overlay
+        title={`${info.name} · участок №${def.index + 1}`}
+        subtitle={`${DISTRICT_LABELS[def.district]} · уровень ${plot.business.level} из 3 · ${businessStatusLabel(
+          businessStatus(plot.business),
+        )}`}
+        wide
+      >
+        <BusinessPanel plotId={plot.id} />
+      </Overlay>
+    );
+  }
 
   const footer = !own ? (
     <div className="panel-footer-row">
@@ -72,11 +88,11 @@ export function PlotPanel() {
             </div>
           </div>
           <div className="buy-copy">
-            <h3>Свободная земля · {DISTRICT_LABELS[def.district]}</h3>
+            <p className="eyebrow">Свободная земля · {DISTRICT_LABELS[def.district]}</p>
+            <h3>Ваш будущий бизнес</h3>
             <p>
-              Купите участок, чтобы построить свой первый бизнес. Деревня
-              выдаст лицензию на стройку, но её стоимость зависит от числа
-              ваших объектов.
+              Купите участок — он станет вашим. На нём можно построить заведение, а если
+              передумаете, банк выкупит участок с постройкой за 70% стоимости.
             </p>
             <ul className="check-list">
               <li>Можно построить: {availableTypes.join(', ')}</li>
@@ -85,8 +101,8 @@ export function PlotPanel() {
             </ul>
             {player.questStage === 2 && (
               <div className="callout callout--gold">
-                Это закроет квест «Первая сделка»: {formatMoney(700)} и
-                бесплатная лицензия.
+                Это закроет квест «Первая сделка»: {formatMoney(700)} и бесплатная
+                лицензия.
               </div>
             )}
           </div>
@@ -94,7 +110,6 @@ export function PlotPanel() {
       )}
 
       {own && !plot.business && <BuildPanel plotId={plot.id} />}
-      {own && plot.business && <BusinessPanel plotId={plot.id} />}
     </Overlay>
   );
 }

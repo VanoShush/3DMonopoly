@@ -1,8 +1,5 @@
 import { useState } from 'react';
-import {
-  BUSINESS_DEFS,
-  PRICE_MULTIPLIERS,
-} from '../data/balance';
+import { BUSINESS_DEFS } from '../data/balance';
 import {
   playerMealPrice,
   playerSleepPrice,
@@ -11,21 +8,46 @@ import {
   upgradeCost,
 } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
-import type { PriceLevel } from '../data/types';
-import { activeBusinessTypes } from '../systems/economy';
+import type { PlayerState, PriceLevel } from '../data/types';
+import { activeBusinessTypes, forecastBusiness } from '../systems/economy';
 import { useGame } from '../store/gameStore';
 import { formatMoney, formatSignedMoney } from '../utils/format';
+import {
+  PRICE_OPTIONS,
+  businessStatus,
+  businessStatusHeading,
+  businessStatusLabel,
+  businessStatusPhrase,
+  conditionInfo,
+  lastMonthSummary,
+  lowNeedsWarning,
+  priceOption,
+} from './businessCopy';
 import { synergyCopy } from './synergyText';
 
 interface BusinessPanelProps {
   plotId: string;
 }
 
-const PRICE_OPTIONS: Array<{ level: PriceLevel; label: string; note: string }> = [
-  { level: 'low', label: 'Низкая', note: '−6% выручки · +1 деревне' },
-  { level: 'normal', label: 'Обычная', note: 'без бонусов' },
-  { level: 'high', label: 'Высокая', note: '+8% выручки · −1 деревне' },
-];
+interface ActionState {
+  disabled: boolean;
+  reason: string | null;
+}
+
+function apReason(player: PlayerState): string | null {
+  if (player.ap >= 1) return null;
+  return `Нужно 1 AP — в этом месяце осталось ${player.ap}`;
+}
+
+function moneyReason(player: PlayerState, cost: number): string | null {
+  if (player.cash >= cost) return null;
+  return `Не хватает ${formatMoney(cost - player.cash)}`;
+}
+
+function actionState(reasons: Array<string | null>): ActionState {
+  const reason = reasons.find((item): item is string => item !== null) ?? null;
+  return { disabled: reason !== null, reason };
+}
 
 export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const def = PLOT_BY_ID[plotId];
@@ -33,6 +55,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const player = useGame((state) => state.player);
   const plots = useGame((state) => state.plots);
   const cycle = useGame((state) => state.cycle);
+  const villageScore = useGame((state) => state.villageScore);
   const upgradeBusiness = useGame((state) => state.upgradeBusiness);
   const repairBusiness = useGame((state) => state.repairBusiness);
   const toggleEmployee = useGame((state) => state.toggleEmployee);
@@ -47,10 +70,45 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   if (!def || !plot?.business) return null;
   const business = plot.business;
   const info = BUSINESS_DEFS[business.type];
-  const constructing = business.constructionEndsCycle !== null;
-  const conditionTone =
-    business.condition <= 25 ? 'bar--danger' : business.condition <= 50 ? 'bar--warn' : '';
-  const upgrade = business.level < 3 ? upgradeCost(business.type, business.level) : 0;
+  const status = businessStatus(business);
+  const constructing = status === 'construction';
+  const condition = conditionInfo(business.condition);
+  const activeTypes = activeBusinessTypes(plots, player.id);
+  const synergy = synergyCopy(business.type, activeTypes);
+
+  const forecast = forecastBusiness(def, business, plots, villageScore, player.id);
+  const nextForecast =
+    business.level < 3
+      ? forecastBusiness(def, business, plots, villageScore, player.id, {
+          level: (business.level + 1) as 2 | 3,
+        })
+      : null;
+  const repairedForecast =
+    business.condition < 100
+      ? forecastBusiness(def, business, plots, villageScore, player.id, {
+          condition: 100,
+        })
+      : null;
+  const staffForecast = forecastBusiness(def, business, plots, villageScore, player.id, {
+    employee: !business.employee,
+  });
+  const openForecast = forecastBusiness(def, business, plots, villageScore, player.id, {
+    open: !business.open,
+  });
+  const shiftForecast = forecastBusiness(def, business, plots, villageScore, player.id, {
+    shiftBonus: true,
+  });
+  const priceForecasts = Object.fromEntries(
+    PRICE_OPTIONS.map((option) => [
+      option.level,
+      forecastBusiness(def, business, plots, villageScore, player.id, {
+        priceLevel: option.level,
+      }),
+    ]),
+  ) as Record<PriceLevel, ReturnType<typeof forecastBusiness>>;
+
+  const upgrade =
+    business.level < 3 ? upgradeCost(business.type, business.level) : 0;
   const repair = repairCost(
     business.type,
     business.condition,
@@ -61,293 +119,449 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const mealPrice = playerMealPrice(business.priceLevel);
   const snackPrice = Math.max(5, Math.round(mealPrice / 2));
   const sleepPrice = playerSleepPrice(business.priceLevel);
-  const canEat = business.open && !constructing && player.hunger < 100;
-  const canSleep = business.open && !constructing;
-  const synergy = synergyCopy(
-    business.type,
-    activeBusinessTypes(plots, player.id),
-  );
+  const shiftDone = player.workedCycle === cycle;
+  const lowWarning = lowNeedsWarning(player.hunger, player.energy);
+
+  const buildBlock = constructing ? 'Объект ещё строится' : null;
+  const upgradeState = actionState([
+    buildBlock,
+    business.level >= 3 ? 'Уровень 3 из 3 — максимальный' : null,
+    apReason(player),
+    business.level < 3 ? moneyReason(player, upgrade) : null,
+  ]);
+  const repairState = actionState([
+    buildBlock,
+    business.condition >= 100 ? 'Состояние 100% — ремонт не нужен' : null,
+    apReason(player),
+    business.condition < 100 ? moneyReason(player, repair) : null,
+  ]);
+  const staffState = actionState([buildBlock]);
+  const openState = actionState([
+    buildBlock,
+    !business.open && business.condition <= 25
+      ? 'Сначала нужен ремонт: состояние ниже 25%'
+      : null,
+  ]);
+  const shiftState = actionState([
+    buildBlock,
+    !business.open ? 'Сначала откройте бизнес' : null,
+    shiftDone ? 'Смена уже отработана в этом месяце' : null,
+    apReason(player),
+  ]);
+  const eatReason =
+    buildBlock ??
+    (!business.open
+      ? 'Кофейня закрыта'
+      : player.hunger >= 100
+        ? 'Вы сыты — приходите, когда проголодаетесь'
+        : null);
+  const sleepReason = buildBlock ?? (!business.open ? 'Отель закрыт' : null);
+
+  const delta = (
+    from: number | null | undefined,
+    to: number | null | undefined,
+  ): string => {
+    if (from === null || from === undefined || to === null || to === undefined) {
+      return 'прогноз появится после открытия';
+    }
+    if (from === to) return `прогноз без изменений: ${formatSignedMoney(to)}`;
+    return `прогноз ${formatSignedMoney(from)} → ${formatSignedMoney(to)}`;
+  };
 
   return (
     <div className="business-panel">
-      <div className="business-hero">
-        <div>
-          <p className="eyebrow">{info.name} · уровень {business.level}</p>
-          <h3>
-            {constructing
-              ? 'Стройка идёт'
-              : business.open
-                ? 'Бизнес открыт'
-                : 'Бизнес закрыт'}
-          </h3>
-          <p className="muted">
-            {constructing
-              ? `Объект откроется в следующем месяце. Налог на имущество уже начисляется.`
-              : business.employee
-                ? 'Сотрудник работает: полная выручка.'
-                : 'Без сотрудника бизнес работает на 50% выручки.'}
-          </p>
-        </div>
-        <div className="business-hero__status">
-          <span className={business.open && !constructing ? 'status-dot status-dot--on' : 'status-dot'} />
-          {constructing ? 'Стройка' : business.open ? 'Открыто' : 'Закрыто'}
-        </div>
-      </div>
-
-      <div className="business-metrics">
-        <div>
-          <span>Состояние</span>
-          <b>{Math.round(business.condition)}%</b>
-          <div className="bar">
-            <i
-              className={`bar__fill ${conditionTone}`}
-              style={{ width: `${business.condition}%` }}
-            />
+      <div className="biz-col biz-col--overview">
+        <section className="biz-hero">
+          <div className="biz-hero__top">
+            <div>
+              <p className="eyebrow">{info.name}</p>
+              <h3>{businessStatusHeading(status)}</h3>
+              <div className="biz-level" aria-label={`Уровень ${business.level} из 3`}>
+                {[1, 2, 3].map((step) => (
+                  <span
+                    key={step}
+                    className={`biz-level__pip ${step <= business.level ? 'is-on' : ''}`}
+                  />
+                ))}
+                <small>уровень {business.level} из 3</small>
+              </div>
+            </div>
+            <span className={`biz-status biz-status--${status}`}>
+              {businessStatusLabel(status)}
+            </span>
           </div>
-        </div>
-        <div>
-          <span>Прошлый месяц</span>
-          <b>{formatSignedMoney(business.revenueLastCycle - business.expensesLastCycle)}</b>
-          <small>
-            {formatMoney(business.revenueLastCycle)} доход ·{' '}
-            {formatMoney(business.expensesLastCycle)} расход
-          </small>
-        </div>
-        <div>
-          <span>Цена</span>
-          <b>{PRICE_MULTIPLIERS[business.priceLevel].label}</b>
-          <small>{PRICE_OPTIONS.find((item) => item.level === business.priceLevel)?.note}</small>
-        </div>
-        <div>
-          <span>Смена</span>
-          <b>{player.workedCycle === cycle ? 'отработана' : 'доступна'}</b>
-          <small>+$150 и +10% к выручке месяца</small>
-        </div>
-      </div>
+          <p className="biz-hero__phrase">{businessStatusPhrase(business)}</p>
+        </section>
 
-      {constructing && (
-        <div className="callout">
-          Стройка завершится с концом текущего месяца. Первую выручку вы
-          получите через месяц.
-        </div>
-      )}
-
-      {synergy && (
-        <div
-          className={`business-synergy ${
-            synergy.active ? 'is-active' : ''
+        <section
+          className={`biz-forecast ${
+            forecast ? (forecast.net < 0 ? 'is-negative' : 'is-positive') : 'is-building'
           }`}
         >
-          <div>
-            <p className="eyebrow">Синергия</p>
-            <h4>{synergy.title}</h4>
-            <p className="muted">{synergy.detail}</p>
+          <p className="eyebrow">Прогноз на конец месяца</p>
+          {forecast ? (
+            <>
+              <strong className="biz-forecast__value">
+                {formatSignedMoney(forecast.net)}
+              </strong>
+              <div className="biz-forecast__rows">
+                <div>
+                  <span>Выручка</span>
+                  <b>{formatMoney(forecast.revenue)}</b>
+                </div>
+                <div>
+                  <span>
+                    Расходы <small>закупки, налоги, зарплата</small>
+                  </span>
+                  <b>−{formatMoney(forecast.expenses)}</b>
+                </div>
+                {business.pendingRevenue > 0 && (
+                  <div className="is-muted">
+                    <span>Уже в копилке</span>
+                    <b>+{formatMoney(business.pendingRevenue)}</b>
+                  </div>
+                )}
+              </div>
+              <p className="biz-forecast__note">
+                Совпадёт с итогами месяца, если ничего не менять.
+              </p>
+            </>
+          ) : (
+            <p className="biz-forecast__note biz-forecast__note--big">
+              Объект откроется в следующем месяце. Налог на имущество уже начисляется.
+            </p>
+          )}
+          {lowWarning && <p className="biz-forecast__warning">{lowWarning}</p>}
+        </section>
+
+        <div className="biz-facts">
+          <div className="biz-fact">
+            <span>Состояние</span>
+            <b>
+              {Math.round(business.condition)}% · {condition.label}
+            </b>
+            <div className="bar">
+              <i
+                className={`bar__fill ${
+                  condition.tone === 'critical'
+                    ? 'bar--danger'
+                    : condition.tone === 'worn'
+                      ? 'bar--warn'
+                      : ''
+                }`}
+                style={{ width: `${Math.max(0, Math.min(100, business.condition))}%` }}
+              />
+            </div>
+            <small>
+              {condition.lossPercent <= 0
+                ? 'Выручка полная'
+                : `Выручка снижена на ${condition.lossPercent}%`}
+            </small>
           </div>
-          <span
-            className={`business-synergy__state ${
-              synergy.active ? 'is-active' : ''
-            }`}
-          >
-            {synergy.active ? 'активна' : 'не активна'}
-          </span>
-        </div>
-      )}
-
-      <div className="business-actions">
-        <button
-          type="button"
-          className="action-card"
-          disabled={constructing || business.level >= 3 || player.ap < 1 || player.cash < upgrade}
-          onClick={() => upgradeBusiness(plotId)}
-        >
-          <span className="action-card__icon">↑</span>
-          <span>
-            <strong>{business.level >= 3 ? 'Максимальный уровень' : 'Улучшить бизнес'}</strong>
-            <small>
-              {business.level >= 3
-                ? 'Уровень 3 из 3'
-                : `До ур. ${business.level + 1} · ${formatMoney(upgrade)} · 1 AP`}
-            </small>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="action-card"
-          disabled={constructing || business.condition >= 100 || player.ap < 1 || player.cash < repair}
-          onClick={() => repairBusiness(plotId)}
-        >
-          <span className="action-card__icon">✚</span>
-          <span>
-            <strong>Ремонт</strong>
-            <small>
-              {business.condition >= 100
-                ? 'Состояние 100%'
-                : `${formatMoney(repair)} · 1 AP · состояние 100%`}
-              {player.repairDiscount ? ' · скидка 10%' : ''}
-            </small>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="action-card"
-          disabled={constructing}
-          onClick={() => toggleEmployee(plotId)}
-        >
-          <span className="action-card__icon">☺</span>
-          <span>
-            <strong>{business.employee ? 'Уволить сотрудника' : 'Нанять сотрудника'}</strong>
-            <small>
-              {business.employee
-                ? `Зарплата ${formatMoney(info.salary)}/мес`
-                : `0 AP · зарплата ${formatMoney(info.salary)}/мес`}
-            </small>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="action-card"
-          disabled={constructing || (!business.open && business.condition <= 25)}
-          onClick={() => toggleOpen(plotId)}
-        >
-          <span className="action-card__icon">{business.open ? '×' : '▶'}</span>
-          <span>
-            <strong>{business.open ? 'Закрыть бизнес' : 'Открыть бизнес'}</strong>
-            <small>
-              {business.open
-                ? '0 AP · не платим зарплату и закупки'
-                : business.condition <= 25
-                  ? 'Сначала нужен ремонт'
-                  : '0 AP · снова принимать покупателей'}
-            </small>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="action-card"
-          disabled={
-            constructing ||
-            !business.open ||
-            player.ap < 1 ||
-            player.workedCycle === cycle
-          }
-          onClick={() => workAtBusiness(plotId)}
-        >
-          <span className="action-card__icon">₽</span>
-          <span>
-            <strong>Отработать смену</strong>
-            <small>
-              {player.workedCycle === cycle
-                ? 'Смена уже была в этом месяце'
-                : '+$150 · +10% к выручке · 1 AP'}
-            </small>
-          </span>
-        </button>
-      </div>
-
-      <div className="business-price">
-        <div className="section-heading section-heading--tight">
-          <div>
-            <p className="eyebrow">Политика цен</p>
-            <h4>Сколько брать с покупателей?</h4>
+          <div className="biz-fact">
+            <span>Прошлый месяц</span>
+            <b>
+              {business.revenueLastCycle === 0 && business.expensesLastCycle === 0
+                ? 'Пока нет данных'
+                : formatSignedMoney(
+                    business.revenueLastCycle - business.expensesLastCycle,
+                  )}
+            </b>
+            <small>{lastMonthSummary(business)}</small>
           </div>
-          <span className="muted">Менять можно раз в месяц · 0 AP</span>
+          <div className="biz-fact">
+            <span>Цена для гостей</span>
+            <b>{priceOption(business.priceLevel).label}</b>
+            <small>{priceOption(business.priceLevel).short}</small>
+          </div>
+          <div className="biz-fact">
+            <span>Подработка</span>
+            <b>{shiftDone ? 'Уже отработана' : 'Доступна'}</b>
+            <small>+$150 в карман и +10% к выручке месяца, стоит 1 AP</small>
+          </div>
         </div>
-        <div className="price-grid">
-          {PRICE_OPTIONS.map((option) => (
-            <button
-              type="button"
-              key={option.level}
-              className={`price-option ${business.priceLevel === option.level ? 'is-active' : ''}`}
-              disabled={constructing || priceChanged}
-              onClick={() => changePrice(plotId, option.level)}
+
+        {synergy && (
+          <section className={`biz-partner ${synergy.active ? 'is-active' : ''}`}>
+            <div>
+              <p className="eyebrow">Бонус от партнёра</p>
+              <h4>{synergy.title}</h4>
+              <p className="muted">{synergy.detail}</p>
+            </div>
+            <span
+              className={`biz-partner__state ${synergy.active ? 'is-active' : ''}`}
             >
-              <strong>{option.label}</strong>
-              <span>{option.note}</span>
-            </button>
-          ))}
-        </div>
-        {priceChanged && (
-          <p className="hint-text">
-            Цена уже менялась в этом месяце. Следующее изменение — после итогов.
-          </p>
+              {synergy.active ? 'Активен' : 'Не активен'}
+            </span>
+          </section>
         )}
       </div>
 
-      {business.type === 'cafe' && (
-        <div className="business-service">
-          <div>
-            <p className="eyebrow">Своя кухня</p>
-            <h4>Перекусить в кофейне</h4>
-            <p className="muted">
-              Платите сами себе: сумма зачтётся в выручку, закупки спишутся в
-              конце месяца.
-            </p>
-          </div>
-          <div className="service-buttons">
+      <div className="biz-col biz-col--actions">
+        <section className="biz-group">
+          <h4 className="biz-group__title">Развитие</h4>
+          <div className="biz-actions">
             <button
               type="button"
-              className="button"
-              disabled={!canEat}
-              onClick={() => eatAtCafe(plotId, 'snack')}
+              className="action-card"
+              disabled={upgradeState.disabled}
+              onClick={() => upgradeBusiness(plotId)}
             >
-              Перекус · {formatMoney(snackPrice)} · +50
+              <span className="action-card__icon">↑</span>
+              <span className="action-card__body">
+                <strong>
+                  {business.level >= 3
+                    ? 'Максимальный уровень 3 из 3'
+                    : `Улучшить до уровня ${business.level + 1}`}
+                </strong>
+                <small>
+                  {business.level >= 3
+                    ? 'Выше уже некуда — бизнес на пике.'
+                    : `${delta(forecast?.net, nextForecast?.net)} · выручка +${
+                        business.level === 1 ? 40 : 30
+                      }%`}
+                </small>
+                <span className="action-card__meta">
+                  {business.level >= 3
+                    ? '—'
+                    : `${formatMoney(upgrade)} · 1 AP`}
+                </span>
+                {upgradeState.reason && (
+                  <span className="action-card__reason">{upgradeState.reason}</span>
+                )}
+              </span>
             </button>
             <button
               type="button"
-              className="button"
-              disabled={!canEat}
-              onClick={() => eatAtCafe(plotId, 'meal')}
+              className="action-card"
+              disabled={repairState.disabled}
+              onClick={() => repairBusiness(plotId)}
             >
-              Обед · {formatMoney(mealPrice)} · +100
+              <span className="action-card__icon">✚</span>
+              <span className="action-card__body">
+                <strong>Ремонт</strong>
+                <small>
+                  {business.condition >= 100
+                    ? 'Состояние 100% — здание в порядке.'
+                    : `${delta(forecast?.net, repairedForecast?.net)} · состояние ${Math.round(
+                        business.condition,
+                      )}% → 100%`}
+                </small>
+                <span className="action-card__meta">
+                  {business.condition >= 100
+                    ? '—'
+                    : `${formatMoney(repair)} · 1 AP${
+                        player.repairDiscount ? ' · скидка 10% за мастерскую' : ''
+                      }`}
+                </span>
+                {repairState.reason && (
+                  <span className="action-card__reason">{repairState.reason}</span>
+                )}
+              </span>
             </button>
           </div>
-        </div>
-      )}
+        </section>
 
-      {business.type === 'hotel' && (
-        <div className="business-service">
+        <section className="biz-group">
+          <h4 className="biz-group__title">Команда и режим</h4>
+          <div className="biz-actions">
+            <button
+              type="button"
+              className="action-card"
+              disabled={staffState.disabled}
+              onClick={() => toggleEmployee(plotId)}
+            >
+              <span className="action-card__icon">☺</span>
+              <span className="action-card__body">
+                <strong>
+                  {business.employee ? 'Уволить сотрудника' : 'Нанять сотрудника'}
+                </strong>
+                <small>
+                  {business.employee
+                    ? `Выручка упадёт вдвое (${delta(
+                        forecast?.net,
+                        staffForecast?.net,
+                      )}), зато исчезнет зарплата ${formatMoney(info.salary)}`
+                    : `Выручка вырастет вдвое (${delta(
+                        forecast?.net,
+                        staffForecast?.net,
+                      )}), зарплата ${formatMoney(info.salary)} в месяц`}
+                </small>
+                <span className="action-card__meta">0 AP</span>
+                {staffState.reason && (
+                  <span className="action-card__reason">{staffState.reason}</span>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="action-card"
+              disabled={openState.disabled}
+              onClick={() => toggleOpen(plotId)}
+            >
+              <span className="action-card__icon">{business.open ? '×' : '▶'}</span>
+              <span className="action-card__body">
+                <strong>{business.open ? 'Закрыть бизнес' : 'Открыть бизнес'}</strong>
+                <small>
+                  {business.open
+                    ? `Доход остановится, зато не будет закупок и зарплаты. ${delta(
+                        forecast?.net,
+                        openForecast?.net,
+                      )}`
+                    : `Снова принимать покупателей. ${delta(
+                        forecast?.net,
+                        openForecast?.net,
+                      )}`}
+                </small>
+                <span className="action-card__meta">0 AP</span>
+                {openState.reason && (
+                  <span className="action-card__reason">{openState.reason}</span>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="action-card"
+              disabled={shiftState.disabled}
+              onClick={() => workAtBusiness(plotId)}
+            >
+              <span className="action-card__icon">₽</span>
+              <span className="action-card__body">
+                <strong>Отработать смену</strong>
+                <small>
+                  +$150 в карман и +10% к выручке месяца ({delta(forecast?.net, shiftForecast?.net)})
+                </small>
+                <span className="action-card__meta">1 AP · раз в месяц</span>
+                {shiftState.reason && (
+                  <span className="action-card__reason">{shiftState.reason}</span>
+                )}
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <section className="biz-prices">
+          <div className="biz-group__head">
+            <h4 className="biz-group__title">Цены для гостей</h4>
+            <span className="muted">Менять можно раз в месяц · 0 AP</span>
+          </div>
+          <div className="price-grid">
+            {PRICE_OPTIONS.map((option) => {
+              const active = business.priceLevel === option.level;
+              const optionForecast = priceForecasts[option.level];
+              return (
+                <button
+                  key={option.level}
+                  type="button"
+                  className={`price-option ${active ? 'is-active' : ''}`}
+                  disabled={constructing || active || priceChanged}
+                  aria-pressed={active}
+                  onClick={() => changePrice(plotId, option.level)}
+                >
+                  <strong>{option.label}</strong>
+                  <span>{option.short}</span>
+                  <small>
+                    {optionForecast
+                      ? `прибыль ≈ ${formatSignedMoney(optionForecast.net)}`
+                      : 'объект ещё строится'}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+          {priceChanged && (
+            <p className="hint-text">
+              Цены уже меняли в этом месяце. Следующее изменение — после итогов.
+            </p>
+          )}
+        </section>
+
+        {business.type === 'cafe' && (
+          <section className="biz-service">
+            <div>
+              <p className="eyebrow">Для себя</p>
+              <h4>Перекусить в кофейне</h4>
+              <p className="muted">
+                Оплата вернётся вам в выручку: сумма попадёт в доход месяца, а продукты
+                спишутся в расходах.
+              </p>
+            </div>
+            <div className="service-buttons">
+              <button
+                type="button"
+                className="button"
+                disabled={eatReason !== null}
+                onClick={() => eatAtCafe(plotId, 'snack')}
+              >
+                Перекус · +50 к сытости · {formatMoney(snackPrice)}
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={eatReason !== null}
+                onClick={() => eatAtCafe(plotId, 'meal')}
+              >
+                Обед · +100 к сытости · {formatMoney(mealPrice)}
+              </button>
+            </div>
+            {eatReason && (
+              <p className="action-card__reason action-card__reason--inline">
+                {eatReason}
+              </p>
+            )}
+          </section>
+        )}
+
+        {business.type === 'hotel' && (
+          <section className="biz-service">
+            <div>
+              <p className="eyebrow">Для себя</p>
+              <h4>Переночевать в своём отеле</h4>
+              <p className="muted">
+                Ночь за {formatMoney(sleepPrice)} вернётся в выручку. Сон полностью
+                восстановит энергию и завершит месяц.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="button button--primary"
+              disabled={sleepReason !== null}
+              onClick={() => sleepAtHotel(plotId)}
+            >
+              Переночевать · энергия 100 · {formatMoney(sleepPrice)}
+            </button>
+            {sleepReason && (
+              <p className="action-card__reason action-card__reason--inline">
+                {sleepReason}
+              </p>
+            )}
+          </section>
+        )}
+
+        <section className="biz-sell">
           <div>
-            <p className="eyebrow">Своя кровать</p>
-            <h4>Переночевать в отеле</h4>
+            <p className="eyebrow">Продажа банку</p>
+            <strong>{formatMoney(saleValue)}</strong>
             <p className="muted">
-              Ночь за {formatMoney(sleepPrice)} зачтётся в выручку. Сон сразу
-              завершит месяц.
+              Банк выкупит участок и постройку за 70% стоимости. Участок снова станет
+              свободным.
             </p>
           </div>
           <button
             type="button"
-            className="button button--primary"
-            disabled={!canSleep}
-            onClick={() => sleepAtHotel(plotId)}
+            className={`button button--danger ${sellArmed ? 'is-armed' : ''}`}
+            onClick={() => {
+              if (!sellArmed) {
+                setSellArmed(true);
+                return;
+              }
+              sellToBank(plotId);
+            }}
+            onBlur={() => setSellArmed(false)}
           >
-            Переночевать · завершить месяц
+            {sellArmed ? 'Точно продать?' : 'Продать банку'}
           </button>
-        </div>
-      )}
-
-      <div className="sell-row">
-        <div>
-          <span className="muted">Продажа банку</span>
-          <strong>{formatMoney(saleValue)} · 70% стоимости · 0 AP</strong>
-        </div>
-        <button
-          type="button"
-          className={`button button--danger ${sellArmed ? 'is-armed' : ''}`}
-          onClick={() => {
-            if (!sellArmed) {
-              setSellArmed(true);
-              return;
-            }
-            sellToBank(plotId);
-          }}
-          onBlur={() => setSellArmed(false)}
-        >
-          {sellArmed ? 'Точно продать?' : 'Продать банку'}
-        </button>
+        </section>
       </div>
     </div>
   );
