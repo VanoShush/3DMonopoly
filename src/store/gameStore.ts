@@ -131,6 +131,7 @@ import {
 } from '../systems/workshopSleep';
 import { formatMoney, monthLabel } from '../utils/format';
 import { resolveQuality } from '../game/scene/quality';
+import { readQuestCardHidden, writeQuestCardHidden } from '../systems/uiPrefs';
 
 const PLAYER_ID = 'player';
 const SETTINGS_KEY = 'valley-of-tycoons-settings';
@@ -400,8 +401,10 @@ export interface GameStore {
   toasts: Toast[];
   adBusy: boolean;
   audioMuted: boolean;
+  questCardHidden: boolean;
 
   setAudioMuted: (muted: boolean) => void;
+  setQuestCardHidden: (hidden: boolean) => void;
   requestRewardedAd: () => Promise<void>;
   completeTutorialStep: () => void;
   notify: (text: string, tone?: Toast['tone']) => void;
@@ -583,10 +586,16 @@ export const useGame = create<GameStore>((set, get) => {
     toasts: [],
     adBusy: false,
     audioMuted: false,
+    questCardHidden: readQuestCardHidden(),
 
     setAudioMuted: (muted) => {
       if (get().audioMuted === muted) return;
       set({ audioMuted: muted });
+    },
+
+    setQuestCardHidden: (hidden) => {
+      set({ questCardHidden: hidden });
+      writeQuestCardHidden(hidden);
     },
 
     requestRewardedAd: async () => {

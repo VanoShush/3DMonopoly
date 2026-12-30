@@ -882,6 +882,53 @@ input[type='range'] {
   color: var(--gold);
 }
 
+.quest-card__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quest-card__close {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(244, 234, 209, 0.08);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.quest-card__close:hover,
+.quest-card__close:focus-visible {
+  background: rgba(244, 234, 209, 0.18);
+  color: var(--cream);
+}
+
+.quest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: rgba(20, 37, 28, 0.86);
+  color: var(--cream-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+}
+
+.quest-chip b {
+  color: var(--gold-strong);
+}
+
 .hud-bottom-left {
   position: absolute;
   left: 18px;

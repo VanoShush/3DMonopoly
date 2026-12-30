@@ -260,6 +260,8 @@ export function Hud() {
   const openOverlay = useGame((state) => state.openOverlay);
   const togglePause = useGame((state) => state.togglePause);
   const takeNpcJob = useGame((state) => state.takeNpcJob);
+  const questCardHidden = useGame((state) => state.questCardHidden);
+  const setQuestCardHidden = useGame((state) => state.setQuestCardHidden);
   const hasBusiness = useGame((state) =>
     Object.values(state.plots).some(
       (plot) => plot.ownerId === state.player.id && plot.business !== null,
@@ -329,20 +331,45 @@ export function Hud() {
           </button>
         </div>
 
-        <div className="quest-card">
-          <div className="quest-card__head">
-            <span className="eyebrow">Личный сюжет</span>
-            <span className="quest-step">
-              {Math.min(QUESTS.length, player.questStage + 1)}/{QUESTS.length}
-            </span>
+        {questCardHidden ? (
+          <button
+            type="button"
+            className="quest-chip"
+            aria-label="Показать личный сюжет"
+            onClick={() => setQuestCardHidden(false)}
+          >
+            <span>Личный сюжет</span>
+            <b>
+              {Math.min(QUESTS.length, player.questStage)}/{QUESTS.length}
+            </b>
+          </button>
+        ) : (
+          <div className="quest-card">
+            <div className="quest-card__head">
+              <span className="eyebrow">Личный сюжет</span>
+              <span className="quest-card__tools">
+                <span className="quest-step">
+                  {Math.min(QUESTS.length, player.questStage + 1)}/{QUESTS.length}
+                </span>
+                <button
+                  type="button"
+                  className="quest-card__close"
+                  aria-label="Скрыть личный сюжет"
+                  title="Скрыть"
+                  onClick={() => setQuestCardHidden(true)}
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+            <h3>{quest?.title ?? 'Свободная игра'}</h3>
+            <p>{quest?.objective ?? 'Развивайте долину и наращивайте капитал.'}</p>
+            <div className="quest-card__reward">
+              <span>Награда</span>
+              <b>{quest?.rewardText ?? 'капитал'}</b>
+            </div>
           </div>
-          <h3>{quest?.title ?? 'Свободная игра'}</h3>
-          <p>{quest?.objective ?? 'Развивайте долину и наращивайте капитал.'}</p>
-          <div className="quest-card__reward">
-            <span>Награда</span>
-            <b>{quest?.rewardText ?? 'капитал'}</b>
-          </div>
-        </div>
+        )}
       </div>
 
       <div className="hud-bottom-left">
