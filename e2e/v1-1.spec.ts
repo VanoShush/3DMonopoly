@@ -125,4 +125,79 @@ test.describe('release 1.1', () => {
     expect(afterToggle.programs).toBe(before.programs);
     expect(afterToggle.lights).toBe(before.lights);
   });
+
+  test('финал партии: итоги, продление, сохранение завершённого мира и удаление', async ({ page }) => {
+    await resetStorage(page);
+    await startNewGame(page, 'Финалист');
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      store.setState({ cycle: 24, cycleTime: 0, overlay: null, summary: null });
+      store.getState().finishMonth(true, 100);
+    });
+    const summary = page.getByRole('dialog', { name: 'Итоги последнего месяца' });
+    await expect(summary).toBeVisible();
+    await summary.getByRole('button', { name: 'К итогам партии' }).click();
+
+    let finale = page.getByRole('dialog', { name: 'Партия завершена' });
+    await expect(finale).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(finale).toBeVisible();
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const raw = localStorage.getItem('valley-of-tycoons-save-v1');
+          return raw ? JSON.parse(raw).snapshot.partyCompleted : null;
+        }),
+      )
+      .toBe(true);
+
+    await finale.getByRole('button', { name: /До 5 лет/ }).click();
+    await expect(page.locator('.overlay-panel')).toHaveCount(0);
+    let state = await page.evaluate(() => {
+      const current = window.__VALLEY_GAME__!.getState();
+      return {
+        cycle: current.cycle,
+        maxCycles: current.maxCycles,
+        durationYears: current.durationYears,
+        partyCompleted: current.partyCompleted,
+        overlay: current.overlay,
+      };
+    });
+    expect(state).toMatchObject({
+      cycle: 25,
+      maxCycles: 60,
+      durationYears: 5,
+      partyCompleted: false,
+      overlay: null,
+    });
+
+    await page.evaluate(() => {
+      const store = window.__VALLEY_GAME__!;
+      store.setState({ cycle: 60, cycleTime: 0, overlay: null, summary: null });
+      store.getState().finishMonth(true, 100);
+    });
+    await page.getByRole('dialog', { name: 'Итоги последнего месяца' })
+      .getByRole('button', { name: 'К итогам партии' })
+      .click();
+    finale = page.getByRole('dialog', { name: 'Партия завершена' });
+    await expect(finale).toBeVisible();
+    await finale.getByRole('button', { name: 'Сохранить и выйти в меню' }).click();
+
+    const continueButton = page.getByRole('button', { name: /Продолжить/ });
+    await expect(continueButton).toBeVisible();
+    await expect(continueButton).toContainText('Партия завершена');
+    await continueButton.click();
+    finale = page.getByRole('dialog', { name: 'Партия завершена' });
+    await expect(finale).toBeVisible();
+
+    await finale.getByRole('button', { name: 'Удалить сохранение' }).click();
+    await finale.getByRole('button', { name: 'Точно удалить?' }).click();
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Новая игра' })).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('valley-of-tycoons-save-v1')))
+      .toBeNull();
+  });
 });

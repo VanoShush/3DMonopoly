@@ -19,7 +19,7 @@ export function MonthSummary() {
 
   return (
     <Overlay
-      title={final ? 'Итоги партии' : `Итоги месяца ${summary.cycle}`}
+      title={final ? 'Итоги последнего месяца' : `Итоги месяца ${summary.cycle}`}
       subtitle={`${monthLabel(summary.cycle)} · ${summary.message}`}
       wide
       dismissable={false}
@@ -36,7 +36,7 @@ export function MonthSummary() {
             onClick={closeOverlay}
             disabled={adBusy}
           >
-            {adBusy ? 'Реклама…' : final ? 'Завершить партию' : 'Продолжить'}
+            {adBusy ? 'Реклама…' : final ? 'К итогам партии' : 'Продолжить'}
           </button>
         </div>
       }
@@ -148,7 +148,7 @@ export function MonthSummary() {
         </div>
         {final && (
           <div className="summary-finale">
-            <span className="eyebrow">Партия окончена</span>
+            <span className="eyebrow">Партия завершена</span>
             <strong>
               {summary.capital >= FINAL_CAPITAL_TARGET
                 ? 'Вы превзошли цель и вошли в историю долины.'
@@ -156,8 +156,8 @@ export function MonthSummary() {
             </strong>
             <p className="muted">
               Финальный капитал: {formatMoney(summary.capital)} из{' '}
-              {formatMoney(FINAL_CAPITAL_TARGET)}. Сохранение будет удалено после
-              закрытия сводки.
+              {formatMoney(FINAL_CAPITAL_TARGET)}. Сохранение останется — на следующем
+              экране можно продлить игру, сохранить мир или начать заново.
             </p>
           </div>
         )}

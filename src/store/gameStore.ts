@@ -820,7 +820,7 @@ export const useGame = create<GameStore>((set, get) => {
 
     extendParty: (choice) => {
       const state = get();
-      if (state.overlay !== 'finale' && !state.partyCompleted) return;
+      if (state.overlay !== 'finale') return;
       const next = applyExtension(
         {
           cycle: state.cycle,
@@ -856,7 +856,6 @@ export const useGame = create<GameStore>((set, get) => {
 
     deleteCompletedParty: () => {
       void deleteGameRecord();
-      sfx('notify');
       set({
         screen: 'menu',
         overlay: null,
@@ -1200,6 +1199,7 @@ export const useGame = create<GameStore>((set, get) => {
 
     closeOverlay: () => {
       const state = get();
+      if (state.overlay === 'finale') return;
       if (state.overlay === 'map') sfx('map');
       if (state.overlay === 'summary' && state.summaryFinal) {
         set({
@@ -1270,7 +1270,7 @@ export const useGame = create<GameStore>((set, get) => {
     togglePause: () => {
       const state = get();
       if (state.screen !== 'game') return;
-      if (state.overlay === 'summary') return;
+      if (state.overlay === 'summary' || state.overlay === 'finale') return;
       if (state.overlay === 'pause') {
         set({ overlay: null });
         return;

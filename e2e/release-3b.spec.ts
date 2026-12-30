@@ -302,10 +302,14 @@ test.describe('Релизный пакет 3B — обучение, реклам
       store.setState({ cycle: 24, cycleTime: 0, overlay: null, summary: null });
       store.getState().finishMonth(true, 100);
     });
-    const finalSummary = page.getByRole('dialog', { name: 'Итоги партии' });
+    const finalSummary = page.getByRole('dialog', { name: 'Итоги последнего месяца' });
     await expect(finalSummary).toBeVisible();
-    await finalSummary.getByRole('button', { name: 'Завершить партию' }).click();
-    await expect(page.getByRole('button', { name: 'Новая игра' })).toBeVisible();
+    await finalSummary.getByRole('button', { name: 'К итогам партии' }).click();
+    const finale = page.getByRole('dialog', { name: 'Партия завершена' });
+    await expect(finale).toBeVisible();
+    await finale.getByRole('button', { name: 'Сохранить и выйти в меню' }).click();
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Продолжить/ })).toContainText('Партия завершена');
 
     expect(await readPlatformCalls(page)).not.toContain('showFullscreenAdv');
   });
