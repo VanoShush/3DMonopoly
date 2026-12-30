@@ -4,6 +4,7 @@ import { PLOT_DEFS } from '../data/plots';
 import type { Character, DeathMode } from '../data/types';
 import { platform } from '../platform';
 import { useGame } from '../store/gameStore';
+import { MenuBackdrop } from './MenuBackdrop';
 
 export function MainMenu() {
   const saveExists = useGame((state) => state.saveExists);
@@ -54,6 +55,7 @@ export function MainMenu() {
 
   return (
     <div className="menu-screen">
+      <MenuBackdrop />
       <div className="menu-art" aria-hidden="true">
         <div className="menu-sun" />
         <div className="menu-cloud menu-cloud--one" />
