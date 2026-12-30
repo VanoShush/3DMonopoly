@@ -77,9 +77,9 @@ export function flyoverAt(elapsedSeconds: number): {
 | 3 | `hotel-clinic` | над главной дорогой | отель «Тихий» и клиника | 0.17 (полдень) | 8 |
 | 4 | `cafe-market` | у перекрёстка перед мостом | кафе «Ключ», прилавки, телега | 0.27 | 8 |
 | 5 | `bridge` | вдоль моста через реку | настил моста, река и берега | 0.35 | 7 |
-| 6 | `lake-sunset` | над южным берегом | озеро, причал, закат | 0.405 (закат) | 9 |
-| 7 | `valley-panorama` | высоко над долиной | панорама деревни и гор | 0.48 (сумерки) | 8 |
-| 8 | `square-night` | площадь | ратуша, фонари, светящиеся окна | 0.62 (ночь) | 7 |
+| 6 | `lake-sunset` | над южным берегом | озеро, причал, закат | 0.40 (закат) | 9 |
+| 7 | `valley-panorama` | высоко над долиной | панорама деревни и гор | 0.46 (сумерки) | 8 |
+| 8 | `square-night` | площадь | ратуша, фонари, светящиеся окна | 0.60 (ночь) | 7 |
 | 9 | `moon-valley` | над рекой/полями | долина, луна, звёзды, светлячки | 0.74 (ночь) | 7 |
 | 10 | `workshop-dawn` | у мастерской | мастерская на рассвете | 0.93 (рассвет) | 7 |
 | →1 | возврат к `workshop` | — | — | 1.02 ≡ 0.02 | 6 |
@@ -96,7 +96,7 @@ export function flyoverAt(elapsedSeconds: number): {
 - Каждый кадр: `flyoverAt(elapsed)` → `camera.position`, `camera.lookAt(target)`, `camera.fov`; `sky.update(dayPhase, scene, dt)`; `lighting.update(dayPhase, lookX, lookZ)` (фокус теней — точка взгляда, чтобы тени были плотными в кадре); `environment.update(dayPhase)`; `lamps.update(nightAmount(dayPhase), elapsed)`; `village.setNight(night)`; `buildings.setNight(night)`; `flora.update(camX, camZ, dt)`; `ambientLife.setViewer(lookX, lookZ)` и `ambientLife.update(dt, elapsed, night)`; `ambientNpcs.update(dt, elapsed)`; `puddles/water/nature.update?.(dt)`; `signs` отсутствуют; `effects.setViewport(...)` и `effects.update(dt, elapsed)`; `contactShadows.update()`.
 - Качество — из `useGame((s) => s.settings.quality)`; при изменении в настройках применяется на лету: `pixelRatio = min(devicePixelRatio, preset.pixelRatio)`, тени вкл/выкл, размер карты теней, плотность флоры (`0.4 / 1 / 1.4`), доля живности, число облаков, `fog.near/far`, постобработка `preset.bloom ? createPostFX(...) : null`. На Low — без постобработки. Логика повторяет `Game.applyQuality`.
 - `ResizeObserver` на контейнере: обновление `camera.aspect`, `renderer.setSize`, `postfx.setSize`.
-- Отладочный API (всегда, как `__VALLEY_GAME__`): `window.__VALLEY_MENU__ = { ready: boolean; seek(seconds: number): void; getState(): { elapsed, waypoint, dayPhase, live } }`. `seek` выставляет время цикла и сразу перерисовывает кадр — для скриншотов и e2e.
+- Отладочный API (dev-сборка, как `__VALLEY_SCENE__`): `window.__VALLEY_MENU__ = { ready: boolean; seek(seconds: number): void; getState(): { elapsed, waypointId, waypointTitle, dayPhase, live } }`. `seek` выставляет время цикла и сразу перерисовывает кадр — для скриншотов и e2e.
 
 ### 3.4. Интерфейс меню
 
@@ -167,7 +167,7 @@ export function forecastBusiness(
 4. **«Для себя»** (`.biz-service`) — только для кофейни и отеля:
    - кофейня: «Перекус» (+50 к сытости) и «Обед» (+100 к сытости) с ценами и примечанием «Оплата вернётся вам в выручку»; при сытости 100% или закрытом заведении — причина;
    - отель: «Переночевать» с ценой, «Энергия до 100 · месяц завершится» и примечанием «Оплата вернётся вам в выручку».
-5. **«Продажа банку»** (`.biz-sell`), визуально отделена внизу: «Банк даст $X — это 70% стоимости участка и постройки. Бизнес исчезнет, участок останется вашим». Кнопка двухшаговая: «Продать банку» → «Точно продать?» (как сейчас).
+5. **«Продажа банку»** (`.biz-sell`), визуально отделена внизу: «Банк выкупит участок и постройку за 70% стоимости. Участок снова станет свободным». Кнопка двухшаговая: «Продать банку» → «Точно продать?» (как сейчас).
 
 **Причины недоступности** (`.action-card__reason`) показываются текстом под описанием действия, приоритет: стройка → максимальный уровень / нечего ремонтировать → не хватает AP → не хватает денег («Не хватает $X») → особые условия (сыт, закрыто, смена уже была, цены менялись). Кнопка при этом `disabled`, но карточка остаётся читаемой (не бледнеет до нечитаемости).
 
