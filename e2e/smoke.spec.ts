@@ -209,7 +209,9 @@ test.describe('Долина Магнатов — вертикальный сре
     });
     await openNearby(page, 'npc_cafe');
     await page.getByRole('button', { name: /Обед/ }).click();
-    await page.getByRole('button', { name: 'Закрыть' }).click();
+    await expect(page.locator('.cutscene-overlay[data-cutscene="eat"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.cutscene-overlay')).toHaveCount(0);
 
     state = await readState(page);
     expect(state.hunger).toBeGreaterThan(99.5);
@@ -217,6 +219,8 @@ test.describe('Долина Магнатов — вертикальный сре
 
     await openNearby(page, 'npc_hotel');
     await page.getByRole('button', { name: /Снять комнату и лечь спать/ }).click();
+    await expect(page.locator('.cutscene-overlay[data-cutscene="sleep"]')).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: /Итоги месяца 1/ })).toBeVisible();
 
     state = await readState(page);
