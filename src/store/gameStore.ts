@@ -29,6 +29,7 @@ import {
   upgradeCost,
 } from '../data/businesses';
 import { AMBIENT_NPC_BY_ID, nextAmbientLine } from '../data/ambientNpcs';
+import { emptyBoards } from '../data/boards';
 import { makeEatCutscene, makeSleepCutscene } from '../data/cutscenes';
 import { NPCS } from '../data/npcs';
 import {
@@ -57,6 +58,9 @@ import {
 } from '../data/tutorial';
 import type {
   AmbientSpeechState,
+  BoardAd,
+  BoardId,
+  BoardsState,
   BusinessState,
   Character,
   CutsceneState,
@@ -283,6 +287,7 @@ export function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
     deaths: 0,
     tutorialStep: TUTORIAL_START,
     rewardedAdCycle: null,
+    invites: { cycle: -1, npcIds: [] },
   };
 }
 
@@ -300,6 +305,12 @@ function hydrateBusiness(raw: BusinessState): BusinessState {
     expensesLastCycle: raw.expensesLastCycle ?? 0,
     employee: Boolean(raw.employee),
     open: Boolean(raw.open),
+    promoter: raw.promoter === 'salary' || raw.promoter === 'share' ? raw.promoter : null,
+    invitedVisits: Math.max(0, Math.trunc(finiteNumber(raw.invitedVisits) ?? 0)),
+    invitedNames: Array.isArray(raw.invitedNames)
+      ? raw.invitedNames.filter((item): item is string => typeof item === 'string')
+      : [],
+    lastClients: raw.lastClients && typeof raw.lastClients === 'object' ? raw.lastClients : null,
   };
 }
 
@@ -316,6 +327,32 @@ function hydratePlots(raw: Record<string, PlotState>): Record<string, PlotState>
     };
   }
   return plots;
+}
+
+function hydrateBoards(raw: BoardsState | undefined): BoardsState {
+  const base = emptyBoards();
+  if (!raw || typeof raw !== 'object') return base;
+  for (const id of ['square', 'west', 'river'] as const) {
+    const slot = (raw as Partial<BoardsState>)[id];
+    if (!slot || typeof slot !== 'object') continue;
+    base[id] = {
+      current: hydrateBoardAd(slot.current),
+      next: hydrateBoardAd(slot.next),
+    };
+  }
+  return base;
+}
+
+function hydrateBoardAd(raw: BoardAd | null | undefined): BoardAd | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.plotId !== 'string' || typeof raw.type !== 'string') return null;
+  if (!(raw.type in BUSINESS_DEFS)) return null;
+  return {
+    plotId: raw.plotId,
+    type: raw.type as BoardAd['type'],
+    name: typeof raw.name === 'string' ? raw.name : BUSINESS_DEFS[raw.type as BoardAd['type']].name,
+    bonus: typeof raw.bonus === 'number' && Number.isFinite(raw.bonus) ? raw.bonus : 0,
+  };
 }
 
 export function hydratePlayer(raw: PlayerState): PlayerState {
@@ -358,6 +395,12 @@ export function hydratePlayer(raw: PlayerState): PlayerState {
     tutorialStep: sanitizeTutorialStep(raw.tutorialStep),
     rewardedAdCycle:
       rewardedAdCycle !== null ? Math.round(rewardedAdCycle) : null,
+    invites: {
+      cycle: finiteNumber(raw.invites?.cycle) ?? -1,
+      npcIds: Array.isArray(raw.invites?.npcIds)
+        ? raw.invites.npcIds.filter((item): item is string => typeof item === 'string')
+        : [],
+    },
   };
 }
 
@@ -376,6 +419,7 @@ function snapshotOf(state: GameStore): GameSnapshot {
     settings: snapshotSettings,
     endless: state.endless,
     partyCompleted: state.partyCompleted,
+    boards: state.boards,
     savedAt: Date.now(),
   };
 }
@@ -413,6 +457,11 @@ export interface GameStore {
   adBusy: boolean;
   audioMuted: boolean;
   questCardHidden: boolean;
+  boards: BoardsState;
+  inviteNpcId: string | null;
+  inviteResult: { npcId: string; plotId: string; accepted: boolean } | null;
+  activeBoardId: BoardId | null;
+  inviteTrip: { id: number; npcId: string; plotId: string } | null;
 
   setAudioMuted: (muted: boolean) => void;
   setQuestCardHidden: (hidden: boolean) => void;
@@ -602,6 +651,11 @@ export const useGame = create<GameStore>((set, get) => {
     adBusy: false,
     audioMuted: false,
     questCardHidden: readQuestCardHidden(),
+    boards: emptyBoards(),
+    inviteNpcId: null,
+    inviteResult: null,
+    activeBoardId: null,
+    inviteTrip: null,
 
     setAudioMuted: (muted) => {
       if (get().audioMuted === muted) return;
@@ -735,6 +789,11 @@ export const useGame = create<GameStore>((set, get) => {
         endless: false,
         adBusy: false,
         toasts: [],
+        boards: emptyBoards(),
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
       notify(
         `${player.name}, добро пожаловать в Тихие Ключи. Никита ждёт на площади.`,
@@ -790,6 +849,11 @@ export const useGame = create<GameStore>((set, get) => {
         menuBusy: false,
         adBusy: false,
         toasts: [],
+        boards: hydrateBoards(snapshot.boards),
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
       if (!partyCompleted) {
         notify('Партия загружена. Продолжайте с того же места.', 'good');
@@ -816,6 +880,9 @@ export const useGame = create<GameStore>((set, get) => {
         endless: false,
         adBusy: false,
         toasts: [],
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
       });
     },
 
@@ -874,6 +941,9 @@ export const useGame = create<GameStore>((set, get) => {
         saveLabel: '',
         lastSavedAt: null,
         toasts: [],
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
       });
       notify('Сохранение удалено. Долина ждёт новой истории.', 'info');
     },
@@ -2041,6 +2111,9 @@ export const useGame = create<GameStore>((set, get) => {
         ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
       });
       resetRuntime();
       const tutored = withTutorial(get().player);
@@ -2088,6 +2161,9 @@ export const useGame = create<GameStore>((set, get) => {
         ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
       });
       notify('Вы очнулись в клинике. Деньги потеряны, недвижимость сохранена.', 'bad');
       persist();
@@ -2120,6 +2196,9 @@ export const useGame = create<GameStore>((set, get) => {
         nearby: null,
         selectedPlotId: null,
         adBusy: false,
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
       });
       notify('Полный вайп. Деревня ждёт нового начала.', 'bad');
       sfx('death');

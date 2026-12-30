@@ -30,6 +30,7 @@ export function makeTestPlayer(overrides: Partial<PlayerState> = {}): PlayerStat
     deaths: 0,
     tutorialStep: 7,
     rewardedAdCycle: null,
+    invites: { cycle: -1, npcIds: [] },
     ...overrides,
   };
 }
@@ -51,6 +52,10 @@ export function makeBusiness(
     pendingRevenue: 0,
     priceChangedCycle: null,
     shiftBonus: false,
+    promoter: null,
+    invitedVisits: 0,
+    invitedNames: [],
+    lastClients: null,
     ...overrides,
   };
 }

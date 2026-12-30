@@ -44,6 +44,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     size: 'S',
     buildCost: 2000,
     baseRevenue: 600,
+    avgCheck: 90,
+    upkeep: 60,
     supplyRate: 0.25,
     salary: 150,
     points: 2,
@@ -56,6 +58,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     size: 'L',
     buildCost: 5000,
     baseRevenue: 1000,
+    avgCheck: 150,
+    upkeep: 120,
     supplyRate: 0.2,
     salary: 250,
     points: 5,
@@ -68,6 +72,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     size: 'M',
     buildCost: 2500,
     baseRevenue: 700,
+    avgCheck: 105,
+    upkeep: 70,
     supplyRate: 0.25,
     salary: 160,
     points: 3,
@@ -80,6 +86,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     size: 'S',
     buildCost: 2600,
     baseRevenue: 700,
+    avgCheck: 105,
+    upkeep: 60,
     supplyRate: 0.27,
     salary: 160,
     points: 3,
@@ -97,6 +105,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     size: 'M',
     buildCost: 3400,
     baseRevenue: 850,
+    avgCheck: 125,
+    upkeep: 90,
     supplyRate: 0.3,
     salary: 200,
     points: 4,
@@ -146,6 +156,25 @@ export const SLEEP = {
 };
 
 export const WORKSHOP_SLEEPS_PER_YEAR = 2;
+
+export const PASS_BY_CHANCE = 0.25;
+export const PASS_BY_COUNTS: Record<'square' | 'street' | 'moderate' | 'quiet', number> = {
+  square: 10,
+  street: 7,
+  moderate: 5,
+  quiet: 3,
+};
+export const LIVELY_RADIUS = 35;
+export const MODERATE_RADIUS = 65;
+export const INVITE_LIMIT_PER_CYCLE = 5;
+export const INVITE_CHANCE = 0.45;
+export const PROMOTER_PITCHES = 6;
+export const PROMOTER_CHANCE = 0.75;
+export const PROMOTER_SALARY = 150;
+export const PROMOTER_SHARE_RATE = 0.12;
+export const CAPACITY_BY_LEVEL: Record<1 | 2 | 3, number> = { 1: 8, 2: 12, 3: 16 };
+export const NO_EMPLOYEE_CAPACITY_FACTOR = 0.5;
+export const MAX_VISIBLE_PROMOTERS = 6;
 
 export const CLINIC_PRICE = 50;
 export const CLINIC_HEAL = 50;

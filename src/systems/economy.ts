@@ -213,6 +213,10 @@ export function projectBusinessAtFullLoad(
     pendingRevenue: 0,
     priceChangedCycle: null,
     shiftBonus: false,
+    promoter: null,
+    invitedVisits: 0,
+    invitedNames: [],
+    lastClients: null,
   };
   const synergy = synergyForBusiness(type, activeTypes);
   const result = businessMonthlyResult(

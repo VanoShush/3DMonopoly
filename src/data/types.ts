@@ -4,6 +4,10 @@ export type PlotSize = 'S' | 'M' | 'L';
 export type Zone = 'core' | 'expansion' | 'frontier' | 'forest';
 export type District = 'center' | 'river' | 'hill' | 'meadow';
 export type PriceLevel = 'low' | 'normal' | 'high';
+export type PromoterMode = 'salary' | 'share';
+export type BoardId = 'square' | 'west' | 'river';
+export type DistrictId = 'square' | 'west' | 'river';
+export type TrafficTier = 'square' | 'street' | 'moderate' | 'quiet';
 export type DeathMode = 'soft' | 'hard';
 export type Screen = 'menu' | 'game' | 'death';
 export type Overlay =
@@ -21,7 +25,9 @@ export type Overlay =
   | 'clinic'
   | 'dialogue'
   | 'summary'
-  | 'finale';
+  | 'finale'
+  | 'invite'
+  | 'board';
 export type FoodSource = 'npc' | 'player';
 export type SleepSource = 'npc' | 'player';
 
@@ -67,6 +73,7 @@ export interface DialogueState {
   lines: string[];
   lineIndex: number;
   choices?: DialogueChoice[];
+  npcId?: string;
 }
 export interface AmbientSpeechState {
   npcId: string;
@@ -84,7 +91,9 @@ export type NearbyKind =
   | 'npc_hotel'
   | 'clinic'
   | 'ambientNpc'
-  | 'landmark';
+  | 'landmark'
+  | 'board'
+  | 'promoterChief';
 
 export interface BusinessSynergy {
   target: BusinessType;
@@ -98,12 +107,60 @@ export interface BusinessDef {
   size: PlotSize;
   buildCost: number;
   baseRevenue: number;
+  avgCheck: number;
+  upkeep: number;
   supplyRate: number;
   salary: number;
   points: number;
   color: number;
   accent: number;
   synergy?: BusinessSynergy;
+}
+
+export interface PlotTraffic {
+  tier: TrafficTier;
+  passBys: number;
+  expected: number;
+  district: DistrictId | null;
+}
+
+export interface ClientsBreakdown {
+  passBys: number;
+  base: number;
+  invited: number;
+  promoter: number;
+  raw: number;
+  adBoost: number;
+  villageBonus: number;
+  priceTraffic: number;
+  wanted: number;
+  extra: number;
+  capacity: number;
+  served: number;
+  lost: number;
+  servedBase: number;
+  servedInvited: number;
+  servedPromoter: number;
+  servedExtra: number;
+}
+
+export interface BoardAd {
+  plotId: string;
+  type: BusinessType;
+  name: string;
+  bonus: number;
+}
+
+export interface BoardSlot {
+  current: BoardAd | null;
+  next: BoardAd | null;
+}
+
+export type BoardsState = Record<BoardId, BoardSlot>;
+
+export interface InviteCycleState {
+  cycle: number;
+  npcIds: string[];
 }
 
 export interface BusinessState {
@@ -119,6 +176,10 @@ export interface BusinessState {
   pendingRevenue: number;
   priceChangedCycle: number | null;
   shiftBonus: boolean;
+  promoter: PromoterMode | null;
+  invitedVisits: number;
+  invitedNames: string[];
+  lastClients: ClientsBreakdown | null;
 }
 
 export interface PlotDef {
@@ -171,6 +232,7 @@ export interface PlayerState {
   deaths: number;
   tutorialStep: number;
   rewardedAdCycle: number | null;
+  invites: InviteCycleState;
 }
 
 export interface Nearby {
@@ -178,6 +240,7 @@ export interface Nearby {
   plotId?: string;
   npcId?: string;
   landmarkId?: string;
+  boardId?: BoardId;
   label: string;
 }
 
@@ -186,6 +249,7 @@ export interface MonthLine {
   revenue: number;
   expenses: number;
   net: number;
+  note?: string;
 }
 
 export interface MonthSummary {
@@ -213,5 +277,6 @@ export interface GameSnapshot {
   settings: Omit<Settings, 'cutscenes'>;
   partyCompleted?: boolean;
   endless?: boolean;
+  boards?: BoardsState;
   savedAt: number;
 }
