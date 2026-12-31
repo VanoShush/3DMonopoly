@@ -11,6 +11,9 @@ import {
   NPC_MEAL_PRICE,
   NPC_SNACK_HUNGER,
   NPC_SNACK_PRICE,
+  PROMOTER_PITCHES,
+  PROMOTER_SALARY,
+  PROMOTER_SHARE_RATE,
   START_CASH,
   START_ENERGY,
   START_HEALTH,
@@ -29,7 +32,8 @@ import {
   upgradeCost,
 } from '../data/businesses';
 import { AMBIENT_NPC_BY_ID, nextAmbientLine } from '../data/ambientNpcs';
-import { emptyBoards } from '../data/boards';
+import { BOARD_BY_ID, emptyBoards } from '../data/boards';
+import { inviteNpcById } from '../data/residents';
 import { makeEatCutscene, makeSleepCutscene } from '../data/cutscenes';
 import { NPCS } from '../data/npcs';
 import {
@@ -73,6 +77,7 @@ import type {
   Overlay,
   PlayerState,
   PlotState,
+  PromoterMode,
   Settings,
   SleepSource,
 } from '../data/types';
@@ -118,6 +123,17 @@ import {
   isPartyFinal,
   type ExtensionChoice,
 } from '../systems/party';
+import {
+  applyBoardOrder,
+  boardBuyCheck,
+  boardBuyErrorText,
+} from '../systems/boards';
+import { inviteRoll } from '../systems/demand';
+import {
+  inviteBlockCopy,
+  inviteBusinessCheck,
+  recordInvite,
+} from '../systems/invites';
 import {
   deleteGameRecord,
   loadGameRecord,
@@ -503,6 +519,13 @@ export interface GameStore {
   upgradeBusiness: (plotId: string) => void;
   repairBusiness: (plotId: string) => void;
   toggleEmployee: (plotId: string) => void;
+  hirePromoter: (plotId: string, mode: PromoterMode) => void;
+  dismissPromoter: (plotId: string) => void;
+  openInvite: (npcId: string) => void;
+  inviteNpc: (plotId: string) => void;
+  closeInvite: () => void;
+  openBoard: (boardId: BoardId) => void;
+  buyBoardAd: (plotId: string) => void;
   toggleOpen: (plotId: string) => void;
   changePrice: (
     plotId: string,
@@ -1344,6 +1367,9 @@ export const useGame = create<GameStore>((set, get) => {
         dialogue: null,
         selectedPlotId: null,
         nearby: null,
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
       });
     },
 
@@ -1705,6 +1731,135 @@ export const useGame = create<GameStore>((set, get) => {
           : `Сотрудник уволен: выручка упадёт вдвое, зато не нужно платить зарплату ${salary} в месяц.`,
         hired ? 'good' : 'info',
       );
+      persist();
+    },
+
+    hirePromoter: (plotId, mode) => {
+      const found = findPlayerBusiness(plotId);
+      if (!found) { fail('Здесь нечем управлять.'); return; }
+      const { business } = found;
+      if (business.constructionEndsCycle !== null) { fail('Сначала дождитесь окончания стройки.'); return; }
+      if (!business.open) {
+        fail('Бизнес закрыт — промоутер на паузе. Откройте бизнес, чтобы изменить оплату.');
+        return;
+      }
+      if (business.promoter === mode) return;
+      const plots = updateBusiness(plotId, (item) => ({ ...item, promoter: mode }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      const tail = `Он обойдёт ${PROMOTER_PITCHES} жителей; шанс, что житель согласится, — 75%.`;
+      notify(
+        mode === 'salary'
+          ? `Промоутер нанят: фиксированная ЗП ${formatMoney(PROMOTER_SALARY)} в месяц. ${tail}`
+          : `Промоутер нанят: ${Math.round(PROMOTER_SHARE_RATE * 100)}% от выручки бизнеса. ${tail}`,
+        'good',
+      );
+      sfx('notify');
+      persist();
+    },
+
+    dismissPromoter: (plotId) => {
+      const found = findPlayerBusiness(plotId);
+      if (!found || !found.business.promoter) return;
+      const plots = updateBusiness(plotId, (item) => ({ ...item, promoter: null }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      notify('Промоутер уволен.', 'info');
+      persist();
+    },
+
+    openInvite: (npcId) => {
+      const state = get();
+      if (state.screen !== 'game' || state.overlay !== null) return;
+      if (!inviteNpcById(npcId)) return;
+      sfx('click');
+      set({ overlay: 'invite', inviteNpcId: npcId, inviteResult: null, dialogue: null, ambientSpeech: null });
+    },
+
+    inviteNpc: (plotId) => {
+      const state = get();
+      const npcId = state.inviteNpcId;
+      if (state.screen !== 'game' || state.overlay !== 'invite' || !npcId) return;
+      const npc = inviteNpcById(npcId);
+      if (!npc) return;
+      const check = inviteBusinessCheck(state.player, state.cycle, npcId, plotId, state.plots, state.player.id);
+      if (!check.ok) {
+        fail(inviteBlockCopy(check.reason ?? 'unknown-business'));
+        return;
+      }
+      const plot = state.plots[plotId];
+      const business = plot?.business;
+      if (!business) return;
+      const accepted = inviteRoll(state.cycle, npcId, plotId);
+      const plots = accepted
+        ? {
+            ...state.plots,
+            [plotId]: {
+              ...plot,
+              business: {
+                ...business,
+                invitedVisits: business.invitedVisits + 1,
+                invitedNames: [...business.invitedNames, npc.name],
+              },
+            },
+          }
+        : state.plots;
+      const player = recordInvite(state.player, state.cycle, npcId);
+      const nextTripId = (state.inviteTrip?.id ?? 0) + 1;
+      const trip =
+        accepted && npc.kind === 'resident'
+          ? { id: nextTripId, npcId, plotId }
+          : state.inviteTrip;
+      set({
+        player,
+        plots,
+        inviteResult: { npcId, plotId, accepted },
+        inviteTrip: trip,
+      });
+      const def = BUSINESS_DEFS[business.type];
+      notify(
+        accepted
+          ? `Приглашение принято: ${npc.name} зайдёт в «${def.name}» (+1 гость в этом месяце).`
+          : `Приглашение отклонено: ${npc.name} в этом месяце не придёт.`,
+        accepted ? 'good' : 'info',
+      );
+      if (accepted) sfx('quest');
+      persist();
+    },
+
+    closeInvite: () => {
+      set({ overlay: null, inviteNpcId: null, inviteResult: null });
+    },
+
+    openBoard: (boardId) => {
+      const state = get();
+      if (state.screen !== 'game' || state.overlay !== null) return;
+      if (!BOARD_BY_ID[boardId]) return;
+      sfx('click');
+      set({ overlay: 'board', activeBoardId: boardId });
+    },
+
+    buyBoardAd: (plotId) => {
+      const state = get();
+      const boardId = state.activeBoardId;
+      if (state.screen !== 'game' || state.overlay !== 'board' || !boardId) return;
+      const def = BOARD_BY_ID[boardId];
+      if (!def) return;
+      const check = boardBuyCheck(state.boards, boardId, plotId, state.plots, state.player.id, state.player.cash);
+      if (!check.ok || !check.ad) {
+        const missing = check.reason === 'no-cash' ? Math.max(0, def.price - state.player.cash) : 0;
+        fail(boardBuyErrorText(check.reason ?? 'unknown-board', missing));
+        return;
+      }
+      set({
+        player: { ...state.player, cash: state.player.cash - check.price },
+        boards: applyBoardOrder(state.boards, boardId, check.ad),
+      });
+      notify(
+        `Плакат заказан: «${check.ad.name}» на доске «${def.name}» — +${Math.round(check.bonus * 100)}% к потоку в следующем месяце.`,
+        'good',
+      );
+      sfx('cash');
       persist();
     },
 
@@ -2082,6 +2237,7 @@ export const useGame = create<GameStore>((set, get) => {
         player: state.player,
         plots: state.plots,
         villageScore: state.villageScore,
+        boards: state.boards,
         slept,
         sleepEnergy,
       });
@@ -2108,6 +2264,7 @@ export const useGame = create<GameStore>((set, get) => {
         cycleTime: 0,
         player,
         plots: result.plots,
+        boards: result.boards,
         villageScore: result.villageScore,
         summary,
         summaryFinal: final,
