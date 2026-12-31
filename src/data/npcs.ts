@@ -1,3 +1,4 @@
+import { CHIEF_PROMOTER_ID } from './promoterTalk';
 import type { Character } from './types';
 import { STORY_NPC_ANCHORS } from './villageLayout';
 
@@ -61,7 +62,7 @@ export const NPCS: NpcDef[] = [
     hair: 0x3b2a20,
   },
   {
-    id: 'promoter_chief',
+    id: CHIEF_PROMOTER_ID,
     name: 'Гоша',
     role: 'Главный промоутер',
     character: 'male',

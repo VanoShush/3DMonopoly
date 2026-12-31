@@ -564,7 +564,10 @@ describe('диалоги и взаимодействия 1.2', () => {
     expect(state.player.cash).toBe(2400);
     expect(state.ambientSpeech).toBeNull();
     expect(state.toasts.at(-1)?.tone).toBe('quest');
+    expect(state.toasts.at(-1)?.text).toBe('Семён обещал рассказать о вашем заведении. Награда $400.');
+    expect(state.toasts.filter((toast) => toast.tone === 'quest')).toHaveLength(1);
     expect(storedSnapshot().player.questStage).toBe(6);
+    const toastsAfterQuest = state.toasts.length;
 
     useGame.getState().chooseDialogue('npc:talk');
     const after = useGame.getState();
@@ -575,6 +578,11 @@ describe('диалоги и взаимодействия 1.2', () => {
       text: semyon.lines[0],
       lineIndex: 0,
     });
+    // «Просто поговорить» после завершения квеста не награждает повторно.
+    expect(after.player.cash).toBe(2400);
+    expect(after.player.questStage).toBe(6);
+    expect(after.toasts).toHaveLength(toastsAfterQuest);
+    expect(after.toasts.filter((toast) => toast.tone === 'quest')).toHaveLength(1);
   });
 
   it('завершение квеста через именного NPC без открытого бизнеса сохраняет поведение 1.1', () => {
@@ -602,6 +610,7 @@ describe('диалоги и взаимодействия 1.2', () => {
     expect(state.player.questStage).toBe(6);
     expect(state.player.cash).toBe(2400);
     expect(state.toasts.at(-1)?.tone).toBe('quest');
+    expect(state.toasts.at(-1)?.text).toBe('Семён обещал рассказать о вашем заведении. Награда $400.');
     expect(storedSnapshot().player.questStage).toBe(6);
   });
 
@@ -637,7 +646,11 @@ describe('диалоги и взаимодействия 1.2', () => {
   it('board без boardId и promoterChief при открытом оверлее игнорируются', () => {
     useGame.getState().setNearby({ kind: 'board', label: 'Доска' });
     useGame.getState().interact();
-    expect(useGame.getState().overlay).toBeNull();
+    let state = useGame.getState();
+    expect(state.overlay).toBeNull();
+    expect(state.activeBoardId).toBeNull();
+    expect(state.dialogue).toBeNull();
+    expect(state.ambientSpeech).toBeNull();
 
     useGame.setState({ overlay: 'plot' });
     useGame.getState().setNearby({ kind: 'promoterChief', label: 'Гоша · о промоутерах' });

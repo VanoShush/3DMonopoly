@@ -653,6 +653,26 @@ export const useGame = create<GameStore>((set, get) => {
     return step === player.tutorialStep ? player : { ...player, tutorialStep: step };
   }
 
+  function resolveAmbientQuest(
+    player: PlayerState,
+    npcId: string,
+  ): { player: PlayerState; done: boolean; lineText: string; message: string | null } {
+    const active = activeQuest(player.questStage);
+    const target = questTarget(active?.id);
+    if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
+      const completion = NPC_QUEST_COMPLETIONS[active.id]?.(player);
+      if (completion?.ok) {
+        return {
+          player: withTutorial(completion.player),
+          done: true,
+          lineText: NPC_QUEST_LINES[npcId] ?? completion.message,
+          message: completion.message,
+        };
+      }
+    }
+    return { player, done: false, lineText: '', message: null };
+  }
+
   return {
     screen: 'menu',
     cycle: 1,
@@ -1105,26 +1125,22 @@ export const useGame = create<GameStore>((set, get) => {
       if (state.screen !== 'game' || state.overlay !== null) return;
       const npc = AMBIENT_NPC_BY_ID.get(npcId);
       if (!npc) return;
-      const active = activeQuest(state.player.questStage);
-      const target = questTarget(active?.id);
-      if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
-        const completion = NPC_QUEST_COMPLETIONS[active.id]?.(state.player);
-        if (completion?.ok) {
-          set({
-            player: withTutorial(completion.player),
-            ambientSpeech: {
-              npcId,
-              speaker: npc.name,
-              text: NPC_QUEST_LINES[npcId] ?? completion.message,
-              lineIndex: 0,
-            },
-            nearby: state.nearby,
-          });
-          notify(completion.message, 'quest');
-          sfx('quest');
-          persist();
-          return;
-        }
+      const quest = resolveAmbientQuest(state.player, npcId);
+      if (quest.done) {
+        set({
+          player: quest.player,
+          ambientSpeech: {
+            npcId,
+            speaker: npc.name,
+            text: quest.lineText,
+            lineIndex: 0,
+          },
+          nearby: state.nearby,
+        });
+        notify(quest.message ?? quest.lineText, 'quest');
+        sfx('quest');
+        persist();
+        return;
       }
       const current = state.ambientSpeech;
       const lineIndex =
@@ -1168,19 +1184,9 @@ export const useGame = create<GameStore>((set, get) => {
           get().talkToAmbientNpc(npcId);
           return;
         }
-        let player = state.player;
-        let lineText = named.lines[0];
-        let questDone = false;
-        const active = activeQuest(player.questStage);
-        const target = questTarget(active?.id);
-        if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
-          const completion = NPC_QUEST_COMPLETIONS[active.id]?.(player);
-          if (completion?.ok) {
-            player = withTutorial(completion.player);
-            lineText = NPC_QUEST_LINES[npcId] ?? completion.message;
-            questDone = true;
-          }
-        }
+        const quest = resolveAmbientQuest(state.player, npcId);
+        const player = quest.player;
+        const lineText = quest.done ? quest.lineText : named.lines[0];
         const check = inviteBlockReason(player, state.cycle, npcId, state.plots, player.id);
         const dialogue: DialogueState = {
           speaker: named.name,
@@ -1202,8 +1208,8 @@ export const useGame = create<GameStore>((set, get) => {
         };
         sfx('click');
         set({ player, overlay: 'dialogue', dialogue, ambientSpeech: null });
-        if (questDone) {
-          notify(lineText, 'quest');
+        if (quest.done) {
+          notify(quest.message ?? lineText, 'quest');
           sfx('quest');
           persist();
         }
@@ -1241,8 +1247,8 @@ export const useGame = create<GameStore>((set, get) => {
         return;
       }
 
-      if (nearby.kind === 'board' && nearby.boardId) {
-        get().openBoard(nearby.boardId);
+      if (nearby.kind === 'board') {
+        if (nearby.boardId) get().openBoard(nearby.boardId);
         return;
       }
       if (nearby.kind === 'promoterChief') {
