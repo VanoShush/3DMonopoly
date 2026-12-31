@@ -51,6 +51,7 @@ import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
 import { BOUNDS, createTerrain } from './scene/terrain';
 import { HandTorch } from './scene/torch';
 import { createVillage } from './scene/village';
+import { VillageLife, type VillageLifeStats } from './scene/villageLife';
 import { createWater } from './scene/water';
 import {
   initialTorchState,
@@ -123,6 +124,7 @@ export class Game {
   private readonly buildings = new PlotBuildings();
   private readonly signs = new PlotSigns();
   private readonly boardsView = new BoardsView();
+  private readonly villageLife = new VillageLife();
   private readonly houses = createDistrictHouses();
   private readonly contactShadows: ContactShadows;
   private readonly playerRig: CharacterRig;
@@ -207,6 +209,7 @@ export class Game {
     this.scene.add(this.village.group);
     this.scene.add(this.ambientLife.group);
     this.scene.add(this.ambientNpcs.group);
+    this.scene.add(this.villageLife.group);
     this.scene.add(this.buildings.root);
     this.scene.add(this.signs.group);
     this.scene.add(this.houses.group);
@@ -274,7 +277,11 @@ export class Game {
             getPrograms: () => number;
             getPointLights: () => number;
             getStats: () => ValleySceneStats;
-            getLifeStats: () => { boards: ReturnType<BoardsView['getStats']> };
+            getLifeStats: () => {
+              residentPositions: Array<{ id: string; x: number; z: number }>;
+              boards: ReturnType<BoardsView['getStats']>;
+              promoters: { visible: number; total: number; pitching: number; walking: number };
+            } & VillageLifeStats;
             getCutscene: () => ReturnType<CutsceneDirector['getState']>;
             skipCutscene: () => void;
           };
@@ -298,7 +305,7 @@ export class Game {
         getPrograms: () => this.renderer.info.programs?.length ?? 0,
         getPointLights: () => countVisiblePointLights(this.scene),
         getStats: () => this.getStats(),
-        getLifeStats: () => ({ boards: this.boardsView.getStats() }),
+        getLifeStats: () => this.getLifeStats(),
         getCutscene: () => this.cutsceneDirector.getState(),
         skipCutscene: () => this.cutsceneDirector.completeNow(),
       };
@@ -347,6 +354,7 @@ export class Game {
       { object: this.playerRig.root, radius: 0.5 },
       ...this.npcViews.map((npc) => ({ object: npc.rig.root, radius: 0.55 })),
       ...this.ambientNpcs.getContactAnchors(),
+      ...this.villageLife.getContactAnchors(),
       ...this.ambientLife.getContactAnchors(),
     ]);
     this.scene.add(this.contactShadows.group);
@@ -447,8 +455,22 @@ export class Game {
       fallback: this.assets.fallback,
       ambient: {
         ...this.ambientLife.getStats(),
+        residents: this.villageLife.getStats().residents,
         npcs: this.ambientNpcs.getStats().count,
       },
+    };
+  }
+
+  private getLifeStats(): {
+    residentPositions: Array<{ id: string; x: number; z: number }>;
+    boards: ReturnType<BoardsView['getStats']>;
+    promoters: { visible: number; total: number; pitching: number; walking: number };
+  } & VillageLifeStats {
+    return {
+      ...this.villageLife.getStats(),
+      residentPositions: this.villageLife.getResidentPositions(),
+      boards: this.boardsView.getStats(),
+      promoters: { visible: 0, total: 0, pitching: 0, walking: 0 },
     };
   }
 
@@ -543,6 +565,9 @@ export class Game {
     this.ambientNpcs.update(dt, this.elapsed);
     this.ambientLife.setViewer(px, pz);
     this.ambientLife.update(dt, this.elapsed, this.nightFactor);
+    const afterActive =
+      after.screen === 'game' && after.overlay === null && after.cutscene === null;
+    this.villageLife.update(dt, afterActive, after);
     this.effects.setViewport(this.renderer.domElement.height, this.camera.fov);
     this.effects.update(dt, this.elapsed);
     this.contactShadows.update();
@@ -561,6 +586,8 @@ export class Game {
             plots: after.plots,
             questStage: after.player.questStage,
             workshopChoice: after.player.questFlags.workshop,
+            playerId: after.player.id,
+            residents: this.villageLife.getResidentPositions(),
           }),
         );
       }
@@ -807,6 +834,7 @@ export class Game {
     this.buildings.dispose();
     this.signs.dispose();
     this.boardsView.dispose();
+    this.villageLife.dispose();
     this.lamps.dispose();
     this.torch.dispose();
     this.cutsceneDirector.dispose();

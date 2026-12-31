@@ -14,6 +14,7 @@ import {
   passByPlan,
   plotTraffic,
   promoterPlan,
+  promoterTargets,
   seededUnit,
   trafficCopy,
 } from '../src/systems/demand';
@@ -113,6 +114,39 @@ describe('планы визитов', () => {
     expect(passOk / passTotal).toBeLessThan(0.29);
     expect(promOk / promTotal).toBeGreaterThan(0.70);
     expect(promOk / promTotal).toBeLessThan(0.80);
+  });
+
+  it('promoterTargets: визуально идут только те успешные цели, что вошли в servedPromoter', () => {
+    const cycle = 7;
+    const b = business({ promoter: 'salary', invitedVisits: 8 });
+    const targets = promoterTargets({ cycle, plotId: 'p30', business: b, villageScore: 0 });
+    expect(targets).toHaveLength(6);
+    const clients = clientsBreakdown({ cycle, plotId: 'p30', business: b, villageScore: 0 });
+    expect(targets.filter((t) => t.willGo)).toHaveLength(clients.servedPromoter);
+    expect(
+      promoterTargets({ cycle, plotId: 'p30', business: business(), villageScore: 0 }),
+    ).toEqual([]);
+  });
+
+  it('promoterTargets: вместимость отсекает часть успешных, закрытый бизнес — пусто', () => {
+    const cycle = 7;
+    const b = business({ promoter: 'salary', invitedVisits: 4 });
+    const input = { cycle, plotId: 'p30', business: b, villageScore: 0 };
+    const clients = clientsBreakdown(input);
+    const plan = promoterPlan(cycle, 'p30');
+    const targets = promoterTargets(input);
+    expect(targets.map((t) => t.npcId)).toEqual(plan.map((p) => p.npcId));
+    const willGo = targets.filter((t) => t.willGo);
+    const successful = plan.filter((p) => p.success);
+    expect(willGo).toHaveLength(clients.servedPromoter);
+    expect(willGo.length).toBeGreaterThan(0);
+    expect(willGo.length).toBeLessThan(successful.length);
+    for (const target of willGo) {
+      expect(plan.find((p) => p.npcId === target.npcId)?.success).toBe(true);
+    }
+    expect(
+      promoterTargets({ ...input, business: { ...b, open: false } }),
+    ).toEqual([]);
   });
 
   it('inviteRoll детерминирован и даёт ~45% согласий', () => {

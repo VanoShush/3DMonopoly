@@ -104,7 +104,7 @@ test.describe('Жизнь мира 0.7.0', () => {
     expect(stats.chunks.built).toBeGreaterThan(0);
     expect(stats.chunks.near + stats.chunks.far + stats.chunks.culled).toBe(49);
     expect(stats.ambient.npcs).toBe(6);
-    expect(stats.ambient.residents).toBe(8);
+    expect(stats.ambient.residents).toBe(27);
     expect(stats.ambient.animals).toBeGreaterThanOrEqual(12);
     expect(stats.ambient.birds).toBeGreaterThanOrEqual(8);
     expect(stats.ambient.butterflies).toBeGreaterThanOrEqual(10);

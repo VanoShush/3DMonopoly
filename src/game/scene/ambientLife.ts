@@ -1,4 +1,4 @@
-import {
+﻿import {
   AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
@@ -33,7 +33,6 @@ import {
   BENCHES,
   BUILDINGS,
   FLOWER_BEDS,
-  SQUARE_RESIDENT_ROUTE,
   buildingChimneyWorld,
   type BuildingId,
 } from '../../data/villageLayout';
@@ -145,7 +144,7 @@ const CHIMNEY_BUSINESS: Partial<Record<BusinessType, { x: number; y: number; z: 
 };
 
 function baseSmokeSpecs(): SmokeSpec[] {
-  // Дым поднимается ровно из труб на крышах (координаты — из villageLayout).
+  // Р”С‹Рј РїРѕРґРЅРёРјР°РµС‚СЃСЏ СЂРѕРІРЅРѕ РёР· С‚СЂСѓР± РЅР° РєСЂС‹С€Р°С… (РєРѕРѕСЂРґРёРЅР°С‚С‹ вЂ” РёР· villageLayout).
   const at = (
     id: BuildingId,
     params: Pick<SmokeSpec, 'puffs' | 'interval' | 'driftX' | 'driftZ' | 'phase'>,
@@ -168,11 +167,6 @@ function baseSmokeSpecs(): SmokeSpec[] {
   ];
 }
 
-interface RoutePoint {
-  x: number;
-  z: number;
-}
-
 const BENCH = Object.fromEntries(BENCHES.map((bench) => [bench.id, bench])) as Record<
   string,
   (typeof BENCHES)[number]
@@ -181,119 +175,6 @@ const BENCH = Object.fromEntries(BENCHES.map((bench) => [bench.id, bench])) as R
 function benchSeatY(id: string): number {
   const bench = BENCH[id];
   return terrainHeightAt(bench.x, bench.z) + 0.62;
-}
-
-// Маршрут обходит колодец, навесы, скамейки, доску объявлений и клумбы.
-const SQUARE_ROUTE: RoutePoint[] = SQUARE_RESIDENT_ROUTE;
-
-const WEST_ROUTE: RoutePoint[] = [
-  { x: -24, z: -44 },
-  { x: -23, z: -33 },
-  { x: -21.5, z: -22 },
-  { x: -19.5, z: -9 },
-  { x: -18, z: 4 },
-  { x: -20, z: 12 },
-  { x: -23, z: 6 },
-  { x: -25, z: -5 },
-  { x: -25.5, z: -20 },
-  { x: -24.5, z: -34 },
-];
-
-interface ResidentDef {
-  build: 'slim' | 'stout' | 'tall';
-  shirt: number;
-  pants: number;
-  hair: number;
-  skin: number;
-  hat: 'straw' | 'kerchief' | 'cap' | 'none';
-  hatColor: number;
-  skirt: boolean;
-  apron: number | null;
-  route: 'square' | 'west';
-  start: number;
-  speed: number;
-  seed: number;
-  sitIndex?: number;
-  sitX?: number;
-  sitZ?: number;
-  sitYaw?: number;
-  talkIndex?: number;
-  talkOffsetX?: number;
-  talkYaw?: number;
-}
-
-const RESIDENT_DEFS: ResidentDef[] = [
-  {
-    build: 'stout', shirt: PALETTE.coral, pants: 0x5e4a3c, hair: 0x9a9a9a,
-    skin: 0xf0bd92, hat: 'kerchief', hatColor: PALETTE.teal, skirt: true,
-    apron: PALETTE.wallWhite, route: 'square', start: 0, speed: 1.05, seed: 1,
-    sitIndex: 0,
-    sitX: BENCH['south-west'].x,
-    sitZ: BENCH['south-west'].z,
-    sitYaw: BENCH['south-west'].rotation,
-  },
-  {
-    build: 'slim', shirt: 0x7d9a5b, pants: 0x3b4250, hair: 0x4b3626,
-    skin: 0xe9b58c, hat: 'straw', hatColor: 0xe8c987, skirt: false,
-    apron: null, route: 'square', start: 2, speed: 1.3, seed: 2,
-    talkIndex: 8, talkOffsetX: -0.55, talkYaw: Math.PI / 2,
-  },
-  {
-    build: 'stout', shirt: PALETTE.mustard, pants: 0x6e452c, hair: 0x6b4028,
-    skin: 0xf0bd92, hat: 'kerchief', hatColor: PALETTE.roof, skirt: true,
-    apron: PALETTE.wallWhite, route: 'square', start: 4, speed: 1.0, seed: 3,
-  },
-  {
-    build: 'tall', shirt: 0x5f8469, pants: 0x454b58, hair: 0x3a2a20,
-    skin: 0xe9b58c, hat: 'cap', hatColor: 0x3d6668, skirt: false,
-    apron: null, route: 'square', start: 6, speed: 1.25, seed: 4,
-    sitIndex: 5,
-    sitX: BENCH['north-west'].x,
-    sitZ: BENCH['north-west'].z + 0.1,
-    sitYaw: BENCH['north-west'].rotation,
-  },
-  {
-    build: 'slim', shirt: 0x9b7fe0, pants: 0x4f3f6e, hair: 0x8a5a3a,
-    skin: 0xf0bd92, hat: 'kerchief', hatColor: PALETTE.mustard, skirt: true,
-    apron: null, route: 'square', start: 8, speed: 1.15, seed: 5,
-    talkIndex: 8, talkOffsetX: 0.55, talkYaw: -Math.PI / 2,
-  },
-  {
-    build: 'tall', shirt: PALETTE.teal, pants: 0x3b4250, hair: 0x3a2a20,
-    skin: 0xe9b58c, hat: 'cap', hatColor: PALETTE.woodDark, skirt: false,
-    apron: null, route: 'square', start: 1, speed: 1.45, seed: 6,
-  },
-  {
-    build: 'stout', shirt: 0x8a6a4a, pants: 0x3b4250, hair: 0x5a4636,
-    skin: 0xe9b58c, hat: 'cap', hatColor: 0x4c6b43, skirt: false,
-    apron: null, route: 'west', start: 0, speed: 1.1, seed: 7,
-  },
-  {
-    build: 'slim', shirt: PALETTE.coral, pants: 0x2f6f78, hair: 0x6b4028,
-    skin: 0xf0bd92, hat: 'kerchief', hatColor: PALETTE.wallWhite, skirt: true,
-    apron: 0x9fd6c8, route: 'west', start: 4, speed: 1.3, seed: 8,
-  },
-];
-
-interface Resident {
-  def: ResidentDef;
-  root: Group;
-  pose: Group;
-  body: Mesh;
-  legLeft: Mesh;
-  legRight: Mesh;
-  armLeft: Mesh;
-  armRight: Mesh;
-  route: RoutePoint[];
-  target: number;
-  x: number;
-  z: number;
-  yaw: number;
-  state: 'walk' | 'pause' | 'sit' | 'talk';
-  timer: number;
-  phase: number;
-  loops: number;
-  pauseYaw: number;
 }
 
 interface ShadowActor {
@@ -440,73 +321,6 @@ interface Grazer {
 const DUCK_ANCHOR = { x: -66, z: 86 };
 const CHICKEN_YARD = { x: -25, z: 66 };
 
-function makeResidentBody(def: ResidentDef): BufferGeometry {
-  const width = def.build === 'stout' ? 1.14 : def.build === 'slim' ? 0.9 : 1;
-  const parts: BufferGeometry[] = [];
-  const add = (
-    geometry: BufferGeometry,
-    color: number,
-    x = 0, y = 0, z = 0,
-    sx = 1, sy = 1, sz = 1,
-    rx = 0, ry = 0, rz = 0,
-  ): void => {
-    parts.push(coloredPart(geometry, color, x, y, z, sx, sy, sz, rx, ry, rz));
-  };
-  add(new RoundedBoxGeometry(0.6 * width, 0.68, 0.34, 2, 0.12), def.shirt, 0, 1.2, 0);
-  if (def.skirt) {
-    add(new CylinderGeometry(0.27 * width, 0.42 * width, 0.42, 8), def.pants, 0, 0.72, 0);
-  }
-  if (def.apron !== null) {
-    add(new BoxGeometry(0.42 * width, 0.52, 0.06), def.apron, 0, 1.08, 0.19);
-  }
-  add(new CylinderGeometry(0.085, 0.1, 0.14, 8), def.skin, 0, 1.58, 0);
-  add(new SphereGeometry(0.26, 12, 9), def.skin, 0, 1.84, 0);
-  add(
-    new SphereGeometry(0.275, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    def.hair,
-    0, 1.86, -0.01,
-  );
-  for (const side of [-1, 1]) {
-    add(new SphereGeometry(0.028, 6, 4), 0x2b2420, side * 0.085, 1.86, 0.235);
-  }
-  if (def.hat === 'straw') {
-    add(new CylinderGeometry(0.42, 0.44, 0.05, 10), def.hatColor, 0, 2.08, 0);
-    add(new CylinderGeometry(0.21, 0.24, 0.22, 10), def.hatColor, 0, 2.2, 0);
-    add(new CylinderGeometry(0.245, 0.245, 0.05, 10), def.shirt, 0, 2.1, 0);
-  } else if (def.hat === 'kerchief') {
-    add(
-      new SphereGeometry(0.29, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.58),
-      def.hatColor,
-      0, 1.88, -0.01,
-    );
-    add(
-      new CylinderGeometry(0.09, 0.04, 0.28, 6),
-      def.hatColor,
-      0, 1.7, -0.27,
-      1, 1, 1,
-      0.45, 0, 0,
-    );
-  } else if (def.hat === 'cap') {
-    add(new CylinderGeometry(0.265, 0.28, 0.14, 10), def.hatColor, 0, 2.04, 0);
-    add(new BoxGeometry(0.34, 0.045, 0.26), def.hatColor, 0, 2.0, 0.24);
-  }
-  return mergeColored(parts);
-}
-
-function makeResidentLeg(def: ResidentDef): BufferGeometry {
-  return mergeColored([
-    coloredPart(new RoundedBoxGeometry(0.18, 0.6, 0.2, 2, 0.06), def.pants, 0, -0.3, 0),
-    coloredPart(new RoundedBoxGeometry(0.2, 0.12, 0.3, 2, 0.04), 0x4c3a2b, 0, -0.63, 0.06),
-  ]);
-}
-
-function makeResidentArm(def: ResidentDef): BufferGeometry {
-  return mergeColored([
-    coloredPart(new RoundedBoxGeometry(0.14, 0.46, 0.15, 2, 0.05), def.shirt, 0, -0.23, 0),
-    coloredPart(new SphereGeometry(0.085, 8, 6), def.skin, 0, -0.5, 0),
-  ]);
-}
-
 function makeChickenGeometry(rooster: boolean): BufferGeometry {
   const bodyColor = rooster ? 0xb85f3f : 0xfff4dc;
   const wingColor = rooster ? 0x8f452d : 0xe7d7bc;
@@ -648,7 +462,6 @@ export class AmbientLife {
   private businessPipes: SmokeSpec[] = [];
   private smokeEntries: SmokeEntry[] = [];
   private readonly creatureMaterial: MeshToonMaterial;
-  private readonly residents: Resident[] = [];
   private readonly shadowActors: ShadowActor[] = [];
   private readonly chickens: GroundBird[] = [];
   private readonly pets: Pet[] = [];
@@ -680,7 +493,6 @@ export class AmbientLife {
     this.creatureMaterial = toonMaterial(0xffffff);
     this.creatureMaterial.vertexColors = true;
     this.rebuildSmokeSprites();
-    this.buildResidents();
     this.buildBirds();
     this.buildButterflies();
     this.buildFireflies();
@@ -744,19 +556,15 @@ export class AmbientLife {
     this.updateButterflies(time, night);
     this.updateFireflies(time, night);
     this.updateLeaves(time, night);
-    this.updateResidents(dt, time);
     this.updateChickens(dt, time);
     for (const pet of this.pets) this.updatePet(pet, dt, time);
     this.updateDucks(time);
     this.updateGrazers(time);
   }
 
-  /** Опорные точки для контактных теней: жители, птицы, питомцы и пастбищные животные. */
+  /** РћРїРѕСЂРЅС‹Рµ С‚РѕС‡РєРё РґР»СЏ РєРѕРЅС‚Р°РєС‚РЅС‹С… С‚РµРЅРµР№: РїС‚РёС†С‹, РїРёС‚РѕРјС†С‹ Рё РїР°СЃС‚Р±РёС‰РЅС‹Рµ Р¶РёРІРѕС‚РЅС‹Рµ. */
   getContactAnchors(): Array<{ object: Object3D; radius: number }> {
     const anchors: Array<{ object: Object3D; radius: number }> = [];
-    for (const resident of this.residents) {
-      anchors.push({ object: resident.root, radius: 0.5 });
-    }
     for (const bird of this.chickens) {
       anchors.push({ object: bird.root, radius: bird.rooster ? 0.24 : 0.2 });
     }
@@ -771,7 +579,8 @@ export class AmbientLife {
 
   getStats(): AmbientLifeStats {
     return {
-      residents: this.residents.length,
+      // Р¤РѕРЅРѕРІС‹С… Р¶РёС‚РµР»РµР№ С‚РµРїРµСЂСЊ РІРµРґС‘С‚ VillageLife; Р·РґРµСЃСЊ РѕСЃС‚Р°СЋС‚СЃСЏ С‚РѕР»СЊРєРѕ Р¶РёРІРѕС‚РЅС‹Рµ.
+      residents: 0,
       animals: this.animalCount,
       birds: this.flocks.reduce(
         (sum, _flock, index) => sum + Math.min(_flock.capacity, this.birdActive[index] ?? 0),
@@ -859,151 +668,6 @@ export class AmbientLife {
         material.rotation = spec.phase * 2.4 + progress * 1.1 + i * 0.7;
         material.color.setHex(night > 0.5 ? 0xc5d0dc : 0xffffff);
       }
-    }
-  }
-
-  private createResident(def: ResidentDef): Resident {
-    const root = new Group();
-    const pose = new Group();
-    root.add(pose);
-    const body = new Mesh(makeResidentBody(def), this.creatureMaterial);
-    const legGeometry = makeResidentLeg(def);
-    const armGeometry = makeResidentArm(def);
-    const legLeft = new Mesh(legGeometry, this.creatureMaterial);
-    const legRight = new Mesh(legGeometry, this.creatureMaterial);
-    const armLeft = new Mesh(armGeometry, this.creatureMaterial);
-    const armRight = new Mesh(armGeometry, this.creatureMaterial);
-    const width = def.build === 'stout' ? 1.14 : def.build === 'slim' ? 0.9 : 1;
-    legLeft.position.set(-0.14 * width, 0.76, 0);
-    legRight.position.set(0.14 * width, 0.76, 0);
-    armLeft.position.set(-(0.3 * width + 0.06), 1.45, 0);
-    armRight.position.set(0.3 * width + 0.06, 1.45, 0);
-    const meshes = [body, legLeft, legRight, armLeft, armRight];
-    for (const mesh of meshes) {
-      // Тень отбрасывает только корпус: конечности маленькие и почти не видны в тени.
-      mesh.castShadow = mesh === body;
-      mesh.receiveShadow = true;
-      pose.add(mesh);
-    }
-    pose.scale.setScalar(def.build === 'tall' ? 1.06 : def.build === 'stout' ? 0.98 : 0.95);
-    const route = def.route === 'square' ? SQUARE_ROUTE : WEST_ROUTE;
-    const start = route[def.start % route.length];
-    root.position.set(start.x, terrainHeightAt(start.x, start.z), start.z);
-    this.group.add(root);
-    this.shadowActors.push({ root, meshes: [body] });
-    return {
-      def,
-      root,
-      pose,
-      body,
-      legLeft,
-      legRight,
-      armLeft,
-      armRight,
-      route,
-      target: def.start % route.length,
-      x: start.x,
-      z: start.z,
-      yaw: 0,
-      state: 'walk',
-      timer: 0,
-      phase: def.seed * 1.7,
-      loops: 0,
-      pauseYaw: 0,
-    };
-  }
-
-  private buildResidents(): void {
-    for (const def of RESIDENT_DEFS) {
-      this.residents.push(this.createResident(def));
-    }
-  }
-
-  private updateResidents(dt: number, time: number): void {
-    for (const r of this.residents) {
-      const def = r.def;
-      const pose = r.pose;
-      if (r.state === 'walk') {
-        const target = r.route[r.target];
-        const dx = target.x - r.x;
-        const dz = target.z - r.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 0.12) {
-          r.x = target.x;
-          r.z = target.z;
-          if (def.sitIndex === r.target) {
-            const shouldSit = (r.loops + def.seed) % 3 === 0;
-            if (shouldSit && def.sitX !== undefined && def.sitZ !== undefined) {
-              r.state = 'sit';
-              r.timer = 3.6;
-              r.x = def.sitX;
-              r.z = def.sitZ;
-              r.yaw = def.sitYaw ?? r.yaw;
-            } else {
-              r.state = 'pause';
-              r.timer = 1.5 + ((def.seed * 7 + r.loops * 3 + r.target) % 25) / 10;
-              r.pauseYaw = r.yaw;
-            }
-          } else if (def.talkIndex === r.target) {
-            r.state = 'talk';
-            r.timer = 4;
-            r.x = target.x + (def.talkOffsetX ?? 0);
-            r.z = target.z;
-            r.yaw = def.talkYaw ?? r.yaw;
-          } else {
-            r.state = 'pause';
-            r.timer = 1.5 + ((def.seed * 7 + r.loops * 3 + r.target) % 25) / 10;
-            r.pauseYaw = r.yaw;
-          }
-          if (r.target === 0) r.loops += 1;
-        } else {
-          const step = Math.min(dist, def.speed * dt);
-          r.x += (dx / dist) * step;
-          r.z += (dz / dist) * step;
-          r.yaw = Math.atan2(dx, dz);
-          r.phase += dt * def.speed * 5.4;
-          const swing = Math.sin(r.phase);
-          r.legLeft.rotation.x = swing * 0.55;
-          r.legRight.rotation.x = -swing * 0.55;
-          r.armLeft.rotation.x = -swing * 0.42;
-          r.armRight.rotation.x = swing * 0.42;
-          pose.position.y = Math.abs(Math.sin(r.phase)) * 0.05;
-          pose.rotation.x = 0.03;
-          r.root.rotation.y = r.yaw;
-        }
-      } else if (r.state === 'pause') {
-        r.timer -= dt;
-        pose.position.y = MathUtils.damp(pose.position.y, 0, 8, dt);
-        r.legLeft.rotation.x = MathUtils.damp(r.legLeft.rotation.x, 0, 8, dt);
-        r.legRight.rotation.x = MathUtils.damp(r.legRight.rotation.x, 0, 8, dt);
-        r.armLeft.rotation.x = MathUtils.damp(r.armLeft.rotation.x, 0.02, 6, dt);
-        r.armRight.rotation.x = MathUtils.damp(r.armRight.rotation.x, -0.02, 6, dt);
-        pose.rotation.x = MathUtils.damp(pose.rotation.x, 0, 6, dt);
-        r.root.rotation.y = r.pauseYaw + Math.sin(time * 0.9 + def.seed * 1.7) * 0.42;
-      } else if (r.state === 'sit') {
-        r.timer -= dt;
-        pose.position.y = MathUtils.damp(pose.position.y, -0.18, 6, dt);
-        r.legLeft.rotation.x = MathUtils.damp(r.legLeft.rotation.x, -1.35, 7, dt);
-        r.legRight.rotation.x = MathUtils.damp(r.legRight.rotation.x, -1.35, 7, dt);
-        r.armLeft.rotation.x = MathUtils.damp(r.armLeft.rotation.x, -0.32, 6, dt);
-        r.armRight.rotation.x = MathUtils.damp(r.armRight.rotation.x, -0.32, 6, dt);
-        pose.rotation.x = MathUtils.damp(pose.rotation.x, -0.1, 5, dt);
-        r.root.rotation.y = r.yaw;
-      } else {
-        r.timer -= dt;
-        pose.position.y = MathUtils.damp(pose.position.y, 0, 8, dt);
-        r.legLeft.rotation.x = MathUtils.damp(r.legLeft.rotation.x, 0, 8, dt);
-        r.legRight.rotation.x = MathUtils.damp(r.legRight.rotation.x, 0, 8, dt);
-        r.armLeft.rotation.x = MathUtils.damp(r.armLeft.rotation.x, 0.02, 6, dt);
-        r.armRight.rotation.x = MathUtils.damp(r.armRight.rotation.x, -0.02, 6, dt);
-        pose.rotation.x = Math.sin(time * 4 + def.seed) * 0.05;
-        r.root.rotation.y = r.yaw;
-      }
-      if (r.state !== 'walk' && r.timer <= 0) {
-        r.state = 'walk';
-        r.target = (r.target + 1) % r.route.length;
-      }
-      r.root.position.set(r.x, terrainHeightAt(r.x, r.z), r.z);
     }
   }
 
@@ -1437,7 +1101,7 @@ export class AmbientLife {
     const southEast = BENCH['south-east'];
     const east = BENCH['east'];
     const catSeat = (bench: (typeof BENCHES)[number], along: number, yaw: number): PetSpot => {
-      // along — смещение вдоль скамьи в её локальной оси X.
+      // along вЂ” СЃРјРµС‰РµРЅРёРµ РІРґРѕР»СЊ СЃРєР°РјСЊРё РІ РµС‘ Р»РѕРєР°Р»СЊРЅРѕР№ РѕСЃРё X.
       const cos = Math.cos(bench.rotation);
       const sin = Math.sin(bench.rotation);
       return {

@@ -179,6 +179,27 @@ export function promoterPlan(cycle: number, plotId: string): PromoterEntry[] {
   }));
 }
 
+export interface PromoterTarget {
+  npcId: string;
+  willGo: boolean;
+}
+
+/**
+ * Визуальные цели промоутера: идут только те успешные жители из плана,
+ * что реально вошли в servedPromoter (с учётом вместимости и приглашений).
+ */
+export function promoterTargets(input: BreakdownInput): PromoterTarget[] {
+  if (!input.business.open || !input.business.promoter) return [];
+  const clients = clientsBreakdown(input);
+  const plan = promoterPlan(input.cycle, input.plotId);
+  let remaining = clients.servedPromoter;
+  return plan.map((entry) => {
+    const willGo = entry.success && remaining > 0;
+    if (willGo) remaining -= 1;
+    return { npcId: entry.npcId, willGo };
+  });
+}
+
 export function inviteRoll(cycle: number, npcId: string, plotId: string): boolean {
   return seededUnit(cycle, 'invite', npcId, plotId) < INVITE_CHANCE;
 }
