@@ -42,21 +42,29 @@ export function InvitePanel() {
         title={npc.name}
         subtitle="Приглашение"
         footer={
-          <button type="button" className="button button--primary" onClick={closeInvite}>
+          <button
+            type="button"
+            className="button button--primary"
+            onClick={closeInvite}
+            autoFocus
+          >
             Готово
           </button>
         }
         className="invite-panel"
       >
-        <div className={`invite-result ${result.accepted ? 'is-accepted' : 'is-refused'}`}>
+        <div
+          className={`invite-result ${result.accepted ? 'is-accepted' : 'is-refused'}`}
+          role="status"
+        >
           <strong>{result.accepted ? 'Приглашение принято!' : 'Приглашение отклонено'}</strong>
           <p>
             {result.accepted
               ? `${npc.name} зайдёт в «${name}» в этом месяце: +1 гость уже в прогнозе.`
-              : `${npc.name} вежливо отказывается — в этом месяце не придёт. Лимит приглашений израсходован.`}
+              : `${npc.name} вежливо отказывается — в этом месяце не придёт.`}
           </p>
           <small>
-            Приглашений в этом месяце: {left} из {INVITE_LIMIT_PER_CYCLE} осталось.
+            Приглашений осталось: {left} из {INVITE_LIMIT_PER_CYCLE}.
           </small>
         </div>
       </Overlay>

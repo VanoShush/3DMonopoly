@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BUSINESS_DEFS } from '../data/balance';
-import { BOARD_BY_ID } from '../data/boards';
+import { BOARD_BY_ID, BOARD_LIST } from '../data/boards';
 import { PLOT_BY_ID } from '../data/plots';
 import { boardBuyCheck, boardBuyErrorText } from '../systems/boards';
 import { openBusinessesOf } from '../systems/invites';
@@ -37,19 +37,26 @@ export function BoardPanel() {
       subtitle={`${def.blurb} Цена плаката: ${formatMoney(def.price)} · +${bonusPercent}% к потоку на следующий месяц.`}
       footer={
         <div className="board-footer">
-          <button type="button" className="button" onClick={closeOverlay}>
-            Закрыть
-          </button>
-          <button
-            type="button"
-            className="button button--primary"
-            disabled={!check.ok || !pick}
-            onClick={() => {
-              if (pick) buyBoardAd(pick);
-            }}
-          >
-            Заказать плакат · {formatMoney(def.price)} (+{bonusPercent}%)
-          </button>
+          <div className="board-footer__row">
+            <button type="button" className="button" onClick={closeOverlay}>
+              Закрыть
+            </button>
+            <button
+              type="button"
+              className="button button--primary"
+              disabled={!check.ok || !pick}
+              onClick={() => {
+                if (pick) buyBoardAd(pick);
+              }}
+            >
+              Заказать плакат · {formatMoney(def.price)} (+{bonusPercent}%)
+            </button>
+          </div>
+          {slot.next && (
+            <p className="action-card__reason board-footer__reason">
+              {boardBuyErrorText('already-ordered')}
+            </p>
+          )}
         </div>
       }
       className="board-panel"
@@ -107,7 +114,8 @@ export function BoardPanel() {
         )}
       </section>
       <p className="hint-text">
-        Покупка плаката стоит 0 ОД. Доски есть на площади, на западной улице и на речной улице.
+        Покупка плаката стоит 0 ОД. Доски объявлений:{' '}
+        {BOARD_LIST.map((board) => board.name.replace(/^Доска\s+/, '')).join(', ')}.
       </p>
     </Overlay>
   );
