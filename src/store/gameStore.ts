@@ -130,7 +130,7 @@ import {
   boardBuyCheck,
   boardBuyErrorText,
 } from '../systems/boards';
-import { inviteRoll } from '../systems/demand';
+import { capacityFor, inviteRoll } from '../systems/demand';
 import {
   inviteBlockCopy,
   inviteBlockReason,
@@ -1761,17 +1761,19 @@ export const useGame = create<GameStore>((set, get) => {
         fail(`Не хватает ${formatMoney(cost)} на улучшение.`);
         return;
       }
+      const nextLevel = (business.level + 1) as 2 | 3;
       const plots = updateBusiness(plotId, (item) => ({
         ...item,
-        level: (item.level + 1) as 2 | 3,
+        level: nextLevel,
       }));
       if (!plots) return;
       set({
         player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
         ...withScore(plots),
       });
+      const capacity = capacityFor(nextLevel, business.employee);
       notify(
-        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${business.level + 1}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
+        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${nextLevel}. Вместимость выросла до ${capacity} ${plural(capacity, 'гостя', 'гостей', 'гостей')}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
         'good',
       );
       sfx('upgrade');
@@ -1829,10 +1831,11 @@ export const useGame = create<GameStore>((set, get) => {
       if (!plots) return;
       set({ ...withScore(plots) });
       const salary = formatMoney(BUSINESS_DEFS[found.business.type].salary);
+      const capacity = capacityFor(found.business.level, hired);
       notify(
         hired
-          ? `Сотрудник нанят: выручка теперь полная, зарплата ${salary} в месяц.`
-          : `Сотрудник уволен: выручка упадёт вдвое, зато не нужно платить зарплату ${salary} в месяц.`,
+          ? `Сотрудник нанят: вместимость выросла до ${capacity} ${plural(capacity, 'гостя', 'гостей', 'гостей')}, зарплата ${salary} в месяц.`
+          : `Сотрудник уволен: вместимость ${capacity} ${plural(capacity, 'гость', 'гостя', 'гостей')}, зарплата ${salary} больше не платится.`,
         hired ? 'good' : 'info',
       );
       persist();
@@ -1988,8 +1991,8 @@ export const useGame = create<GameStore>((set, get) => {
       set({ ...withScore(plots) });
       notify(
         business.open
-          ? 'Бизнес закрыт: доход остановлен, закупок и зарплаты нет.'
-          : 'Бизнес открыт: снова принимаете покупателей.',
+          ? 'Бизнес закрыт: доход остановлен; зарплаты, сырья и промоутера нет, но содержание и налоги остаются.'
+          : 'Бизнес открыт: снова принимаете гостей.',
         'info',
       );
       persist();
@@ -2013,9 +2016,9 @@ export const useGame = create<GameStore>((set, get) => {
       set({ ...withScore(plots) });
       const message =
         level === 'low'
-          ? 'Цена снижена: выручка −6%, деревня довольна на 1 балл больше.'
+          ? 'Цена снижена: чек −25%, поток +25%, деревня довольна на 1 балл больше.'
           : level === 'high'
-            ? 'Цена повышена: выручка +8%, деревня довольна на 1 балл меньше.'
+            ? 'Цена повышена: чек +35%, поток −20%, деревня довольна на 1 балл меньше.'
             : 'Цена обычная: без бонусов и штрафов.';
       notify(message, 'info');
       persist();

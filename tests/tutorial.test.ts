@@ -44,6 +44,12 @@ describe('данные обучения', () => {
     expect(TUTORIAL_WALK_DISTANCE).toBe(5);
   });
 
+  it('шаг second_business рассказывает про промоутера и доски объявлений', () => {
+    const step = TUTORIAL_STEPS.find((item) => item.id === 'second_business');
+    expect(step?.text).toContain('промоутер');
+    expect(step?.text.toLowerCase()).toContain('доск');
+  });
+
   it('tutorialStepDef возвращает шаг или null', () => {
     expect(tutorialStepDef(0)?.id).toBe('move');
     expect(tutorialStepDef(6)?.id).toBe('capital');

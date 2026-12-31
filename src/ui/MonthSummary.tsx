@@ -103,7 +103,10 @@ export function MonthSummary() {
             )}
             {summary.lines.map((line, index) => (
               <tr key={`${line.name}-${index}`}>
-                <td>{line.name}</td>
+                <td>
+                  {line.name}
+                  {line.note && <small className="summary-line-note">{line.note}</small>}
+                </td>
                 <td className="money-positive">
                   {line.revenue > 0 ? formatMoney(line.revenue) : '—'}
                 </td>

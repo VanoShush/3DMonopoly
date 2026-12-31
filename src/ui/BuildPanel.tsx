@@ -1,6 +1,7 @@
 import { BUSINESS_LIST } from '../data/balance';
 import { canBuildOnPlot } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
+import { plotTraffic, trafficCopy } from '../systems/demand';
 import { activeBusinessTypes, projectBusinessAtFullLoad } from '../systems/economy';
 import { nextLicenseCost } from '../systems/licenses';
 import { useGame } from '../store/gameStore';
@@ -29,6 +30,7 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
   const hasLicense = licenseCount >= 1;
   const nextLicense = nextLicenseCost(plots, player);
   const apBlocked = apReason(player);
+  const trafficText = trafficCopy(plotTraffic(plotId));
 
   return (
     <div className="build-panel">
@@ -37,10 +39,15 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
           <p className="eyebrow">Свободный участок</p>
           <h3>Что здесь построить?</h3>
           <p className="muted build-lead">
-            Стройка занимает текущий месяц, а доход пойдёт со следующего. Лицензию
-            на бизнес продаёт Марина на площади — одна лицензия нужна на один
-            бизнес. Цифры ниже — при полной загрузке: уровень 1, сотрудник, обычная
-            цена.
+            Стройка занимает текущий месяц, а доход пойдёт со следующего. Доход зависит
+            от гостей: их приводят прохожие, приглашения жителей, промоутер и плакаты на
+            досках объявлений. Лицензию на бизнес продаёт Марина на площади — одна
+            лицензия нужна на один бизнес. Цифры ниже — при полной загрузке: уровень 1,
+            сотрудник, обычная цена.
+          </p>
+          <p className="muted build-lead">
+            Оживлённость места: <strong>{trafficText.title}</strong> — {trafficText.detail}.
+            У площади и на улицах гостей больше, чем в тихих уголках.
           </p>
         </div>
         <div className="resource-pills">
@@ -117,9 +124,16 @@ export function BuildPanel({ plotId }: BuildPanelProps) {
                     <dt>Зарплата</dt>
                     <dd>{formatMoney(business.salary)}/мес</dd>
                   </div>
+                  <div>
+                    <dt>Содержание и налог</dt>
+                    <dd>{formatMoney(projection.upkeep)}/мес</dd>
+                  </div>
                 </dl>
                 <div className="build-card__projection">
-                  <span>При полной загрузке</span>
+                  <span>
+                    При полной загрузке ({projection.clients}{' '}
+                    {plural(projection.clients, 'гость', 'гостя', 'гостей')}, сотрудник)
+                  </span>
                   <b>{formatSignedMoney(projection.net)} в месяц</b>
                   <small>
                     {projection.paybackMonths !== null

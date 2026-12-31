@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { BUSINESS_DEFS } from '../data/balance';
+import {
+  BUSINESS_DEFS,
+  PROMOTER_CHANCE,
+  PROMOTER_PITCHES,
+  PROMOTER_SALARY,
+  PROMOTER_SHARE_RATE,
+} from '../data/balance';
+import { BOARD_LIST, type BoardDef } from '../data/boards';
 import {
   playerMealPrice,
   playerSleepPrice,
@@ -8,14 +15,11 @@ import {
   upgradeCost,
 } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
-import type { PlayerState, PriceLevel } from '../data/types';
-import {
-  activeBusinessTypes,
-  forecastBusiness,
-  levelMultiplier,
-} from '../systems/economy';
+import type { BoardAd, PlayerState, PriceLevel } from '../data/types';
+import { capacityFor, plotTraffic, trafficCopy } from '../systems/demand';
+import { activeBusinessTypes, forecastBusiness } from '../systems/economy';
 import { useGame } from '../store/gameStore';
-import { formatMoney, formatSignedMoney } from '../utils/format';
+import { formatMoney, formatSignedMoney, plural } from '../utils/format';
 import {
   PRICE_OPTIONS,
   businessStatus,
@@ -23,6 +27,7 @@ import {
   businessStatusLabel,
   businessStatusPhrase,
   conditionInfo,
+  guestsLabel,
   lastMonthSummary,
   lowNeedsWarning,
   priceOption,
@@ -50,6 +55,15 @@ function actionState(reasons: Array<string | null>): ActionState {
   return { disabled: reason !== null, reason };
 }
 
+/** «Доска на площади» → «на площади»: чтобы не читалось «доска „Доска на площади“». */
+function boardShortName(board: BoardDef): string {
+  return board.name.replace(/^Доска\s+/, '');
+}
+
+function adLabel(board: BoardDef, ad: BoardAd): string {
+  return `«${ad.name}» на доске «${boardShortName(board)}» (+${Math.round(ad.bonus * 100)}%)`;
+}
+
 export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const def = PLOT_BY_ID[plotId];
   const plot = useGame((state) => state.plots[plotId]);
@@ -64,6 +78,8 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const toggleOpen = useGame((state) => state.toggleOpen);
   const changePrice = useGame((state) => state.changePrice);
   const workAtBusiness = useGame((state) => state.workAtBusiness);
+  const hirePromoter = useGame((state) => state.hirePromoter);
+  const dismissPromoter = useGame((state) => state.dismissPromoter);
   const eatAtCafe = useGame((state) => state.eatAtCafe);
   const sleepAtHotel = useGame((state) => state.sleepAtHotel);
   const sellToBank = useGame((state) => state.sellToBank);
@@ -77,9 +93,18 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const condition = conditionInfo(business.condition);
   const activeTypes = activeBusinessTypes(plots, player.id);
   const synergy = synergyCopy(business.type, activeTypes);
+  const traffic = plotTraffic(plotId);
+  const trafficText = trafficCopy(traffic);
 
   const forecastCtx = { cycle, boards };
   const forecast = forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx);
+  // Превью оплаты промоутера «за долю»: тот же прогноз, но с промоутером на 12% выручки.
+  const shareForecast =
+    business.open && !constructing
+      ? forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
+          promoter: 'share',
+        })
+      : null;
   const nextForecast =
     business.level < 3
       ? forecastBusiness(def, business, plots, villageScore, player.id, forecastCtx, {
@@ -109,6 +134,38 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
       }),
     ]),
   ) as Record<PriceLevel, ReturnType<typeof forecastBusiness>>;
+
+  const capacity = capacityFor(business.level, business.employee);
+  const nextLevel = business.level < 3 ? ((business.level + 1) as 2 | 3) : null;
+  const nextCapacity = nextLevel ? capacityFor(nextLevel, business.employee) : capacity;
+  const staffCapacity = capacityFor(business.level, !business.employee);
+  const activeAds = BOARD_LIST.flatMap((board) => {
+    const ad = boards?.[board.id]?.current;
+    return ad && ad.plotId === plotId ? [{ board, ad }] : [];
+  });
+  const plannedAds = BOARD_LIST.flatMap((board) => {
+    const ad = boards?.[board.id]?.next;
+    return ad && ad.plotId === plotId ? [{ board, ad }] : [];
+  });
+
+  const multipliers: string[] = [];
+  if (forecast) {
+    const clients = forecast.clients;
+    if (clients.adBoost > 0) {
+      multipliers.push(`реклама +${Math.round(clients.adBoost * 100)}%`);
+    }
+    if (Math.abs(clients.villageBonus - 1) > 0.004) {
+      const villageDelta = Math.round((clients.villageBonus - 1) * 100);
+      if (villageDelta !== 0) {
+        multipliers.push(
+          `настроение деревни ${villageDelta > 0 ? '+' : '−'}${Math.abs(villageDelta)}%`,
+        );
+      }
+    }
+    if (clients.priceTraffic !== 1) {
+      multipliers.push(`цена ×${clients.priceTraffic}`);
+    }
+  }
 
   const upgrade =
     business.level < 3 ? upgradeCost(business.type, business.level) : 0;
@@ -209,15 +266,56 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 {formatSignedMoney(forecast.net)}
               </strong>
               <div className="biz-forecast__rows">
+                <div className="biz-forecast__clients">
+                  <div>
+                    <span>Клиенты</span>
+                    <b>
+                      {forecast.clients.served} из {forecast.clients.capacity} мест
+                    </b>
+                  </div>
+                  <small>
+                    прохожие {forecast.clients.servedBase} · приглашения{' '}
+                    {forecast.clients.servedInvited} · промоутер{' '}
+                    {forecast.clients.servedPromoter}
+                    {forecast.clients.servedExtra > 0 &&
+                      ` · реклама/цена/репутация +${forecast.clients.servedExtra}`}
+                  </small>
+                </div>
+                <div>
+                  <span>Средний чек</span>
+                  <b>{formatMoney(forecast.averageCheck)}</b>
+                </div>
                 <div>
                   <span>Выручка</span>
                   <b>{formatMoney(forecast.revenue)}</b>
                 </div>
-                <div>
-                  <span>
-                    Расходы <small>закупки, налоги, зарплата</small>
-                  </span>
-                  <b>−{formatMoney(forecast.expenses)}</b>
+                <div className="biz-forecast__expenses">
+                  <div className="biz-forecast__line">
+                    <span>Расходы</span>
+                    <b>−{formatMoney(forecast.expenses)}</b>
+                  </div>
+                  <div className="biz-forecast__sublines">
+                    <div>
+                      <span>Сырьё</span>
+                      <span>{formatMoney(forecast.materials)}</span>
+                    </div>
+                    {forecast.salary > 0 && (
+                      <div>
+                        <span>Зарплата</span>
+                        <span>{formatMoney(forecast.salary)}</span>
+                      </div>
+                    )}
+                    {forecast.promoterPay > 0 && (
+                      <div>
+                        <span>Промоутер</span>
+                        <span>{formatMoney(forecast.promoterPay)}</span>
+                      </div>
+                    )}
+                    <div>
+                      <span>Содержание и налоги</span>
+                      <span>{formatMoney(forecast.upkeep)}</span>
+                    </div>
+                  </div>
                 </div>
                 {business.pendingRevenue > 0 && (
                   <div className="is-muted">
@@ -226,6 +324,40 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                   </div>
                 )}
               </div>
+              {multipliers.length > 0 && (
+                <p className="biz-forecast__mods">
+                  Поправки к потоку: {multipliers.join(' · ')}
+                </p>
+              )}
+              {forecast.clients.extra > 0 && (
+                <p className="biz-forecast__hint">
+                  Реклама, цена и репутация добавят +{forecast.clients.extra}{' '}
+                  {plural(forecast.clients.extra, 'гостя', 'гостя', 'гостей')}.
+                </p>
+              )}
+              {forecast.clients.lost > 0 && (
+                <p className="biz-forecast__warning">
+                  Не обслужено {forecast.clients.lost}{' '}
+                  {plural(forecast.clients.lost, 'гостя', 'гостя', 'гостей')}: мест не
+                  хватило —{' '}
+                  {business.employee
+                    ? 'повысьте уровень бизнеса.'
+                    : 'повысьте уровень или наймите сотрудника.'}
+                </p>
+              )}
+              {!business.open ? (
+                <p className="biz-forecast__warning">
+                  Бизнес закрыт: гостей нет, доходов тоже. Содержание и налоги продолжают
+                  начисляться.
+                </p>
+              ) : (
+                forecast.net < 0 && (
+                  <p className="biz-forecast__warning">
+                    Гостей мало: расходы больше выручки. Пригласите жителей, наймите промоутера
+                    или повесьте плакат на доске объявлений.
+                  </p>
+                )
+              )}
               <p className="biz-forecast__note">
                 Совпадёт с итогами месяца, если ничего не менять.
               </p>
@@ -258,14 +390,16 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
             </div>
             <small>
               {condition.lossPercent <= 0
-                ? 'Выручка полная'
-                : `Выручка снижена на ${condition.lossPercent}%`}
+                ? 'Средний чек полный'
+                : `Средний чек снижен на ${condition.lossPercent}%`}
             </small>
           </div>
           <div className="biz-fact">
             <span>Прошлый месяц</span>
             <b>
-              {business.revenueLastCycle === 0 && business.expensesLastCycle === 0
+              {business.revenueLastCycle === 0 &&
+              business.expensesLastCycle === 0 &&
+              !business.lastClients
                 ? 'Пока нет данных'
                 : formatSignedMoney(
                     business.revenueLastCycle - business.expensesLastCycle,
@@ -279,9 +413,16 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
             <small>{priceOption(business.priceLevel).short}</small>
           </div>
           <div className="biz-fact">
+            <span>Оживлённость места</span>
+            <b>{trafficText.title}</b>
+            <small>{trafficText.detail}</small>
+          </div>
+          <div className="biz-fact">
             <span>Подработка</span>
             <b>{shiftDone ? 'Уже отработана' : 'Доступна'}</b>
-            <small>+$150 в карман и +10% к выручке месяца, стоит {apCostLabel(1)}</small>
+            <small>
+              +$150 в карман и +10% к выручке месяца, стоит {apCostLabel(1)}
+            </small>
           </div>
         </div>
 
@@ -325,14 +466,10 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 <small>
                   {business.level >= 3
                     ? 'Выше уже некуда — бизнес на пике.'
-                    : `${delta(forecast?.net, nextForecast?.net)} · выручка +${
-                        Math.round(
-                          (levelMultiplier((business.level + 1) as 2 | 3) /
-                            levelMultiplier(business.level) -
-                            1) *
-                            100,
-                        )
-                      }%`}
+                    : `Вместимость ${capacity} → ${guestsLabel(nextCapacity)} · ${delta(
+                        forecast?.net,
+                        nextForecast?.net,
+                      )}`}
                 </small>
                 <span className="action-card__meta">
                   {business.level >= 3
@@ -399,14 +536,18 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 </strong>
                 <small>
                   {business.employee
-                    ? `Выручка упадёт вдвое (${delta(
+                    ? `Вместимость ${capacity} → ${guestsLabel(
+                        staffCapacity,
+                      )}, зарплата ${formatMoney(info.salary)} исчезнет (${delta(
                         forecast?.net,
                         staffForecast?.net,
-                      )}), зато исчезнет зарплата ${formatMoney(info.salary)}`
-                    : `Выручка вырастет вдвое (${delta(
+                      )})`
+                    : `Вместимость ${capacity} → ${guestsLabel(
+                        staffCapacity,
+                      )}, зарплата ${formatMoney(info.salary)}/мес (${delta(
                         forecast?.net,
                         staffForecast?.net,
-                      )}), зарплата ${formatMoney(info.salary)} в месяц`}
+                      )})`}
                 </small>
                 <span className="action-card__meta">{apCostLabel(0)}</span>
                 {staffState.reason && (
@@ -425,11 +566,11 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 <strong>{business.open ? 'Закрыть бизнес' : 'Открыть бизнес'}</strong>
                 <small>
                   {business.open
-                    ? `Доход остановится, зато не будет закупок и зарплаты. ${delta(
+                    ? `Доход остановится; не будет зарплаты, сырья и промоутера, а содержание и налоги останутся. ${delta(
                         forecast?.net,
                         openForecast?.net,
                       )}`
-                    : `Снова принимать покупателей. ${delta(
+                    : `Снова принимать гостей. ${delta(
                         forecast?.net,
                         openForecast?.net,
                       )}`}
@@ -463,6 +604,133 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
               </span>
             </button>
           </div>
+        </section>
+
+        <section className="biz-group biz-promoter">
+          <div className="biz-group__head">
+            <h4 className="biz-group__title">Промоутер</h4>
+            <span className="muted">0 ОД</span>
+          </div>
+          {constructing ? (
+            <p className="hint-text">Промоутера можно нанять после открытия бизнеса.</p>
+          ) : !business.open ? (
+            <div className="biz-promoter__paused">
+              {business.promoter ? (
+                <>
+                  <p className="muted">
+                    Промоутер на паузе, пока бизнес закрыт: не получает оплату и не приводит
+                    гостей.
+                  </p>
+                  <button
+                    type="button"
+                    className="button button--danger"
+                    onClick={() => dismissPromoter(plotId)}
+                  >
+                    Уволить промоутера
+                  </button>
+                </>
+              ) : (
+                <p className="muted">
+                  Бизнес закрыт — нанять промоутера можно после открытия.
+                </p>
+              )}
+            </div>
+          ) : !business.promoter ? (
+            <div className="biz-actions">
+              <button
+                type="button"
+                className="action-card"
+                onClick={() => hirePromoter(plotId, 'salary')}
+              >
+                <span className="action-card__icon">₽</span>
+                <span className="action-card__body">
+                  <strong>Нанять за ЗП {formatMoney(PROMOTER_SALARY)}/мес</strong>
+                  <small>
+                    Платится каждый месяц, даже без гостей. Обойдёт {PROMOTER_PITCHES}{' '}
+                    жителей, шанс согласия {Math.round(PROMOTER_CHANCE * 100)}%.
+                  </small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="action-card"
+                onClick={() => hirePromoter(plotId, 'share')}
+              >
+                <span className="action-card__icon">%</span>
+                <span className="action-card__body">
+                  <strong>Нанять за {Math.round(PROMOTER_SHARE_RATE * 100)}% выручки</strong>
+                  <small>
+                    ≈ {formatMoney(shareForecast?.promoterPay ?? 0)} в этом месяце; при нуле
+                    гостей — $0.
+                  </small>
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="biz-promoter__active">
+              <p>
+                <strong>Промоутер работает:</strong>{' '}
+                {business.promoter === 'salary'
+                  ? `ЗП ${formatMoney(PROMOTER_SALARY)}/мес`
+                  : `${Math.round(PROMOTER_SHARE_RATE * 100)}% выручки (≈ ${formatMoney(
+                      forecast?.promoterPay ?? 0,
+                    )})`}
+              </p>
+              <p className="muted">
+                Обойдёт {PROMOTER_PITCHES} жителей, согласятся{' '}
+                {forecast?.clients.promoter ?? 0} (шанс {Math.round(PROMOTER_CHANCE * 100)}%).
+              </p>
+              <div className="biz-promoter__controls">
+                {business.promoter === 'salary' ? (
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => hirePromoter(plotId, 'share')}
+                  >
+                    Перейти на {Math.round(PROMOTER_SHARE_RATE * 100)}%
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => hirePromoter(plotId, 'salary')}
+                  >
+                    Перейти на ЗП {formatMoney(PROMOTER_SALARY)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button button--danger"
+                  onClick={() => dismissPromoter(plotId)}
+                >
+                  Уволить
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="biz-group biz-ads">
+          <div className="biz-group__head">
+            <h4 className="biz-group__title">Реклама</h4>
+            <span className="muted">покупка — на досках объявлений · 0 ОД</span>
+          </div>
+          <p className="muted">
+            Сейчас:{' '}
+            {activeAds.length > 0
+              ? activeAds.map(({ board, ad }) => adLabel(board, ad)).join(' · ')
+              : 'плакатов нет'}
+          </p>
+          <p className="muted">
+            На следующий месяц:{' '}
+            {plannedAds.length > 0
+              ? plannedAds.map(({ board, ad }) => adLabel(board, ad)).join(' · ')
+              : 'не заказано'}
+          </p>
+          <p className="hint-text">
+            Заказать плакат можно на досках объявлений:{' '}
+            {BOARD_LIST.map((board) => `«${boardShortName(board)}»`).join(', ')}.
+          </p>
         </section>
 
         <section className="biz-prices">
