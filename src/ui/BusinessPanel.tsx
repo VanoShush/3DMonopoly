@@ -726,7 +726,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                   ...activeAds.map(({ board, ad }) => adLabel(board, ad)),
                   ...removedAds.map(
                     ({ board, ad }) =>
-                      `«${ad.name}» на доске «${boardShortName(board)}» — плакат снят (бизнес закрыт)`,
+                      `«${ad.name}» на доске «${boardShortName(board)}» — плакат не действует`,
                   ),
                 ].join(' · ')
               : 'плакатов нет'}

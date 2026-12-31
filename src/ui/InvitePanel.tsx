@@ -1,6 +1,7 @@
 import { BUSINESS_DEFS, INVITE_CHANCE, INVITE_LIMIT_PER_CYCLE } from '../data/balance';
 import { PLOT_BY_ID } from '../data/plots';
 import { inviteNpcById } from '../data/residents';
+import { capacityFor } from '../systems/demand';
 import { forecastBusiness } from '../systems/economy';
 import {
   inviteBlockCopy,
@@ -37,6 +38,13 @@ export function InvitePanel() {
   if (result) {
     const business = plots[result.plotId]?.business;
     const name = business ? BUSINESS_DEFS[business.type].name : 'бизнес';
+    const capacityAdvice = !business
+      ? ''
+      : !business.employee
+        ? ' Наймите сотрудника или повысьте уровень.'
+        : business.level < 3
+          ? ' Повысьте уровень бизнеса.'
+          : ` Это максимальная вместимость (${capacityFor(business.level, business.employee)} гостей).`;
     return (
       <Overlay
         title={npc.name}
@@ -57,12 +65,18 @@ export function InvitePanel() {
           className={`invite-result ${result.accepted ? 'is-accepted' : 'is-refused'}`}
           role="status"
         >
-          <strong>{result.accepted ? 'Приглашение принято!' : 'Приглашение отклонено'}</strong>
+          <strong>
+            {result.accepted
+              ? result.counted
+                ? 'Приглашение принято!'
+                : 'Приглашение принято, но мест не хватает'
+              : 'Приглашение отклонено'}
+          </strong>
           <p>
             {result.accepted
               ? result.counted
                 ? `${npc.name} зайдёт в «${name}» в этом месяце: +1 гость уже в прогнозе.`
-                : `${npc.name} принял(а) приглашение, но мест не хватает: в этом месяце гость не поместится. Наймите сотрудника или повысьте уровень.`
+                : `В этом месяце гость не поместится.${capacityAdvice}`
               : `${npc.name} вежливо отказывается — в этом месяце не придёт.`}
           </p>
           <small>

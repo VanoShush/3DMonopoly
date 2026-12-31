@@ -71,7 +71,8 @@ export function BoardPanel() {
           </p>
         ) : slot.current ? (
           <p className="muted">
-            Плакат «{slot.current.name}» снят: бизнес закрыт, продан или ещё не открыт.
+            Плакат «{slot.current.name}» не действует: бизнес закрыт, продан или заменён другим
+            бизнесом.
           </p>
         ) : (
           <p className="muted">Обычные объявления жителей. Плаката пока нет.</p>

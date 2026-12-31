@@ -250,7 +250,7 @@ describe('промоутер, приглашения и доски в сторе
     expect(state.player.invites).toEqual({ cycle: 4, npcIds: [acceptedId] });
     expect(state.toasts.at(-1)?.tone).toBe('info');
     expect(state.toasts.at(-1)?.text).toBe(
-      `Приглашение принято: ${accepted!.name} придёт, но мест не хватает — в этом месяце гость не поместится (нужен сотрудник или уровень выше).`,
+      `Приглашение принято: ${accepted!.name} придёт, но мест не хватает — в этом месяце гость не поместится.`,
     );
   });
 
