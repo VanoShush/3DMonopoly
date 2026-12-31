@@ -5,9 +5,12 @@ import { RESIDENTS } from '../src/data/residents';
 import type { BusinessState, PlotState } from '../src/data/types';
 import { promoterTargets } from '../src/systems/demand';
 import {
+  PROMOTER_TAIL_MARGIN,
   planPromoterTargets,
+  promoterScheduleWindow,
   selectVisiblePromoterPlots,
 } from '../src/systems/promotionWorld';
+import { plotEntrance } from '../src/systems/walkGraph';
 import { Promoters } from '../src/game/scene/promoters';
 import { VillageLife } from '../src/game/scene/villageLife';
 import type { GameStore } from '../src/store/gameStore';
@@ -191,7 +194,7 @@ describe('план целей промоутера (чистый помощни�
     villageScore: 0,
   };
 
-  it('полный месяц: цели совпадают с promoterTargets, время равномерно и детерминировано', () => {
+  it('полный месяц: цели совпадают с promoterTargets, время равномерно и с хвостовым запасом', () => {
     const expected = promoterTargets({
       cycle: base.cycle,
       plotId: base.plotId,
@@ -207,13 +210,19 @@ describe('план целей промоутера (чистый помощни�
     expect(plan.map((p) => p.willGo)).toEqual(expected.map((t) => t.willGo));
     expect(plan.some((p) => p.willGo)).toBe(true);
 
+    const usable = CYCLE_SECONDS - PROMOTER_TAIL_MARGIN;
     for (let i = 0; i < plan.length; i += 1) {
-      expect(plan[i].due).toBeGreaterThanOrEqual(0);
-      expect(plan[i].due).toBeLessThan(CYCLE_SECONDS);
+      expect(plan[i].due).toBeGreaterThan(0);
+      expect(plan[i].due).toBeLessThanOrEqual(usable);
+      expect(plan[i].due).toBeLessThan(CYCLE_SECONDS - 5);
       if (i > 0) expect(plan[i].due).toBeGreaterThan(plan[i - 1].due);
     }
-    // Равномерная сетка: соседние слоты отличаются примерно на месяц / 6.
-    const step = CYCLE_SECONDS / plan.length;
+    // Последняя цель оставляет запас на дорогу, агитацию и раздумье жителя.
+    expect(plan[plan.length - 1].due).toBeLessThanOrEqual(usable);
+    expect(plan[plan.length - 1].due).toBeGreaterThan(usable - usable / plan.length * 1.5);
+    // Равномерная сетка по полезной части месяца: соседние слоты ~usable / 6.
+    const step = usable / plan.length;
+    expect(plan[0].due).toBeLessThan(step * 1.3);
     for (let i = 1; i < plan.length; i += 1) {
       expect(plan[i].due - plan[i - 1].due).toBeGreaterThan(step * 0.7);
       expect(plan[i].due - plan[i - 1].due).toBeLessThan(step * 1.3);
@@ -224,7 +233,7 @@ describe('план целей промоутера (чистый помощни�
     );
   });
 
-  it('найм в середине месяца: оставшиеся цели распределяются по остатку', () => {
+  it('найм в середине месяца: оставшиеся цели распределяются по остатку до хвостового запаса', () => {
     const expected = promoterTargets({
       cycle: base.cycle,
       plotId: base.plotId,
@@ -232,24 +241,77 @@ describe('план целей промоутера (чистый помощни�
       boards: base.boards,
       villageScore: base.villageScore,
     });
+    const usableEnd = CYCLE_SECONDS - PROMOTER_TAIL_MARGIN;
     const plan = planPromoterTargets({ ...base, cycleTime: 240, fromIndex: 2 });
     expect(plan.map((p) => p.index)).toEqual([2, 3, 4, 5]);
     expect(plan.map((p) => p.npcId)).toEqual(expected.slice(2).map((t) => t.npcId));
     expect(plan.map((p) => p.willGo)).toEqual(expected.slice(2).map((t) => t.willGo));
     for (let i = 0; i < plan.length; i += 1) {
       expect(plan[i].due).toBeGreaterThanOrEqual(240);
-      expect(plan[i].due).toBeLessThan(CYCLE_SECONDS);
+      expect(plan[i].due).toBeLessThanOrEqual(usableEnd);
       if (i > 0) expect(plan[i].due).toBeGreaterThan(plan[i - 1].due);
     }
-    // Четыре цели на 240 с остатка: последняя заметно позже первой.
+    // Четыре цели на 165 с полезного остатка: последняя заметно позже первой.
     expect(plan[3].due - plan[0].due).toBeGreaterThan(100);
 
     const late = planPromoterTargets({ ...base, cycleTime: 470 });
     expect(late).toHaveLength(6);
     for (const entry of late) {
-      expect(entry.due).toBeGreaterThanOrEqual(470);
-      expect(entry.due).toBeLessThan(CYCLE_SECONDS);
+      expect(entry.due).toBe(470);
+      expect(entry.due).toBeLessThan(CYCLE_SECONDS - 5);
     }
+  });
+
+  it('хвостовой запас: поздний старт не сваливает цели к концу месяца', () => {
+    const usableEnd = CYCLE_SECONDS - PROMOTER_TAIL_MARGIN;
+    expect(PROMOTER_TAIL_MARGIN).toBeGreaterThanOrEqual(70);
+    expect(PROMOTER_TAIL_MARGIN).toBeLessThanOrEqual(80);
+    expect(promoterScheduleWindow(0)).toEqual({ start: 0, usable: usableEnd });
+    expect(promoterScheduleWindow(240)).toEqual({ start: 240, usable: usableEnd - 240 });
+    expect(promoterScheduleWindow(usableEnd)).toEqual({ start: usableEnd, usable: 0 });
+    expect(promoterScheduleWindow(CYCLE_SECONDS - 20)).toEqual({
+      start: CYCLE_SECONDS - 20,
+      usable: 0,
+    });
+
+    const expected = promoterTargets({
+      cycle: base.cycle,
+      plotId: base.plotId,
+      business: base.business,
+      boards: base.boards,
+      villageScore: base.villageScore,
+    });
+
+    // usable <= 0: все оставшиеся цели — на start, без дублей и не на 479.5.
+    for (const start of [usableEnd, usableEnd + 25, CYCLE_SECONDS - 20]) {
+      const late = planPromoterTargets({ ...base, cycleTime: start });
+      expect(late.map((p) => p.index)).toEqual([0, 1, 2, 3, 4, 5]);
+      expect(late.map((p) => p.npcId)).toEqual(expected.map((t) => t.npcId));
+      expect(late.every((p) => p.due === start)).toBe(true);
+      expect(late.every((p) => p.due < CYCLE_SECONDS - 5)).toBe(true);
+      expect(planPromoterTargets({ ...base, cycleTime: start })).toEqual(late);
+    }
+    // В последние 5 секунд месяца due всё равно не позже CYCLE_SECONDS - 5.
+    const lastSeconds = planPromoterTargets({ ...base, cycleTime: CYCLE_SECONDS - 2 });
+    expect(lastSeconds).toHaveLength(6);
+    expect(lastSeconds.every((p) => p.due === CYCLE_SECONDS - 5)).toBe(true);
+
+    // Маленькое, но положительное окно usable: цели распределены до CYCLE_SECONDS - margin.
+    const tightStart = usableEnd - 20;
+    const tight = planPromoterTargets({ ...base, cycleTime: tightStart });
+    expect(tight).toHaveLength(6);
+    for (let i = 0; i < tight.length; i += 1) {
+      expect(tight[i].due).toBeGreaterThanOrEqual(tightStart);
+      expect(tight[i].due).toBeLessThanOrEqual(usableEnd);
+      if (i > 0) expect(tight[i].due).toBeGreaterThan(tight[i - 1].due);
+    }
+    expect(tight[tight.length - 1].due).toBeLessThanOrEqual(CYCLE_SECONDS - 5);
+    expect(planPromoterTargets({ ...base, cycleTime: tightStart })).toEqual(tight);
+
+    // Поздний старт с сохранённым прогрессом: только оставшиеся цели.
+    const lateFew = planPromoterTargets({ ...base, cycleTime: CYCLE_SECONDS - 20, fromIndex: 3 });
+    expect(lateFew.map((p) => p.index)).toEqual([3, 4, 5]);
+    expect(lateFew.every((p) => p.due === CYCLE_SECONDS - 20)).toBe(true);
   });
 
   it('без промоутера, у закрытого/строящегося бизнеса и после последней цели — пусто', () => {
@@ -461,6 +523,120 @@ describe('Promoters: поведение, попытки и сброс месяц
     }
     expect(calls).toHaveLength(1);
     expect(calls[0].npcId).toBe(plan[1].npcId);
+    promoters.dispose();
+  });
+
+  it('пересборка плана сохраняет прогресс: отработанная цель не повторяется, оставшиеся получают новый due', () => {
+    const state = makeState({
+      p30: makeOwnedPlot('p30', business({ promoter: 'salary' })),
+    });
+    const home = plotEntrance('p30', 'cafe');
+    const { life, calls } = makeStubLife(() => residentsAtSpot(home.x, home.z), true, state);
+    const promoters = new Promoters();
+    const plan0 = planPromoterTargets({
+      cycle: 7,
+      cycleTime: 0,
+      plotId: 'p30',
+      business: state.plots.p30.business!,
+      boards: state.boards,
+      villageScore: 0,
+    });
+    promoters.update(0.016, true, state, life);
+    state.cycleTime = plan0[0].due;
+    const dt = 0.1;
+    for (let i = 0; i < 60 && calls.length === 0; i += 1) {
+      state.cycleTime += dt;
+      promoters.update(dt, true, state, life);
+    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0].npcId).toBe(plan0[0].npcId);
+
+    // План изменился (уровень бизнеса вырос → другая сигнатура) в середине месяца.
+    state.plots = {
+      p30: makeOwnedPlot('p30', business({ promoter: 'salary', level: 2 })),
+    };
+    state.cycleTime += 1;
+    const rescheduleAt = state.cycleTime;
+    promoters.update(0.016, true, state, life);
+    expect(calls).toHaveLength(1);
+
+    const expected = planPromoterTargets({
+      cycle: 7,
+      cycleTime: rescheduleAt,
+      plotId: 'p30',
+      business: state.plots.p30.business!,
+      boards: state.boards,
+      villageScore: 0,
+      fromIndex: 1,
+    });
+    expect(expected.map((p) => p.index)).toEqual([1, 2, 3, 4, 5]);
+    for (const entry of expected) {
+      expect(entry.due).toBeGreaterThanOrEqual(rescheduleAt);
+      expect(entry.due).toBeLessThanOrEqual(CYCLE_SECONDS - PROMOTER_TAIL_MARGIN);
+    }
+    // До нового срока первой оставшейся цели повторной агитации нет.
+    const beforeDue = Math.floor((expected[0].due - rescheduleAt) / dt) - 2;
+    for (let i = 0; i < beforeDue; i += 1) {
+      state.cycleTime += dt;
+      promoters.update(dt, true, state, life);
+    }
+    expect(calls).toHaveLength(1);
+
+    state.cycleTime = expected[0].due;
+    for (let i = 0; i < 60 && calls.length < 2; i += 1) {
+      state.cycleTime += dt;
+      promoters.update(dt, true, state, life);
+    }
+    expect(calls).toHaveLength(2);
+    expect(calls[1].npcId).toBe(expected[0].npcId);
+    expect(calls[1].npcId).not.toBe(plan0[0].npcId);
+    expect(calls[1].at).toBeGreaterThanOrEqual(expected[0].due - 0.001);
+    promoters.dispose();
+  });
+
+  it('несколько целей с одинаковым due обрабатываются последовательно, по одной', () => {
+    const state = makeState({
+      p30: makeOwnedPlot('p30', business({ promoter: 'salary' })),
+    });
+    const home = plotEntrance('p30', 'cafe');
+    const { life, calls } = makeStubLife(() => residentsAtSpot(home.x, home.z), true, state);
+    const promoters = new Promoters();
+    // Поздний найм: usable = 0, все 6 целей получают due = start.
+    const start = CYCLE_SECONDS - 30;
+    state.cycleTime = start;
+    const plan = planPromoterTargets({
+      cycle: 7,
+      cycleTime: start,
+      plotId: 'p30',
+      business: state.plots.p30.business!,
+      boards: state.boards,
+      villageScore: 0,
+    });
+    expect(plan).toHaveLength(6);
+    expect(plan.every((p) => p.due === start)).toBe(true);
+    expect(plan.map((p) => p.index)).toEqual([0, 1, 2, 3, 4, 5]);
+
+    const dt = 0.1;
+    let maxPitching = 0;
+    let sawPitching = false;
+    for (let i = 0; i < 290; i += 1) {
+      state.cycleTime += dt;
+      promoters.update(dt, true, state, life);
+      const stats = promoters.getStats();
+      maxPitching = Math.max(maxPitching, stats.pitching);
+      if (stats.pitching > 0) sawPitching = true;
+    }
+    expect(sawPitching).toBe(true);
+    expect(maxPitching).toBe(1);
+    expect(calls).toHaveLength(6);
+    expect(calls.map((c) => c.npcId)).toEqual(plan.map((p) => p.npcId));
+    // Каждая следующая цель — после полноценной 2-секундной агитации, без пачки.
+    for (let i = 1; i < calls.length; i += 1) {
+      expect(calls[i].at - calls[i - 1].at).toBeGreaterThanOrEqual(1.9);
+      expect(calls[i].at - calls[i - 1].at).toBeLessThanOrEqual(2.3);
+    }
+    expect(state.cycleTime - start).toBeLessThan(30);
+    expect(promoters.getStats()).toEqual({ visible: 1, total: 1, pitching: 0, walking: 0 });
     promoters.dispose();
   });
 

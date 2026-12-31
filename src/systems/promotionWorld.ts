@@ -49,6 +49,17 @@ export function selectVisiblePromoterPlots(
   return { visible, total };
 }
 
+/**
+ * Хвостовой запас месяца для последней цели промоутера: дорога по графу
+ * до жителя (маршруты бывают 30–90 с), агитация 2 с и раздумье жителя ~2 с.
+ * Последняя цель назначается не позже CYCLE_SECONDS - PROMOTER_TAIL_MARGIN,
+ * чтобы успеть завершиться до сброса цикла.
+ */
+export const PROMOTER_TAIL_MARGIN = 75;
+
+/** Поздний старт не назначает цели позже, чем за 5 с до конца месяца. */
+const LATEST_DUE_BEFORE_END = 5;
+
 export interface PromoterPlanInput {
   cycle: number;
   cycleTime: number;
@@ -69,17 +80,32 @@ export interface PlannedPromoterTarget {
   due: number;
 }
 
-function promoterWindow(cycleTime: number): { start: number; length: number } {
+export interface PromoterScheduleWindow {
+  start: number;
+  /** Полезная часть остатка месяца без хвостового запаса (>= 0). */
+  usable: number;
+}
+
+export function promoterScheduleWindow(cycleTime: number): PromoterScheduleWindow {
   const finite = Number.isFinite(cycleTime) ? cycleTime : 0;
   const start = Math.min(Math.max(0, finite), CYCLE_SECONDS);
-  return { start, length: Math.max(30, CYCLE_SECONDS - start) };
+  return {
+    start,
+    usable: Math.max(0, CYCLE_SECONDS - start - PROMOTER_TAIL_MARGIN),
+  };
 }
 
 /**
  * План промоутера: цели promoterTargets и время due, равномерно
- * распределённое по остатку месяца. При найме в середине месяца (или
- * пересборке плана) распределяются только оставшиеся цели fromIndex…
- * с детерминированным джиттером seededUnit(cycle, plotId, 'promoterTime', i).
+ * распределённое по полезной части остатка месяца (без хвостового запаса
+ * PROMOTER_TAIL_MARGIN на дорогу, агитацию и раздумье жителя).
+ *
+ * При найме в середине месяца (или пересборке плана) распределяются только
+ * оставшиеся цели fromIndex… по usable-окну с детерминированным джиттером
+ * seededUnit(cycle, plotId, 'promoterTime', i), не выходящим за границы окна.
+ * Если usable <= 0 (до конца месяца меньше хвостового запаса), все
+ * оставшиеся цели назначаются на start (не позже CYCLE_SECONDS - 5): FSM
+ * промоутера обрабатывает их последовательно, по одной, а не пачкой на 479.5 с.
  */
 export function planPromoterTargets(input: PromoterPlanInput): PlannedPromoterTarget[] {
   if (!isOpenBusiness(input.business) || input.business.promoter === null) return [];
@@ -95,13 +121,16 @@ export function planPromoterTargets(input: PromoterPlanInput): PlannedPromoterTa
   const outstanding = total - from;
   if (outstanding <= 0) return [];
 
-  const window = promoterWindow(input.cycleTime);
+  const window = promoterScheduleWindow(input.cycleTime);
   const planned: PlannedPromoterTarget[] = [];
   for (let index = from; index < total; index += 1) {
     const slot = index - from;
-    const jitter = seededUnit(input.cycle, input.plotId, 'promoterTime', index);
-    const fraction = (slot + 0.5 + (jitter - 0.5) * 0.25) / outstanding;
-    const due = Math.min(CYCLE_SECONDS - 0.5, window.start + fraction * window.length);
+    let due = Math.min(window.start, CYCLE_SECONDS - LATEST_DUE_BEFORE_END);
+    if (window.usable > 0) {
+      const jitter = seededUnit(input.cycle, input.plotId, 'promoterTime', index);
+      const fraction = (slot + 0.5 + (jitter - 0.5) * 0.25) / outstanding;
+      due = window.start + fraction * window.usable;
+    }
     const target = targets[index];
     planned.push({ index, npcId: target.npcId, willGo: target.willGo, due });
   }
