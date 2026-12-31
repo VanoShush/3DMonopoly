@@ -86,8 +86,23 @@ describe('businessCopy: статус и состояние', () => {
     expect(lostGuestsWarning(3, true)).toBe(
       'Не обслужено 3 гостя: мест не хватило — повысьте уровень бизнеса.',
     );
+    expect(lostGuestsWarning(3, true, 2)).toBe(
+      'Не обслужено 3 гостя: мест не хватило — повысьте уровень бизнеса.',
+    );
+    expect(lostGuestsWarning(4, true, 3)).toBe(
+      'Не обслужено 4 гостя: мест не хватило — это максимальная вместимость (16); мест больше не будет.',
+    );
+    expect(lostGuestsWarning(4, false, 3)).toBe(
+      'Не обслужено 4 гостя: мест не хватило — наймите сотрудника.',
+    );
+    expect(lostGuestsWarning(4, false, 2)).toBe(
+      'Не обслужено 4 гостя: мест не хватило — повысьте уровень или наймите сотрудника.',
+    );
+    expect(lostGuestsWarning(2, true, 3)).not.toContain('повысьте уровень');
 
-    expect(extraGuestsNote(1)).toBe('Реклама, низкая цена и репутация: плюс 1 гость.');
+    expect(extraGuestsNote(1)).toBe(
+      'Реклама, цена и настроение деревни: плюс 1 гость.',
+    );
     expect(extraGuestsNote(2)).toContain('плюс 2 гостя');
     expect(extraGuestsNote(5)).toContain('плюс 5 гостей');
     expect(extraGuestsNote(21)).toContain('плюс 21 гость');

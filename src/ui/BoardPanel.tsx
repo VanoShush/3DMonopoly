@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BUSINESS_DEFS } from '../data/balance';
 import { BOARD_BY_ID, BOARD_LIST } from '../data/boards';
 import { PLOT_BY_ID } from '../data/plots';
-import { boardBuyCheck, boardBuyErrorText } from '../systems/boards';
+import { boardBuyCheck, boardBuyErrorText, isAdAlive } from '../systems/boards';
 import { openBusinessesOf } from '../systems/invites';
 import { useGame } from '../store/gameStore';
 import { formatMoney } from '../utils/format';
@@ -27,6 +27,7 @@ export function BoardPanel() {
     ? boardBuyCheck(boards, boardId, pick, plots, player.id, player.cash)
     : { ok: false, reason: 'no-business' as const, ad: null, price: def.price, bonus: def.bonus };
   const missing = Math.max(0, def.price - player.cash);
+  const currentAlive = slot.current ? isAdAlive(slot.current, plots) : false;
   const currentPlot = slot.current ? PLOT_BY_ID[slot.current.plotId] : undefined;
   const nextPlot = slot.next ? PLOT_BY_ID[slot.next.plotId] : undefined;
   const bonusPercent = Math.round(def.bonus * 100);
@@ -63,10 +64,14 @@ export function BoardPanel() {
     >
       <section className="board-current">
         <p className="eyebrow">Сейчас на доске</p>
-        {slot.current ? (
+        {slot.current && currentAlive ? (
           <p>
             <strong>«{slot.current.name}»</strong> · участок №{(currentPlot?.index ?? 0) + 1} ·{' '}
             {`+${Math.round(slot.current.bonus * 100)}% к потоку в этом месяце`}
+          </p>
+        ) : slot.current ? (
+          <p className="muted">
+            Плакат «{slot.current.name}» снят: бизнес закрыт, продан или ещё не открыт.
           </p>
         ) : (
           <p className="muted">Обычные объявления жителей. Плаката пока нет.</p>

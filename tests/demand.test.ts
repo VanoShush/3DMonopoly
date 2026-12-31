@@ -174,13 +174,15 @@ describe('вместимость и реклама', () => {
     expect(capacityFor(3, false)).toBe(8);
   });
 
-  it('boardBoostFor суммирует активные плакаты только этого участка', () => {
+  it('boardBoostFor суммирует активные плакаты только этого участка и фильтрует по типу', () => {
     const boards: BoardsState = emptyBoards();
     expect(boardBoostFor(boards, 'p30')).toBe(0);
     boards.square.current = { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.35 };
     boards.west.current = { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.2 };
     boards.river.next = { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.2 };
     expect(boardBoostFor(boards, 'p30')).toBeCloseTo(0.55);
+    expect(boardBoostFor(boards, 'p30', 'cafe')).toBeCloseTo(0.55);
+    expect(boardBoostFor(boards, 'p30', 'bar')).toBe(0);
     expect(boardBoostFor(boards, 'p3')).toBe(0);
   });
 });
@@ -260,6 +262,38 @@ describe('clientsBreakdown', () => {
     ).toBe(clients.served);
     expect(clients.lost).toBe(0);
     expect(clientsNote(clients)).toContain(`реклама/цена/репутация +${clients.servedExtra}`);
+  });
+
+  it('плакат другого типа бизнеса не даёт бонус участку', () => {
+    const boards = emptyBoards();
+    boards.square.current = { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.35 };
+    const cafeAdForBar = clientsBreakdown({
+      cycle: 7,
+      plotId: 'p30',
+      business: business({ type: 'bar' }),
+      boards,
+      villageScore: 0,
+    });
+    expect(cafeAdForBar.adBoost).toBe(0);
+
+    const cafeAdForCafe = clientsBreakdown({
+      cycle: 7,
+      plotId: 'p30',
+      business: business({ type: 'cafe' }),
+      boards,
+      villageScore: 0,
+    });
+    expect(cafeAdForCafe.adBoost).toBeCloseTo(0.35);
+
+    boards.square.current = { plotId: 'p30', type: 'bar', name: 'Бар', bonus: 0.35 };
+    const barAdForBar = clientsBreakdown({
+      cycle: 7,
+      plotId: 'p30',
+      business: business({ type: 'bar' }),
+      boards,
+      villageScore: 0,
+    });
+    expect(barAdForBar.adBoost).toBeCloseTo(0.35);
   });
 
   it('настроение деревни множит поток в пределах 0.9–1.2', () => {

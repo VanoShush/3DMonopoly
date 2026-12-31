@@ -404,6 +404,25 @@ describe('Promoters: видимость, лимит и синхронизаци�
 });
 
 describe('Promoters: поведение, попытки и сброс месяца', () => {
+  it('resetSession очищает модели и планы для новой партии в том же цикле', () => {
+    const state = makeState({
+      p30: makeOwnedPlot('p30', business({ promoter: 'salary' })),
+    });
+    const { life } = makeStubLife(() => residentsAtSpot(), true, state);
+    const promoters = new Promoters();
+    promoters.update(0.016, true, state, life);
+    expect(promoters.getStats()).toEqual({ visible: 1, total: 1, pitching: 0, walking: 0 });
+
+    promoters.resetSession(state);
+    expect(promoters.getStats()).toEqual({ visible: 0, total: 0, pitching: 0, walking: 0 });
+    expect(promoters.group.children).toHaveLength(0);
+
+    // Следующий кадр заново синхронизирует промоутера по состоянию партии.
+    promoters.update(0.016, true, state, life);
+    expect(promoters.getStats()).toEqual({ visible: 1, total: 1, pitching: 0, walking: 0 });
+    promoters.dispose();
+  });
+
   it('stub-житель всегда свободен и согласен: промоутер обходит все 6 целей за месяц', () => {
     const state = makeState({
       p30: makeOwnedPlot('p30', business({ promoter: 'salary' })),

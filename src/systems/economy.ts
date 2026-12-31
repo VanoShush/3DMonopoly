@@ -29,10 +29,6 @@ import { clamp, villageTrafficBonus } from './villageBonus';
 
 export { clamp, villageTrafficBonus };
 
-export function levelMultiplier(level: 1 | 2 | 3): number {
-  return level === 1 ? 1 : level === 2 ? 1.4 : 1.8;
-}
-
 export function conditionMultiplier(condition: number): number {
   return 0.5 + 0.5 * (clamp(condition, 0, 100) / 100);
 }

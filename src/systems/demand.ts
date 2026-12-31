@@ -21,6 +21,7 @@ import {
 import type {
   BoardsState,
   BusinessState,
+  BusinessType,
   ClientsBreakdown,
   DistrictId,
   PlotTraffic,
@@ -210,11 +211,19 @@ export function capacityFor(level: 1 | 2 | 3, employee: boolean): number {
   );
 }
 
-export function boardBoostFor(boards: BoardsState | undefined, plotId: string): number {
+export function boardBoostFor(
+  boards: BoardsState | undefined,
+  plotId: string,
+  type?: BusinessType,
+): number {
   if (!boards) return 0;
   let boost = 0;
   for (const slot of Object.values(boards)) {
-    if (slot?.current?.plotId === plotId) boost += slot.current.bonus;
+    const ad = slot?.current;
+    if (!ad) continue;
+    if (ad.plotId !== plotId) continue;
+    if (type !== undefined && ad.type !== type) continue;
+    boost += ad.bonus;
   }
   // Бонусы плакатов заданы с точностью до 3 знаков; округление убирает
   // накопленную ошибку сложения (например, 0.1 + 0.2 = 0.30000000000000004).
@@ -263,7 +272,7 @@ export function clientsBreakdown(input: BreakdownInput): ClientsBreakdown {
   const capacity = capacityFor(business.level, business.employee);
   const villageBonus = villageTrafficBonus(input.villageScore);
   const priceTraffic = PRICE_MULTIPLIERS[business.priceLevel].traffic;
-  const adBoost = boardBoostFor(input.boards, plotId);
+  const adBoost = boardBoostFor(input.boards, plotId, business.type);
   if (!business.open) {
     return emptyBreakdown(passBys, capacity, villageBonus, priceTraffic, adBoost);
   }

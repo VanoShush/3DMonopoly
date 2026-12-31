@@ -417,6 +417,13 @@ export class Game {
       if (next.screen === 'death' && previous.screen !== 'death') {
         this.playerRig.setLie(true);
       }
+      if (next.screen === 'game' && previous.screen !== 'game') {
+        // Новая партия или продолжение из меню: сцена не перемонтируется,
+        // поэтому сбрасываем жизнь жителей и промоутеров под состояние next,
+        // даже если номер цикла остался прежним.
+        this.villageLife.resetSession(next);
+        this.promoters.resetSession(next);
+      }
       if (next.screen === 'game' && previous.screen === 'death') {
         this.playerRig.setLie(false);
         this.snapToStore();

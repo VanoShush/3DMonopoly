@@ -255,6 +255,20 @@ export class Promoters {
     }
   }
 
+  /**
+   * Полный сброс сцены для новой партии (переход меню → игра), даже если
+   * номер цикла совпал со старым: модели, планы и маршруты удаляются,
+   * следующие кадры синхронизируют их заново по состоянию новой партии.
+   */
+  resetSession(state: GameStore): void {
+    for (const plotId of [...this.runtimes.keys()]) this.removeRuntime(plotId);
+    this.runtimes.clear();
+    this.residentPositions.clear();
+    this.total = 0;
+    this.time = 0;
+    this.cycle = state.cycle;
+  }
+
   dispose(): void {
     for (const plotId of [...this.runtimes.keys()]) this.removeRuntime(plotId);
     this.runtimes.clear();

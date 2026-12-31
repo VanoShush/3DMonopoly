@@ -325,6 +325,39 @@ describe('VillageLife: смена месяца и пауза', () => {
     life.dispose();
   });
 
+  it('resetSession сбрасывает походы, очередь и спрайты в том же цикле', () => {
+    const life = new VillageLife();
+    const state = makeState();
+    life.update(0.016, true, state);
+    expect(life.pitchResident('res-0', 'p30', true)).toBe(true);
+    state.inviteTrip = { id: 1, npcId: 'res-1', plotId: 'p30' };
+    let sawActivity = false;
+    const dt = 0.2;
+    for (let i = 0; i < 900 && !sawActivity; i += 1) {
+      state.cycleTime += dt;
+      life.update(dt, true, state);
+      const stats = life.getStats();
+      sawActivity = stats.inside > 0 || stats.trips > 0 || stats.thinking > 0;
+    }
+    expect(sawActivity).toBe(true);
+
+    // Новая партия с тем же cycle = 7 и пустыми участками.
+    const fresh = makeState({ plots: {}, inviteTrip: null, cycleTime: 0 });
+    life.resetSession(fresh);
+    const stats = life.getStats();
+    expect(stats.trips).toBe(0);
+    expect(stats.thinking).toBe(0);
+    expect(stats.readingBoard).toBe(0);
+    expect(stats.inside).toBe(0);
+    expect(life.getResidentPositions()).toHaveLength(27);
+    const map = positionMap(life);
+    for (const def of RESIDENTS) {
+      const pos = map.get(def.id)!;
+      expect(Math.hypot(pos.x - def.home.x, pos.z - def.home.z), def.id).toBeLessThan(0.2);
+    }
+    life.dispose();
+  });
+
   it('active=false замораживает движение и таймеры', () => {
     const life = new VillageLife();
     const state = makeState();

@@ -133,10 +133,12 @@ describe('промоутер, приглашения и доски в сторе
     expect(after.player.invites.npcIds).toEqual(['res-0']);
     const business = after.plots.p30.business!;
     if (after.inviteResult!.accepted) {
+      expect(after.inviteResult!.counted).toBe(true);
       expect(business.invitedVisits).toBe(1);
       expect(business.invitedNames).toHaveLength(1);
       expect(after.inviteTrip).toMatchObject({ npcId: 'res-0', plotId: 'p30' });
     } else {
+      expect(after.inviteResult!.counted).toBe(false);
       expect(business.invitedVisits).toBe(0);
       expect(after.inviteTrip).toBeNull();
     }
@@ -166,7 +168,12 @@ describe('промоутер, приглашения и доски в сторе
     useGame.getState().openInvite(acceptedId!);
     useGame.getState().inviteNpc('p30');
     let state = useGame.getState();
-    expect(state.inviteResult).toEqual({ npcId: acceptedId, plotId: 'p30', accepted: true });
+    expect(state.inviteResult).toEqual({
+      npcId: acceptedId,
+      plotId: 'p30',
+      accepted: true,
+      counted: true,
+    });
     expect(state.plots.p30.business?.invitedVisits).toBe(1);
     expect(state.inviteTrip).toMatchObject({ id: 1, npcId: acceptedId, plotId: 'p30' });
     expect(state.toasts.at(-1)?.tone).toBe('good');
@@ -181,7 +188,12 @@ describe('промоутер, приглашения и доски в сторе
     useGame.getState().openInvite(declinedId!);
     useGame.getState().inviteNpc('p30');
     state = useGame.getState();
-    expect(state.inviteResult).toEqual({ npcId: declinedId, plotId: 'p30', accepted: false });
+    expect(state.inviteResult).toEqual({
+      npcId: declinedId,
+      plotId: 'p30',
+      accepted: false,
+      counted: false,
+    });
     expect(state.plots.p30.business?.invitedVisits).toBe(1);
     expect(state.plots.p30.business?.invitedNames).toHaveLength(1);
     expect(state.toasts.at(-1)?.tone).toBe('info');
@@ -196,9 +208,50 @@ describe('промоутер, приглашения и доски в сторе
     useGame.getState().openInvite(namedId!);
     useGame.getState().inviteNpc('p30');
     const state = useGame.getState();
-    expect(state.inviteResult).toEqual({ npcId: namedId, plotId: 'p30', accepted: true });
+    expect(state.inviteResult).toEqual({
+      npcId: namedId,
+      plotId: 'p30',
+      accepted: true,
+      counted: true,
+    });
     expect(state.plots.p30.business?.invitedVisits).toBe(1);
     expect(state.inviteTrip).toBeNull();
+  });
+
+  it('приглашение сверх вместимости: принято, но гость не помещается — без inviteTrip', () => {
+    const accepted = RESIDENTS.find((resident) => inviteRoll(4, resident.id, 'p30'));
+    expect(accepted).toBeTruthy();
+    const acceptedId = accepted!.id;
+    useGame.setState({
+      plots: {
+        p30: makeOwnedPlot(
+          'p30',
+          makeBusiness('cafe', {
+            level: 1,
+            employee: false,
+            invitedVisits: 4,
+            invitedNames: ['Аня', 'Даша', 'Иван', 'Марья'],
+          }),
+        ),
+      },
+    });
+    useGame.getState().openInvite(acceptedId);
+    useGame.getState().inviteNpc('p30');
+    const state = useGame.getState();
+    expect(state.inviteResult).toEqual({
+      npcId: acceptedId,
+      plotId: 'p30',
+      accepted: true,
+      counted: false,
+    });
+    expect(state.inviteTrip).toBeNull();
+    expect(state.plots.p30.business?.invitedVisits).toBe(5);
+    expect(state.plots.p30.business?.invitedNames).toHaveLength(5);
+    expect(state.player.invites).toEqual({ cycle: 4, npcIds: [acceptedId] });
+    expect(state.toasts.at(-1)?.tone).toBe('info');
+    expect(state.toasts.at(-1)?.text).toBe(
+      `Приглашение принято: ${accepted!.name} придёт, но мест не хватает — в этом месяце гость не поместится (нужен сотрудник или уровень выше).`,
+    );
   });
 
   it('отказ при лимите, отсутствии открытого бизнеса или закрытом бизнесе не пишет приглашение', () => {
@@ -385,7 +438,7 @@ describe('промоутер, приглашения и доски в сторе
   it('finishMonth сбрасывает переходные поля приглашений и доски и сохраняет доски в снимок', () => {
     useGame.setState({
       inviteNpcId: 'res-0',
-      inviteResult: { npcId: 'res-0', plotId: 'p30', accepted: true },
+      inviteResult: { npcId: 'res-0', plotId: 'p30', accepted: true, counted: true },
       activeBoardId: 'square',
       inviteTrip: { id: 2, npcId: 'res-0', plotId: 'p30' },
       boards: {

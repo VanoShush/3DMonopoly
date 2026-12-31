@@ -260,6 +260,57 @@ describe('гидратация 1.2: игрок, бизнес, доски', () =>
     });
   });
 
+  it('битый lastClients и отрицательный бонус плаката очищаются', async () => {
+    writeSnapshot(
+      baseSnapshot({
+        plots: {
+          p0: ownedPlot(
+            'p0',
+            makeBusiness('cafe', {
+              lastClients: { ...LAST_CLIENTS, served: NaN } as ClientsBreakdown,
+            }),
+          ),
+          p1: ownedPlot(
+            'p1',
+            makeBusiness('cafe', {
+              lastClients: { served: 3 } as unknown as ClientsBreakdown,
+            }),
+          ),
+          p2: ownedPlot(
+            'p2',
+            makeBusiness('cafe', {
+              lastClients: { ...LAST_CLIENTS, served: '3' } as unknown as ClientsBreakdown,
+            }),
+          ),
+          p3: ownedPlot(
+            'p3',
+            makeBusiness('cafe', {
+              lastClients: { ...LAST_CLIENTS, served: 7, extra: 2 },
+            }),
+          ),
+        },
+        boards: {
+          ...emptyBoards(),
+          square: {
+            current: { plotId: 'p0', type: 'cafe', name: 'Кофейня', bonus: -0.5 },
+            next: null,
+          },
+        },
+      }),
+    );
+    await useGame.getState().continueGame();
+    const state = useGame.getState();
+    expect(state.plots.p0.business?.lastClients).toBeNull();
+    expect(state.plots.p1.business?.lastClients).toBeNull();
+    expect(state.plots.p2.business?.lastClients).toBeNull();
+    expect(state.plots.p3.business?.lastClients).toEqual({
+      ...LAST_CLIENTS,
+      served: 7,
+      extra: 2,
+    });
+    expect(state.boards.square.current?.bonus).toBe(0);
+  });
+
   it('валидные boards проходят круговорот snapshotOf → сохранение → continueGame', async () => {
     useGame.setState({
       screen: 'game',
@@ -318,6 +369,33 @@ describe('гидратация 1.2: игрок, бизнес, доски', () =>
     await useGame.getState().deleteCompletedParty();
     const state = useGame.getState();
     expect(state.boards).toEqual(emptyBoards());
+    expect(state.inviteTrip).toBeNull();
+  });
+
+  it('restartAfterDeath сбрасывает доски и transient-поля', () => {
+    useGame.setState({
+      screen: 'death',
+      deathMode: 'hard',
+      player: { ...makeTestPlayer(), health: 0 },
+      boards: {
+        ...emptyBoards(),
+        square: {
+          current: { plotId: 'p30', type: 'cafe', name: 'Кофейня', bonus: 0.35 },
+          next: { plotId: 'p31', type: 'cafe', name: 'Кофейня', bonus: 0.35 },
+        },
+      },
+      inviteNpcId: 'res-0',
+      inviteResult: { npcId: 'res-0', plotId: 'p30', accepted: true, counted: true },
+      activeBoardId: 'square',
+      inviteTrip: { id: 1, npcId: 'res-0', plotId: 'p30' },
+    });
+    useGame.getState().restartAfterDeath('ПОТЕРЯТЬ');
+    const state = useGame.getState();
+    expect(state.screen).toBe('game');
+    expect(state.boards).toEqual(emptyBoards());
+    expect(state.inviteNpcId).toBeNull();
+    expect(state.inviteResult).toBeNull();
+    expect(state.activeBoardId).toBeNull();
     expect(state.inviteTrip).toBeNull();
   });
 

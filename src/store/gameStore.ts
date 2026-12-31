@@ -69,6 +69,7 @@ import type {
   BoardsState,
   BusinessState,
   Character,
+  ClientsBreakdown,
   CutsceneState,
   DeathMode,
   DialogueState,
@@ -130,7 +131,7 @@ import {
   boardBuyCheck,
   boardBuyErrorText,
 } from '../systems/boards';
-import { capacityFor, inviteRoll } from '../systems/demand';
+import { capacityFor, clientsBreakdown, inviteRoll } from '../systems/demand';
 import {
   inviteBlockCopy,
   inviteBlockReason,
@@ -316,6 +317,38 @@ function makeEmptyPlayer(): PlayerState {
   return makePlayer();
 }
 
+const CLIENT_BREAKDOWN_FIELDS: Array<keyof ClientsBreakdown> = [
+  'passBys',
+  'base',
+  'invited',
+  'promoter',
+  'raw',
+  'adBoost',
+  'villageBonus',
+  'priceTraffic',
+  'wanted',
+  'extra',
+  'capacity',
+  'served',
+  'lost',
+  'servedBase',
+  'servedInvited',
+  'servedPromoter',
+  'servedExtra',
+];
+
+function hydrateClientsBreakdown(raw: unknown): ClientsBreakdown | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const result = {} as ClientsBreakdown;
+  for (const field of CLIENT_BREAKDOWN_FIELDS) {
+    const value = finiteNumber(record[field]);
+    if (value === null) return null;
+    result[field] = value;
+  }
+  return result;
+}
+
 function hydrateBusiness(raw: BusinessState): BusinessState {
   return {
     ...raw,
@@ -331,10 +364,7 @@ function hydrateBusiness(raw: BusinessState): BusinessState {
     invitedNames: Array.isArray(raw.invitedNames)
       ? raw.invitedNames.filter((item): item is string => typeof item === 'string')
       : [],
-    lastClients:
-      raw.lastClients && typeof raw.lastClients === 'object' && !Array.isArray(raw.lastClients)
-        ? raw.lastClients
-        : null,
+    lastClients: hydrateClientsBreakdown(raw.lastClients),
   };
 }
 
@@ -375,7 +405,10 @@ function hydrateBoardAd(raw: BoardAd | null | undefined): BoardAd | null {
     plotId: raw.plotId,
     type: raw.type as BoardAd['type'],
     name: typeof raw.name === 'string' ? raw.name : BUSINESS_DEFS[raw.type as BoardAd['type']].name,
-    bonus: typeof raw.bonus === 'number' && Number.isFinite(raw.bonus) ? raw.bonus : 0,
+    bonus:
+      typeof raw.bonus === 'number' && Number.isFinite(raw.bonus) && raw.bonus >= 0
+        ? raw.bonus
+        : 0,
   };
 }
 
@@ -483,7 +516,12 @@ export interface GameStore {
   questCardHidden: boolean;
   boards: BoardsState;
   inviteNpcId: string | null;
-  inviteResult: { npcId: string; plotId: string; accepted: boolean } | null;
+  inviteResult: {
+    npcId: string;
+    plotId: string;
+    accepted: boolean;
+    counted: boolean;
+  } | null;
   activeBoardId: BoardId | null;
   inviteTrip: { id: number; npcId: string; plotId: string } | null;
 
@@ -1898,39 +1936,56 @@ export const useGame = create<GameStore>((set, get) => {
       const business = plot?.business;
       if (!business) return;
       const accepted = inviteRoll(state.cycle, npcId, plotId);
+      const updatedBusiness: BusinessState = accepted
+        ? {
+            ...business,
+            invitedVisits: business.invitedVisits + 1,
+            invitedNames: [...business.invitedNames, npc.name],
+          }
+        : business;
       const plots = accepted
         ? {
             ...state.plots,
-            [plotId]: {
-              ...plot,
-              business: {
-                ...business,
-                invitedVisits: business.invitedVisits + 1,
-                invitedNames: [...business.invitedNames, npc.name],
-              },
-            },
+            [plotId]: { ...plot, business: updatedBusiness },
           }
         : state.plots;
+      const breakdownBase = {
+        cycle: state.cycle,
+        plotId,
+        boards: state.boards,
+        villageScore: state.villageScore,
+      };
+      const counted =
+        accepted &&
+        clientsBreakdown({ ...breakdownBase, business: updatedBusiness }).servedInvited >
+          clientsBreakdown({ ...breakdownBase, business }).servedInvited;
       const player = recordInvite(state.player, state.cycle, npcId);
       const nextTripId = (state.inviteTrip?.id ?? 0) + 1;
       const trip =
-        accepted && npc.kind === 'resident'
+        accepted && counted && npc.kind === 'resident'
           ? { id: nextTripId, npcId, plotId }
           : state.inviteTrip;
       set({
         player,
         plots,
-        inviteResult: { npcId, plotId, accepted },
+        inviteResult: { npcId, plotId, accepted, counted },
         inviteTrip: trip,
       });
       const def = BUSINESS_DEFS[business.type];
-      notify(
-        accepted
-          ? `Приглашение принято: ${npc.name} зайдёт в «${def.name}» (+1 гость в этом месяце).`
-          : `Приглашение отклонено: ${npc.name} в этом месяце не придёт.`,
-        accepted ? 'good' : 'info',
-      );
-      if (accepted) sfx('quest');
+      if (accepted && counted) {
+        notify(
+          `Приглашение принято: ${npc.name} зайдёт в «${def.name}» (+1 гость в этом месяце).`,
+          'good',
+        );
+        sfx('quest');
+      } else if (accepted) {
+        notify(
+          `Приглашение принято: ${npc.name} придёт, но мест не хватает — в этом месяце гость не поместится (нужен сотрудник или уровень выше).`,
+          'info',
+        );
+      } else {
+        notify(`Приглашение отклонено: ${npc.name} в этом месяце не придёт.`, 'info');
+      }
       persist();
     },
 
@@ -2469,6 +2524,7 @@ export const useGame = create<GameStore>((set, get) => {
         nearby: null,
         selectedPlotId: null,
         adBusy: false,
+        boards: emptyBoards(),
         inviteNpcId: null,
         inviteResult: null,
         activeBoardId: null,

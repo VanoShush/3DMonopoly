@@ -14,7 +14,6 @@ import {
   calculateVillageScore,
   conditionMultiplier,
   endMonth,
-  levelMultiplier,
   projectBusinessAtFullLoad,
   propertyTaxForPlot,
   synergyForBusiness,
@@ -53,10 +52,7 @@ const ZERO_CYCLE = zeroBaseCycle('p30');
 const ZERO_CLIENT_CYCLE = zeroClientCycle('p30');
 
 describe('economy helpers', () => {
-  it('scales levels and condition predictably', () => {
-    expect(levelMultiplier(1)).toBe(1);
-    expect(levelMultiplier(2)).toBe(1.4);
-    expect(levelMultiplier(3)).toBe(1.8);
+  it('scales condition predictably', () => {
     expect(conditionMultiplier(100)).toBe(1);
     expect(conditionMultiplier(0)).toBe(0.5);
     expect(conditionMultiplier(50)).toBe(0.75);

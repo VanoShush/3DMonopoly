@@ -16,6 +16,7 @@ import {
 } from '../data/businesses';
 import { PLOT_BY_ID } from '../data/plots';
 import type { BoardAd, PlayerState, PriceLevel } from '../data/types';
+import { isAdAlive } from '../systems/boards';
 import { capacityFor, plotTraffic, trafficCopy } from '../systems/demand';
 import { activeBusinessTypes, forecastBusiness } from '../systems/economy';
 import { useGame } from '../store/gameStore';
@@ -141,10 +142,12 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
   const nextLevel = business.level < 3 ? ((business.level + 1) as 2 | 3) : null;
   const nextCapacity = nextLevel ? capacityFor(nextLevel, business.employee) : capacity;
   const staffCapacity = capacityFor(business.level, !business.employee);
-  const activeAds = BOARD_LIST.flatMap((board) => {
+  const currentAds = BOARD_LIST.flatMap((board) => {
     const ad = boards?.[board.id]?.current;
     return ad && ad.plotId === plotId ? [{ board, ad }] : [];
   });
+  const activeAds = currentAds.filter(({ ad }) => isAdAlive(ad, plots));
+  const removedAds = currentAds.filter(({ ad }) => !isAdAlive(ad, plots));
   const plannedAds = BOARD_LIST.flatMap((board) => {
     const ad = boards?.[board.id]?.next;
     return ad && ad.plotId === plotId ? [{ board, ad }] : [];
@@ -340,7 +343,7 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
               )}
               {forecast.clients.lost > 0 && (
                 <p className="biz-forecast__warning">
-                  {lostGuestsWarning(forecast.clients.lost, business.employee)}
+                  {lostGuestsWarning(forecast.clients.lost, business.employee, business.level)}
                 </p>
               )}
               {!business.open ? (
@@ -718,8 +721,14 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
           </div>
           <p className="muted">
             Сейчас:{' '}
-            {activeAds.length > 0
-              ? activeAds.map(({ board, ad }) => adLabel(board, ad)).join(' · ')
+            {activeAds.length > 0 || removedAds.length > 0
+              ? [
+                  ...activeAds.map(({ board, ad }) => adLabel(board, ad)),
+                  ...removedAds.map(
+                    ({ board, ad }) =>
+                      `«${ad.name}» на доске «${boardShortName(board)}» — плакат снят (бизнес закрыт)`,
+                  ),
+                ].join(' · ')
               : 'плакатов нет'}
           </p>
           <p className="muted">

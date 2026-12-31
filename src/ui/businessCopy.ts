@@ -126,15 +126,24 @@ export function lastMonthSummary(business: BusinessState): string {
 }
 
 /** «Не обслужено 2 гостя: мест не хватило — повысьте уровень или наймите сотрудника.» */
-export function lostGuestsWarning(lost: number, hasEmployee = false): string {
-  return `Не обслужено ${guestsLabel(lost)}: мест не хватило — ${
-    hasEmployee ? 'повысьте уровень бизнеса.' : 'повысьте уровень или наймите сотрудника.'
-  }`;
+export function lostGuestsWarning(
+  lost: number,
+  hasEmployee = false,
+  level: 1 | 2 | 3 = 1,
+): string {
+  const advice = !hasEmployee
+    ? level < 3
+      ? 'повысьте уровень или наймите сотрудника.'
+      : 'наймите сотрудника.'
+    : level < 3
+      ? 'повысьте уровень бизнеса.'
+      : `это максимальная вместимость (${capacityFor(level, hasEmployee)}); мест больше не будет.`;
+  return `Не обслужено ${guestsLabel(lost)}: мест не хватило — ${advice}`;
 }
 
-/** «Реклама, низкая цена и репутация: плюс 2 гостя.» — вклад рекламы, цены и репутации. */
+/** «Реклама, цена и настроение деревни: плюс 2 гостя.» — добавочные гости сверх raw. */
 export function extraGuestsNote(extra: number): string {
-  return `Реклама, низкая цена и репутация: плюс ${guestsLabel(extra)}.`;
+  return `Реклама, цена и настроение деревни: плюс ${guestsLabel(extra)}.`;
 }
 
 export function lowNeedsWarning(hunger: number, energy: number): string | null {

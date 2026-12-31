@@ -210,38 +210,54 @@ test.describe('release 1.2 — Живой бизнес', () => {
       };
     });
     expect(setup.positions.length).toBeGreaterThan(0);
-    const accepted = setup.positions.filter(
-      (resident) => inviteRoll(setup.cycle, resident.id, 'p30'),
-    );
-    expect(accepted.length).toBeGreaterThan(0);
+    const acceptedIds = setup.positions
+      .map((resident) => resident.id)
+      .filter((id) => inviteRoll(setup.cycle, id, 'p30'));
+    expect(acceptedIds.length).toBeGreaterThan(0);
 
     let chosen: { id: string; x: number; z: number } | null = null;
-    for (const candidate of [...accepted, ...setup.positions]) {
-      await page.evaluate(
-        ({ x, z }) => window.__VALLEY_SCENE__!.teleport(x, z + 0.2),
-        candidate,
-      );
-      const ok = await page
-        .waitForFunction(
-          (id) => {
-            const nearby = window.__VALLEY_GAME__!.getState().nearby;
-            return (
-              nearby?.kind === 'ambientNpc' &&
-              nearby.npcId === id &&
-              String(nearby.label).includes('пригласить')
-            );
-          },
-          candidate.id,
-          { timeout: 900 },
-        )
-        .then(() => true)
-        .catch(() => false);
-      if (ok) {
-        chosen = candidate;
-        break;
+    for (let attempt = 0; attempt < 3 && !chosen; attempt += 1) {
+      for (const id of acceptedIds) {
+        // Пока подходили к предыдущим кандидатам, житель мог уйти или
+        // зайти внутрь — перед телепортом читаем его позицию заново.
+        const fresh = await page.evaluate((npcId) => {
+          return (
+            window.__VALLEY_SCENE__!.getLifeStats().residentPositions.find(
+              (position) => position.id === npcId,
+            ) ?? null
+          );
+        }, id);
+        if (!fresh) continue;
+        await page.evaluate(
+          ({ x, z }) => window.__VALLEY_SCENE__!.teleport(x, z + 0.2),
+          fresh,
+        );
+        const ok = await page
+          .waitForFunction(
+            (npcId) => {
+              const nearby = window.__VALLEY_GAME__!.getState().nearby;
+              return (
+                nearby?.kind === 'ambientNpc' &&
+                nearby.npcId === npcId &&
+                String(nearby.label).includes('пригласить')
+              );
+            },
+            id,
+            { timeout: 900 },
+          )
+          .then(() => true)
+          .catch(() => false);
+        if (ok) {
+          chosen = fresh;
+          break;
+        }
       }
     }
-    if (!chosen) throw new Error('Не удалось подойти к жителю для приглашения');
+    if (!chosen) {
+      throw new Error(
+        `Не удалось подойти к жителю с inviteRoll === true для приглашения (кандидаты: ${acceptedIds.join(', ')})`,
+      );
+    }
 
     const npc = inviteNpcById(chosen.id)!;
     const hint = page.locator('.interaction-hint');
@@ -278,6 +294,7 @@ test.describe('release 1.2 — Живой бизнес', () => {
         invitedVisits: business.invitedVisits as number,
         invitedNames: business.invitedNames as string[],
         trip: state.inviteTrip as { npcId: string; plotId: string } | null,
+        result: state.inviteResult as { accepted: boolean; counted: boolean } | null,
       };
     });
     expect(afterInvite.overlay).toBe('invite');
@@ -285,6 +302,7 @@ test.describe('release 1.2 — Живой бизнес', () => {
     expect(afterInvite.invites.npcIds).toContain(chosen.id);
     expect(afterInvite.invitedVisits).toBe(1);
     expect(afterInvite.invitedNames).toEqual([npc.name]);
+    expect(afterInvite.result).toMatchObject({ accepted: true, counted: true });
     expect(afterInvite.trip).toMatchObject({ npcId: chosen.id, plotId: 'p30' });
 
     await panel.getByRole('button', { name: 'Готово' }).click();
