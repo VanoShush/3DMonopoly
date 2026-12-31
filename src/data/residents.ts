@@ -1,5 +1,5 @@
 import { AMBIENT_NPCS } from './ambientNpcs';
-import { SQUARE_RESIDENT_ROUTE } from './villageLayout';
+import { SQUARE_RESIDENT_ROUTE, localToWorld } from './villageLayout';
 import type { BoardId, DistrictId } from './types';
 
 export interface Point2 {
@@ -97,9 +97,9 @@ export const DISTRICT_DEFS: Record<DistrictId, DistrictDef> = {
     wander: toPoints(SQUARE_ROUTE_POINTS),
     residentIds: [],
     houses: [
-      { x: -28, z: -55, yaw: Math.PI / 2, variant: 0 },
-      { x: 29, z: -61, yaw: -Math.PI / 2, variant: 1 },
-      { x: 29, z: -47, yaw: -Math.PI / 2, variant: 2 },
+      { x: 26, z: -94, yaw: -1.2, variant: 0 },
+      { x: 26, z: -84, yaw: -1.45, variant: 1 },
+      { x: 40, z: -18, yaw: -1.57, variant: 2 },
     ],
     boardApproach: { x: 9.2, z: -70.8 },
   },
@@ -111,10 +111,10 @@ export const DISTRICT_DEFS: Record<DistrictId, DistrictDef> = {
     wander: toPoints(WEST_ROUTE_POINTS),
     residentIds: [],
     houses: [
-      { x: -31, z: -27, yaw: Math.PI / 2, variant: 0 },
-      { x: -31.5, z: -15, yaw: Math.PI / 2, variant: 1 },
+      { x: -11.7, z: -15.31, yaw: -1.43, variant: 0 },
+      { x: -24.44, z: 33.31, yaw: 1.71, variant: 1 },
     ],
-    boardApproach: { x: -20.5, z: -37.5 },
+    boardApproach: { x: -21.13, z: -64 },
   },
   river: {
     id: 'river',
@@ -124,11 +124,11 @@ export const DISTRICT_DEFS: Record<DistrictId, DistrictDef> = {
     wander: toPoints(RIVER_ROUTE_POINTS),
     residentIds: [],
     houses: [
-      { x: 118.5, z: -34, yaw: -Math.PI / 2, variant: 0 },
-      { x: 118.5, z: -52, yaw: -Math.PI / 2, variant: 1 },
-      { x: 117.5, z: -16, yaw: -Math.PI / 2, variant: 2 },
+      { x: 117.1, z: 11.85, yaw: 5.11, variant: 0 },
+      { x: 116.3, z: 1.02, yaw: -1.68, variant: 1 },
+      { x: 117.25, z: -10, yaw: -1.57, variant: 2 },
     ],
-    boardApproach: { x: 104.5, z: -16 },
+    boardApproach: { x: 105, z: 16 },
   },
 };
 
@@ -160,12 +160,18 @@ export const RESIDENTS: ResidentDef[] = [];
     const def = DISTRICT_DEFS[district];
     for (const name of DISTRICT_NAMES[district]) {
       const house = def.houses[index % def.houses.length];
+      // Точка перед фасадом домика (локальная +Z) с учётом поворота yaw.
+      const home = localToWorld(
+        { x: house.x, z: house.z, rotation: house.yaw },
+        ((index % 3) - 1) * 1.6,
+        3.4 + (index % 2) * 0.7,
+      );
       RESIDENTS.push({
         id: `res-${index}`,
         name,
         district,
         look: lookFor(index),
-        home: { x: house.x + ((index % 3) - 1) * 1.6, z: house.z + 3.2 + (index % 2) * 1.2 },
+        home,
         wander: def.wander.map((point) => ({ ...point })),
         speed: 1.05 + ((index * 7) % 5) * 0.09,
       });

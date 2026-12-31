@@ -12,8 +12,9 @@ export interface BoardDef {
   radius: number;
 }
 
-// Координаты — стартовые кандидаты; Task 10 проверяет зазоры и при необходимости
-// заменяет их (тест villageLayout12 + скрипт подбора).
+// Координаты подобраны детерминированным поиском вдоль улиц районов и
+// проверяются тестом tests/villageLayout12.test.ts (зазоры до дорог, участков,
+// зданий, декора, NPC и других объектов).
 export const BOARD_DEFS: Record<BoardId, BoardDef> = {
   square: {
     id: 'square',
@@ -33,9 +34,9 @@ export const BOARD_DEFS: Record<BoardId, BoardDef> = {
     price: 100,
     bonus: 0.2,
     blurb: 'Жители западной улицы читают её по пути домой.',
-    x: -18.5,
-    z: -39,
-    yaw: Math.PI,
+    x: -28.04,
+    z: -66.16,
+    yaw: 1.27,
     radius: 3.6,
   },
   river: {
@@ -44,9 +45,9 @@ export const BOARD_DEFS: Record<BoardId, BoardDef> = {
     price: 100,
     bonus: 0.2,
     blurb: 'Жители речной улицы заглядывают к ней на прогулке.',
-    x: 101.5,
-    z: -16,
-    yaw: Math.PI / 2,
+    x: 110.18,
+    z: 16.86,
+    yaw: -1.74,
     radius: 3.6,
   },
 };

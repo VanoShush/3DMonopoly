@@ -960,7 +960,7 @@ function well(): { group: Group; collider: Collider } {
   return { group, collider: boxCollider(x, z, WELL_COLLIDER, WELL_COLLIDER) };
 }
 
-function noticeBoard(): { group: Group; collider: Collider } {
+export function createNoticeBoardModel(): { group: Group; collider: Collider } {
   const group = new Group();
   const { x, z, rotation } = NOTICE_BOARD;
   group.position.set(x, terrainHeightAt(x, z), z);
@@ -1023,7 +1023,7 @@ export function createVillage(assets?: WorldAssetLibrary): WorldPart {
   group.add(wellPart.group);
   colliders.push(wellPart.collider);
 
-  const boardPart = noticeBoard();
+  const boardPart = createNoticeBoardModel();
   group.add(boardPart.group);
   colliders.push(boardPart.collider);
 
