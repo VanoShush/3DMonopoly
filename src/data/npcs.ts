@@ -60,4 +60,15 @@ export const NPCS: NpcDef[] = [
     shirt: 0x3f5f79,
     hair: 0x3b2a20,
   },
+  {
+    id: 'promoter_chief',
+    name: 'Гоша',
+    role: 'Главный промоутер',
+    character: 'male',
+    x: ANCHORS.promoter_chief.x,
+    z: ANCHORS.promoter_chief.z,
+    yaw: ANCHORS.promoter_chief.yaw,
+    shirt: 0x3d8b8a,
+    hair: 0x3a2a20,
+  },
 ];

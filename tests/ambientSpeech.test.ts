@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AMBIENT_NPCS } from '../src/data/ambientNpcs';
 import { useGame } from '../src/store/gameStore';
+import { makeBusiness, makeOwnedPlot } from './fixtures';
 
 const klava = AMBIENT_NPCS.find((npc) => npc.id === 'klava')!;
 const egor = AMBIENT_NPCS.find((npc) => npc.id === 'egor')!;
@@ -40,6 +41,11 @@ function reset() {
     summary: null,
     summaryFinal: false,
     toasts: [],
+    plots: {},
+    inviteNpcId: null,
+    inviteResult: null,
+    activeBoardId: null,
+    inviteTrip: null,
     player: {
       ...state.player,
       cash: 1500,
@@ -47,6 +53,7 @@ function reset() {
       questStage: 0,
       tutorialStep: 0,
       questFlags: {},
+      invites: { cycle: -1, npcIds: [] },
     },
   });
 }
@@ -153,5 +160,77 @@ describe('реплики именных NPC в сторе', () => {
     expect(record.snapshot).not.toHaveProperty('ambientSpeech');
     expect(JSON.stringify(record.snapshot)).not.toContain('ambientSpeech');
     expect(JSON.stringify(record.snapshot)).not.toContain(klava.lines[0]);
+  });
+});
+
+describe('именной NPC при открытом бизнесе', () => {
+  beforeEach(() => {
+    installStorage();
+    reset();
+  });
+
+  afterEach(() => {
+    restoreStorage();
+  });
+
+  it('при открытом бизнесе E открывает диалог с выбором действий', () => {
+    useGame.setState({
+      plots: { p30: makeOwnedPlot('p30', makeBusiness('cafe')) },
+      overlay: null, dialogue: null, ambientSpeech: null, nearby: null, toasts: [],
+    });
+    useGame.getState().setNearby({ kind: 'ambientNpc', npcId: 'klava', label: 'Клава · поговорить' });
+    useGame.getState().interact();
+    const state = useGame.getState();
+    expect(state.overlay).toBe('dialogue');
+    expect(state.dialogue?.npcId).toBe('klava');
+    expect(state.dialogue?.choices?.map((c) => c.id)).toEqual(['npc:invite', 'npc:talk', 'npc:leave']);
+    expect(state.ambientSpeech).toBeNull();
+
+    useGame.getState().chooseDialogue('npc:talk');
+    expect(useGame.getState().overlay).toBeNull();
+    expect(useGame.getState().ambientSpeech?.npcId).toBe('klava');
+
+    // повторный E → «Пригласить в бизнес» открывает панель invite
+    useGame.setState({ ambientSpeech: null });
+    useGame.getState().interact();
+    useGame.getState().chooseDialogue('npc:invite');
+    expect(useGame.getState().overlay).toBe('invite');
+    expect(useGame.getState().inviteNpcId).toBe('klava');
+  });
+
+  it('Гоша открывает диалог-объяснение и отвечает на вопросы', () => {
+    useGame.getState().setNearby({ kind: 'promoterChief', label: 'Гоша · о промоутерах' });
+    useGame.getState().interact();
+    expect(useGame.getState().overlay).toBe('dialogue');
+    expect(useGame.getState().dialogue?.speaker).toBe('Гоша');
+    useGame.getState().chooseDialogue('chief:pay');
+    expect(useGame.getState().dialogue?.lines[0]).toContain('150');
+    useGame.getState().chooseDialogue('chief:menu');
+    expect(useGame.getState().dialogue?.choices?.some((c) => c.id === 'chief:about')).toBe(true);
+    useGame.getState().chooseDialogue('chief:bye');
+    expect(useGame.getState().overlay).toBeNull();
+  });
+
+  it('фоновый житель открывает панель приглашения без диалога и реплики', () => {
+    useGame.setState({
+      plots: { p30: makeOwnedPlot('p30', makeBusiness('cafe')) },
+      overlay: null, dialogue: null, ambientSpeech: null, nearby: null, toasts: [],
+    });
+    useGame.getState().setNearby({ kind: 'ambientNpc', npcId: 'res-0', label: 'Аня · пригласить' });
+    useGame.getState().interact();
+    const state = useGame.getState();
+    expect(state.overlay).toBe('invite');
+    expect(state.inviteNpcId).toBe('res-0');
+    expect(state.dialogue).toBeNull();
+    expect(state.ambientSpeech).toBeNull();
+  });
+
+  it('житель не открывает приглашение, если он неизвестен', () => {
+    useGame.getState().setNearby({ kind: 'ambientNpc', npcId: 'nobody', label: 'Кто-то · пригласить' });
+    useGame.getState().interact();
+    const state = useGame.getState();
+    expect(state.overlay).toBeNull();
+    expect(state.dialogue).toBeNull();
+    expect(state.ambientSpeech).toBeNull();
   });
 });

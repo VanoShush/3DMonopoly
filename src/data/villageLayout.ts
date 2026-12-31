@@ -436,4 +436,5 @@ export const STORY_NPC_ANCHORS = {
   marina: { x: 8.0, z: -80.0, yaw: Math.PI },
   cafe_clerk: { ...buildingWorldPoint(BUILDINGS['npc-cafe'], 1.55, 4.8), yaw: -Math.PI / 4 },
   hotel_clerk: { ...buildingWorldPoint(BUILDINGS['npc-hotel'], -3.3, 6.2), yaw: 0.35 },
+  promoter_chief: { x: 5.6, z: -70.5, yaw: -2.2 },
 } as const;

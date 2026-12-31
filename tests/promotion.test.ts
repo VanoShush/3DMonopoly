@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AMBIENT_NPCS } from '../src/data/ambientNpcs';
 import { emptyBoards } from '../src/data/boards';
 import { INVITE_NPCS, RESIDENTS } from '../src/data/residents';
 import type { GameSnapshot } from '../src/data/types';
@@ -468,5 +469,180 @@ describe('промоутер, приглашения и доски в сторе
     expect(state.inviteResult).toBeNull();
     expect(state.activeBoardId).toBeNull();
     expect(state.inviteTrip).toBeNull();
+  });
+});
+
+describe('диалоги и взаимодействия 1.2', () => {
+  beforeEach(() => { installStorage(); resetGame(); });
+  afterEach(() => { restoreStorage(); });
+
+  it('именной NPC при открытом бизнесе: подсказка приглашения, «Уйти» и «Просто поговорить»', () => {
+    const klava = AMBIENT_NPCS.find((npc) => npc.id === 'klava')!;
+    useGame.getState().setNearby({ kind: 'ambientNpc', npcId: 'klava', label: 'Клава · поговорить' });
+    useGame.getState().interact();
+    let state = useGame.getState();
+    expect(state.overlay).toBe('dialogue');
+    expect(state.dialogue?.npcId).toBe('klava');
+    expect(state.dialogue?.speaker).toBe('Клава');
+    expect(state.dialogue?.lines).toEqual([klava.lines[0]]);
+    const invite = state.dialogue?.choices?.find((c) => c.id === 'npc:invite');
+    expect(invite).toMatchObject({
+      disabled: false,
+      hint: 'Осталось приглашений: 5 из 5',
+    });
+    expect(state.ambientSpeech).toBeNull();
+
+    useGame.getState().chooseDialogue('npc:leave');
+    state = useGame.getState();
+    expect(state.overlay).toBeNull();
+    expect(state.dialogue).toBeNull();
+    expect(state.nearby).toBeNull();
+
+    useGame.getState().setNearby({ kind: 'ambientNpc', npcId: 'klava', label: 'Клава · поговорить' });
+    useGame.getState().interact();
+    useGame.getState().chooseDialogue('npc:talk');
+    state = useGame.getState();
+    expect(state.overlay).toBeNull();
+    expect(state.dialogue).toBeNull();
+    expect(state.ambientSpeech).toEqual({
+      npcId: 'klava',
+      speaker: 'Клава',
+      text: klava.lines[0],
+      lineIndex: 0,
+    });
+  });
+
+  it('уже приглашённый житель и исчерпанный лимит блокируют кнопку приглашения с причиной', () => {
+    useGame.setState({
+      player: makeTestPlayer({ cash: 2000, ap: 2, invites: { cycle: 4, npcIds: ['klava'] } }),
+    });
+    useGame.getState().setNearby({ kind: 'ambientNpc', npcId: 'klava', label: 'Клава · поговорить' });
+    useGame.getState().interact();
+    let invite = useGame.getState().dialogue?.choices?.find((c) => c.id === 'npc:invite');
+    expect(invite?.disabled).toBe(true);
+    expect(invite?.hint).toBe('Этот житель уже приглашён в этом месяце.');
+    useGame.getState().chooseDialogue('npc:leave');
+
+    useGame.setState({
+      player: makeTestPlayer({
+        cash: 2000,
+        ap: 2,
+        invites: { cycle: 4, npcIds: ['res-0', 'res-1', 'res-2', 'res-3', 'res-4'] },
+      }),
+    });
+    useGame.getState().setNearby({ kind: 'ambientNpc', npcId: 'klava', label: 'Клава · поговорить' });
+    useGame.getState().interact();
+    invite = useGame.getState().dialogue?.choices?.find((c) => c.id === 'npc:invite');
+    expect(invite?.disabled).toBe(true);
+    expect(invite?.hint).toBe('Лимит 5 приглашений в этом месяце исчерпан.');
+  });
+
+  it('завершение квеста-путешествия через именного NPC при открытом бизнесе', () => {
+    const semyon = AMBIENT_NPCS.find((npc) => npc.id === 'semyon')!;
+    useGame.setState({
+      player: makeTestPlayer({
+        cash: 2000,
+        ap: 2,
+        questStage: 5,
+        tutorialStep: 7,
+        invites: { cycle: 4, npcIds: [] },
+      }),
+    });
+    useGame.getState().setNearby({
+      kind: 'ambientNpc',
+      npcId: 'semyon',
+      label: 'Семён · рассказать о заведении',
+    });
+    useGame.getState().interact();
+    const state = useGame.getState();
+    expect(state.overlay).toBe('dialogue');
+    expect(state.dialogue?.npcId).toBe('semyon');
+    expect(state.dialogue?.lines[0]).toContain('причалу');
+    expect(state.dialogue?.choices?.map((c) => c.id)).toEqual(['npc:invite', 'npc:talk', 'npc:leave']);
+    expect(state.player.questStage).toBe(6);
+    expect(state.player.questFlags.fisherman).toBe('done');
+    expect(state.player.cash).toBe(2400);
+    expect(state.ambientSpeech).toBeNull();
+    expect(state.toasts.at(-1)?.tone).toBe('quest');
+    expect(storedSnapshot().player.questStage).toBe(6);
+
+    useGame.getState().chooseDialogue('npc:talk');
+    const after = useGame.getState();
+    expect(after.overlay).toBeNull();
+    expect(after.ambientSpeech).toEqual({
+      npcId: 'semyon',
+      speaker: 'Семён',
+      text: semyon.lines[0],
+      lineIndex: 0,
+    });
+  });
+
+  it('завершение квеста через именного NPC без открытого бизнеса сохраняет поведение 1.1', () => {
+    useGame.setState({
+      plots: { p30: makeOwnedPlot('p30', makeBusiness('cafe', { open: false })) },
+      player: makeTestPlayer({
+        cash: 2000,
+        ap: 2,
+        questStage: 5,
+        tutorialStep: 7,
+        invites: { cycle: 4, npcIds: [] },
+      }),
+    });
+    useGame.getState().setNearby({
+      kind: 'ambientNpc',
+      npcId: 'semyon',
+      label: 'Семён · рассказать о заведении',
+    });
+    useGame.getState().interact();
+    const state = useGame.getState();
+    expect(state.overlay).toBeNull();
+    expect(state.dialogue).toBeNull();
+    expect(state.ambientSpeech?.npcId).toBe('semyon');
+    expect(state.ambientSpeech?.text).toContain('причалу');
+    expect(state.player.questStage).toBe(6);
+    expect(state.player.cash).toBe(2400);
+    expect(state.toasts.at(-1)?.tone).toBe('quest');
+    expect(storedSnapshot().player.questStage).toBe(6);
+  });
+
+  it('доска объявлений открывает панель рекламы, Гоша — диалог', () => {
+    useGame.getState().setNearby({
+      kind: 'board',
+      boardId: 'square',
+      label: 'Доска на площади · реклама',
+    });
+    useGame.getState().interact();
+    let state = useGame.getState();
+    expect(state.overlay).toBe('board');
+    expect(state.activeBoardId).toBe('square');
+    expect(state.dialogue).toBeNull();
+    useGame.getState().closeOverlay();
+    expect(useGame.getState().overlay).toBeNull();
+
+    useGame.getState().setNearby({ kind: 'promoterChief', label: 'Гоша · о промоутерах' });
+    useGame.getState().interact();
+    state = useGame.getState();
+    expect(state.overlay).toBe('dialogue');
+    expect(state.dialogue?.speaker).toBe('Гоша');
+    expect(state.dialogue?.choices?.map((c) => c.id)).toEqual([
+      'chief:about',
+      'chief:pay',
+      'chief:invite',
+      'chief:ads',
+      'chief:bye',
+    ]);
+    expect(state.ambientSpeech).toBeNull();
+  });
+
+  it('board без boardId и promoterChief при открытом оверлее игнорируются', () => {
+    useGame.getState().setNearby({ kind: 'board', label: 'Доска' });
+    useGame.getState().interact();
+    expect(useGame.getState().overlay).toBeNull();
+
+    useGame.setState({ overlay: 'plot' });
+    useGame.getState().setNearby({ kind: 'promoterChief', label: 'Гоша · о промоутерах' });
+    useGame.getState().interact();
+    expect(useGame.getState().overlay).toBe('plot');
+    expect(useGame.getState().dialogue).toBeNull();
   });
 });

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AMBIENT_NPCS } from '../src/data/ambientNpcs';
+import { BOARD_LIST } from '../src/data/boards';
 import { NPCS } from '../src/data/npcs';
 import { PLOT_DEFS, SQUARE, SPAWN_POSITION } from '../src/data/plots';
 import { QUEST_LANDMARKS } from '../src/data/questTargets';
 import type { PlotState } from '../src/data/types';
 import { BRIDGE } from '../src/data/world';
 import { computeNearby, sameNearby } from '../src/systems/interaction';
+import { makeBusiness, makeOwnedPlot } from './fixtures';
 
 function emptyPlots(): Record<string, PlotState> {
   const plots: Record<string, PlotState> = {};
@@ -94,5 +96,87 @@ describe('цели квестов-путешествий', () => {
     const mill = { kind: 'landmark' as const, landmarkId: 'mill', label: bridge.label };
     expect(sameNearby(bridge, { ...bridge })).toBe(true);
     expect(sameNearby(bridge, mill)).toBe(false);
+  });
+});
+
+describe('доски, Гоша и фоновые жители в computeNearby', () => {
+  it('доски объявлений и Гоша появляются в ближайших объектах', () => {
+    const board = BOARD_LIST[0];
+    const nearBoard = computeNearby({
+      x: board.x + 0.5, z: board.z, plots: {}, questStage: 0, workshopChoice: undefined,
+    });
+    expect(nearBoard).toMatchObject({
+      kind: 'board',
+      boardId: board.id,
+      label: `${board.name} · реклама`,
+    });
+    const gosha = NPCS.find((npc) => npc.id === 'promoter_chief')!;
+    expect(gosha).toMatchObject({ id: 'promoter_chief', name: 'Гоша', role: 'Главный промоутер' });
+    const nearGosha = computeNearby({
+      x: gosha.x + 0.5, z: gosha.z, plots: {}, questStage: 0, workshopChoice: undefined,
+    });
+    expect(nearGosha).toMatchObject({ kind: 'promoterChief', label: 'Гоша · о промоутерах' });
+  });
+
+  it('фоновые жители интерактивны только при открытом бизнесе', () => {
+    const residents = [{ id: 'res-0', x: 100, z: 100 }];
+    const without = computeNearby({ x: 100.2, z: 100, plots: {}, questStage: 0, workshopChoice: undefined, playerId: 'player', residents });
+    expect(without).toBeNull();
+    const withBusiness = computeNearby({
+      x: 100.2, z: 100,
+      plots: { p30: makeOwnedPlot('p30', makeBusiness('cafe')) },
+      questStage: 0, workshopChoice: undefined, playerId: 'player', residents,
+    });
+    expect(withBusiness).toMatchObject({ kind: 'ambientNpc', npcId: 'res-0', label: 'Аня · пригласить' });
+  });
+
+  it('фоновые жители недоступны без playerId, для чужого или закрытого бизнеса', () => {
+    const residents = [{ id: 'res-0', x: 100, z: 100 }];
+    const open = { p30: makeOwnedPlot('p30', makeBusiness('cafe')) };
+    expect(
+      computeNearby({ x: 100.2, z: 100, plots: open, questStage: 0, workshopChoice: undefined, residents }),
+    ).toBeNull();
+    expect(
+      computeNearby({ x: 100.2, z: 100, plots: open, questStage: 0, workshopChoice: undefined, playerId: 'other', residents }),
+    ).toBeNull();
+    expect(
+      computeNearby({
+        x: 100.2, z: 100,
+        plots: { p30: makeOwnedPlot('p30', makeBusiness('cafe', { open: false })) },
+        questStage: 0, workshopChoice: undefined, playerId: 'player', residents,
+      }),
+    ).toBeNull();
+    expect(
+      computeNearby({
+        x: 100.2, z: 100,
+        plots: { p30: makeOwnedPlot('p30', makeBusiness('cafe', { constructionEndsCycle: 5 })) },
+        questStage: 0, workshopChoice: undefined, playerId: 'player', residents,
+      }),
+    ).toBeNull();
+  });
+
+  it('фоновые жители: именные NPC и неизвестные id пропускаются', () => {
+    const plots = { p30: makeOwnedPlot('p30', makeBusiness('cafe')) };
+    expect(
+      computeNearby({
+        x: 100.2, z: 100,
+        plots, questStage: 0, workshopChoice: undefined, playerId: 'player',
+        residents: [{ id: 'klava', x: 100, z: 100 }, { id: 'unknown', x: 100, z: 100 }],
+      }),
+    ).toBeNull();
+    expect(
+      computeNearby({
+        x: 100.2, z: 100,
+        plots, questStage: 0, workshopChoice: undefined, playerId: 'player',
+        residents: [{ id: 'res-1', x: 100, z: 100 }],
+      }),
+    ).toMatchObject({ kind: 'ambientNpc', npcId: 'res-1', label: 'Даша · пригласить' });
+  });
+
+  it('sameNearby учитывает boardId', () => {
+    const square = { kind: 'board' as const, boardId: 'square' as const, label: 'Доска на площади · реклама' };
+    const west = { kind: 'board' as const, boardId: 'west' as const, label: square.label };
+    expect(sameNearby(square, { ...square })).toBe(true);
+    expect(sameNearby(square, west)).toBe(false);
   });
 });

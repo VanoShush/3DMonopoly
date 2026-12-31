@@ -6,6 +6,7 @@ import {
   CLINIC_PRICE,
   CYCLE_SECONDS,
   DURATION_OPTIONS,
+  INVITE_LIMIT_PER_CYCLE,
   NPC_HOTEL_PRICE,
   NPC_MEAL_HUNGER,
   NPC_MEAL_PRICE,
@@ -43,6 +44,7 @@ import {
   SPAWN_POSITION,
   WORKSHOP_POSITION,
 } from '../data/plots';
+import { chiefPromoterDialogue } from '../data/promoterTalk';
 import { WATER_LEVEL, WORLD_BOUNDS } from '../data/world';
 import { isDeepWaterAt, terrainHeightAt } from '../game/world/heightfield';
 import {
@@ -131,7 +133,10 @@ import {
 import { inviteRoll } from '../systems/demand';
 import {
   inviteBlockCopy,
+  inviteBlockReason,
   inviteBusinessCheck,
+  invitesLeft,
+  openBusinessesOf,
   recordInvite,
 } from '../systems/invites';
 import {
@@ -1148,7 +1153,60 @@ export const useGame = create<GameStore>((set, get) => {
       const nearby = state.nearby;
       if (!nearby) return;
       if (nearby.kind === 'ambientNpc') {
-        if (nearby.npcId) get().talkToAmbientNpc(nearby.npcId);
+        const npcId = nearby.npcId;
+        if (!npcId) return;
+        const info = inviteNpcById(npcId);
+        const named = AMBIENT_NPC_BY_ID.get(npcId);
+        if (!info) return;
+        if (info.kind === 'resident') {
+          get().openInvite(npcId);
+          return;
+        }
+        if (!named) return;
+        const opens = openBusinessesOf(state.plots, state.player.id);
+        if (opens.length === 0) {
+          get().talkToAmbientNpc(npcId);
+          return;
+        }
+        let player = state.player;
+        let lineText = named.lines[0];
+        let questDone = false;
+        const active = activeQuest(player.questStage);
+        const target = questTarget(active?.id);
+        if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
+          const completion = NPC_QUEST_COMPLETIONS[active.id]?.(player);
+          if (completion?.ok) {
+            player = withTutorial(completion.player);
+            lineText = NPC_QUEST_LINES[npcId] ?? completion.message;
+            questDone = true;
+          }
+        }
+        const check = inviteBlockReason(player, state.cycle, npcId, state.plots, player.id);
+        const dialogue: DialogueState = {
+          speaker: named.name,
+          npcId,
+          lines: [lineText],
+          lineIndex: 0,
+          choices: [
+            {
+              id: 'npc:invite',
+              label: 'Пригласить в бизнес',
+              hint: check.ok
+                ? `Осталось приглашений: ${invitesLeft(player, state.cycle)} из ${INVITE_LIMIT_PER_CYCLE}`
+                : inviteBlockCopy(check.reason ?? 'no-business'),
+              disabled: !check.ok,
+            },
+            { id: 'npc:talk', label: 'Просто поговорить' },
+            { id: 'npc:leave', label: 'Уйти' },
+          ],
+        };
+        sfx('click');
+        set({ player, overlay: 'dialogue', dialogue, ambientSpeech: null });
+        if (questDone) {
+          notify(lineText, 'quest');
+          sfx('quest');
+          persist();
+        }
         return;
       }
 
@@ -1180,6 +1238,20 @@ export const useGame = create<GameStore>((set, get) => {
         notify(completion.message, 'quest');
         sfx('quest');
         persist();
+        return;
+      }
+
+      if (nearby.kind === 'board' && nearby.boardId) {
+        get().openBoard(nearby.boardId);
+        return;
+      }
+      if (nearby.kind === 'promoterChief') {
+        sfx('click');
+        set({
+          overlay: 'dialogue',
+          dialogue: chiefPromoterDialogue(),
+          ambientSpeech: null,
+        });
         return;
       }
 
@@ -1413,6 +1485,32 @@ export const useGame = create<GameStore>((set, get) => {
       const state = get();
       const dialogue = state.dialogue;
       if (!dialogue) return;
+
+      if (choiceId.startsWith('chief:')) {
+        const topic = choiceId.slice('chief:'.length);
+        if (topic === 'bye') {
+          set({ overlay: null, dialogue: null, nearby: null });
+          return;
+        }
+        set({ dialogue: chiefPromoterDialogue(topic === 'menu' ? undefined : topic) });
+        return;
+      }
+      if (choiceId === 'npc:invite' || choiceId === 'npc:talk' || choiceId === 'npc:leave') {
+        const npcId = dialogue.npcId;
+        if (!npcId) return;
+        if (choiceId === 'npc:leave') {
+          set({ overlay: null, dialogue: null, nearby: null });
+          return;
+        }
+        if (choiceId === 'npc:talk') {
+          set({ overlay: null, dialogue: null, ambientSpeech: null });
+          get().talkToAmbientNpc(npcId);
+          return;
+        }
+        set({ overlay: null, dialogue: null });
+        get().openInvite(npcId);
+        return;
+      }
 
       if (choiceId === 'quest1') {
         const result = talkToNikita(state.player);
