@@ -43,6 +43,7 @@ import { createPostFX, type PostFX } from './scene/postprocessing';
 import { ParticleEffects } from './scene/particles';
 import { createPaths } from './scene/paths';
 import { createPuddles, type Puddles } from './scene/puddles';
+import { Promoters } from './scene/promoters';
 import { qualityPreset } from './scene/quality';
 import { createRoads } from './scene/roads';
 import { PlotSigns } from './scene/signs';
@@ -125,6 +126,7 @@ export class Game {
   private readonly signs = new PlotSigns();
   private readonly boardsView = new BoardsView();
   private readonly villageLife = new VillageLife();
+  private readonly promoters = new Promoters();
   private readonly houses = createDistrictHouses();
   private readonly contactShadows: ContactShadows;
   private readonly playerRig: CharacterRig;
@@ -210,6 +212,7 @@ export class Game {
     this.scene.add(this.ambientLife.group);
     this.scene.add(this.ambientNpcs.group);
     this.scene.add(this.villageLife.group);
+    this.scene.add(this.promoters.group);
     this.scene.add(this.buildings.root);
     this.scene.add(this.signs.group);
     this.scene.add(this.houses.group);
@@ -464,13 +467,13 @@ export class Game {
   private getLifeStats(): {
     residentPositions: Array<{ id: string; x: number; z: number }>;
     boards: ReturnType<BoardsView['getStats']>;
-    promoters: { visible: number; total: number; pitching: number; walking: number };
+    promoters: ReturnType<Promoters['getStats']>;
   } & VillageLifeStats {
     return {
       ...this.villageLife.getStats(),
       residentPositions: this.villageLife.getResidentPositions(),
       boards: this.boardsView.getStats(),
-      promoters: { visible: 0, total: 0, pitching: 0, walking: 0 },
+      promoters: this.promoters.getStats(),
     };
   }
 
@@ -568,6 +571,7 @@ export class Game {
     const afterActive =
       after.screen === 'game' && after.overlay === null && after.cutscene === null;
     this.villageLife.update(dt, afterActive, after);
+    this.promoters.update(dt, afterActive, after, this.villageLife);
     this.effects.setViewport(this.renderer.domElement.height, this.camera.fov);
     this.effects.update(dt, this.elapsed);
     this.contactShadows.update();
@@ -835,6 +839,7 @@ export class Game {
     this.signs.dispose();
     this.boardsView.dispose();
     this.villageLife.dispose();
+    this.promoters.dispose();
     this.lamps.dispose();
     this.torch.dispose();
     this.cutsceneDirector.dispose();
