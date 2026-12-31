@@ -148,7 +148,7 @@ describe('VillageLife: жители, прогулки и состояние', ()
     state.cycleTime = entering.due - 0.3;
     life.update(0.1, true, state);
     step(life, state, 0.4, 0.1);
-    expect(life.getStats().trips).toBeGreaterThanOrEqual(0);
+    expect(life.getStats().trips).toBeGreaterThanOrEqual(1);
 
     let maxInside = 0;
     let maxTrips = 0;
@@ -199,8 +199,19 @@ describe('VillageLife: раздумье, агитация и приглашен�
     closedLife.update(0.016, true, closed);
     expect(closedLife.pitchResident('res-0', 'p30', true)).toBe(false);
 
+    // Открытый бизнес чужого владельца: согласие тоже невозможно.
+    const foreign = makeState({
+      plots: {
+        p30: { ...makeOwnedPlot('p30', makeBusiness('cafe')), ownerId: 'other' },
+      },
+    });
+    const foreignLife = new VillageLife();
+    foreignLife.update(0.016, true, foreign);
+    expect(foreignLife.pitchResident('res-0', 'p30', true)).toBe(false);
+
     life.dispose();
     closedLife.dispose();
+    foreignLife.dispose();
   });
 
   it('pitchResident(willGo=true): думает «?», затем идёт в бизнес и заходит внутрь', () => {

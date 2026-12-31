@@ -1,4 +1,4 @@
-﻿import {
+import {
   AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
@@ -144,7 +144,7 @@ const CHIMNEY_BUSINESS: Partial<Record<BusinessType, { x: number; y: number; z: 
 };
 
 function baseSmokeSpecs(): SmokeSpec[] {
-  // Р”С‹Рј РїРѕРґРЅРёРјР°РµС‚СЃСЏ СЂРѕРІРЅРѕ РёР· С‚СЂСѓР± РЅР° РєСЂС‹С€Р°С… (РєРѕРѕСЂРґРёРЅР°С‚С‹ вЂ” РёР· villageLayout).
+  // Дым поднимается ровно из труб на крышах (координаты — из villageLayout).
   const at = (
     id: BuildingId,
     params: Pick<SmokeSpec, 'puffs' | 'interval' | 'driftX' | 'driftZ' | 'phase'>,
@@ -562,7 +562,7 @@ export class AmbientLife {
     this.updateGrazers(time);
   }
 
-  /** РћРїРѕСЂРЅС‹Рµ С‚РѕС‡РєРё РґР»СЏ РєРѕРЅС‚Р°РєС‚РЅС‹С… С‚РµРЅРµР№: РїС‚РёС†С‹, РїРёС‚РѕРјС†С‹ Рё РїР°СЃС‚Р±РёС‰РЅС‹Рµ Р¶РёРІРѕС‚РЅС‹Рµ. */
+  /** Опорные точки для контактных теней: жители, птицы, питомцы и пастбищные животные. */
   getContactAnchors(): Array<{ object: Object3D; radius: number }> {
     const anchors: Array<{ object: Object3D; radius: number }> = [];
     for (const bird of this.chickens) {
@@ -579,7 +579,6 @@ export class AmbientLife {
 
   getStats(): AmbientLifeStats {
     return {
-      // Р¤РѕРЅРѕРІС‹С… Р¶РёС‚РµР»РµР№ С‚РµРїРµСЂСЊ РІРµРґС‘С‚ VillageLife; Р·РґРµСЃСЊ РѕСЃС‚Р°СЋС‚СЃСЏ С‚РѕР»СЊРєРѕ Р¶РёРІРѕС‚РЅС‹Рµ.
       residents: 0,
       animals: this.animalCount,
       birds: this.flocks.reduce(
@@ -1101,7 +1100,7 @@ export class AmbientLife {
     const southEast = BENCH['south-east'];
     const east = BENCH['east'];
     const catSeat = (bench: (typeof BENCHES)[number], along: number, yaw: number): PetSpot => {
-      // along вЂ” СЃРјРµС‰РµРЅРёРµ РІРґРѕР»СЊ СЃРєР°РјСЊРё РІ РµС‘ Р»РѕРєР°Р»СЊРЅРѕР№ РѕСЃРё X.
+      // along — смещение вдоль скамьи в её локальной оси X.
       const cos = Math.cos(bench.rotation);
       const sin = Math.sin(bench.rotation);
       return {

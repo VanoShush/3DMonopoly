@@ -102,7 +102,6 @@ interface ResidentRuntime {
   thinkFlash: boolean;
   thinkKind: ThinkKind | null;
   thinkPlotId: string | null;
-  thinkTotal: number;
   markSlot: number;
   trip: ActiveTrip | null;
   pendingInvite: string | null;
@@ -372,7 +371,10 @@ export class VillageLife {
   }
 
   getStats(): VillageLifeStats {
-    const byDistrict: Record<DistrictId, number> = { square: 0, west: 0, river: 0 };
+    const byDistrict = Object.fromEntries(DISTRICTS.map((district) => [district, 0])) as Record<
+      DistrictId,
+      number
+    >;
     let walking = 0;
     let readingBoard = 0;
     let thinking = 0;
@@ -424,7 +426,10 @@ export class VillageLife {
 
   /**
    * Запустить «раздумье» жителя после агитации промоутера (Task 12).
-   * Возвращает false, если житель занят, отсутствует или (при willGo) бизнес закрыт.
+   * Вызывать после того, как update(dt, active, state) уже выполнился хотя бы раз:
+   * открытость бизнеса и его владелец проверяются по последнему состоянию из update.
+   * Возвращает false, если житель занят/отсутствует или (при willGo) бизнес не открыт
+   * либо принадлежит не игроку.
    */
   pitchResident(npcId: string, plotId: string, willGo: boolean): boolean {
     const res = this.byId.get(npcId);
@@ -433,7 +438,7 @@ export class VillageLife {
     const state = this.latestState;
     if (!state) return false;
     if (!PLOT_BY_ID[plotId]) return false;
-    if (willGo && !this.isOpenPlot(state, plotId)) return false;
+    if (willGo && !this.isPlayerOpenPlot(state, plotId)) return false;
     const duration = 1.8 + seededUnit('think', state.cycle, plotId, npcId) * 0.2;
     this.startThink(res, 'promoter', plotId, willGo, duration);
     return true;
@@ -499,7 +504,6 @@ export class VillageLife {
         thinkFlash: false,
         thinkKind: null,
         thinkPlotId: null,
-        thinkTotal: 0,
         markSlot: -1,
         trip: null,
         pendingInvite: null,
@@ -582,7 +586,6 @@ export class VillageLife {
     res.thinkPlotId = null;
     res.thinkWillGo = false;
     res.thinkFlash = false;
-    res.thinkTotal = 0;
     res.body.position.y = 0;
     res.body.rotation.set(0, 0, 0);
     res.legs.rotation.x = 0;
@@ -773,6 +776,15 @@ export class VillageLife {
     return Boolean(plot && isOpenBusiness(plot.business));
   }
 
+  private isPlayerOpenPlot(state: GameStore, plotId: string): boolean {
+    const plot = state.plots[plotId];
+    return Boolean(
+      plot &&
+        plot.ownerId === state.player.id &&
+        isOpenBusiness(plot.business),
+    );
+  }
+
   private insideDuration(res: ResidentRuntime, plotId: string): number {
     const cycle = this.cycle;
     return 2.2 + seededUnit('inside', res.index, cycle, plotId) * 0.6;
@@ -835,14 +847,12 @@ export class VillageLife {
       res.state = 'pause';
       res.timer = 1.5 + seededUnit('pause', res.index, res.wanderStep) * 2.5;
       res.pauseYaw = res.yaw;
-      this.syncRoot(res);
       return;
     }
     res.x += (dx / dist) * step;
     res.z += (dz / dist) * step;
     res.yaw = Math.atan2(dx, dz);
     res.phase += dt * speed * 5.4;
-    this.syncRoot(res);
   }
 
   private startThink(
@@ -857,7 +867,6 @@ export class VillageLife {
     res.thinkKind = kind;
     res.thinkPlotId = plotId;
     res.thinkWillGo = willGo;
-    res.thinkTotal = duration;
     res.thinkFlash = false;
     res.timer = duration;
     res.pauseYaw = res.yaw;
@@ -1030,7 +1039,6 @@ export class VillageLife {
         remaining = 0;
       }
     }
-    this.syncRoot(res);
     return trip.pathIndex >= trip.path.length;
   }
 
