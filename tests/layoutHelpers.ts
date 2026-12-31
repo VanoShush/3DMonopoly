@@ -23,19 +23,19 @@ import { ROADS, WATER_LEVEL, WORLD_BOUNDS } from '../src/data/world';
 import { isDeepWaterAt, terrainHeightAt } from '../src/game/world/heightfield';
 import { buildWalkGraph } from '../src/systems/walkGraph';
 
-export interface Point {
+interface Point {
   x: number;
   z: number;
 }
 
-export interface Footprint {
+interface Footprint {
   x: number;
   z: number;
   yaw: number;
 }
 
-export const BOARD_FOOTPRINT = { width: 3.2, depth: 1.4 };
-export const HOUSE_FOOTPRINT = { width: 6.0, depth: 5.0 };
+const BOARD_FOOTPRINT = { width: 3.2, depth: 1.4 };
+const HOUSE_FOOTPRINT = { width: 6.0, depth: 5.0 };
 
 /** Дорога своего района для досок; у площади своей дороги нет — только маршрут. */
 export const DISTRICT_ROAD_ID: Record<DistrictId, string | null> = {
@@ -44,14 +44,14 @@ export const DISTRICT_ROAD_ID: Record<DistrictId, string | null> = {
   river: 'riverside',
 };
 
-export function rotatePoint(x: number, z: number, rotation: number): Point {
+function rotatePoint(x: number, z: number, rotation: number): Point {
   return {
     x: x * Math.cos(rotation) + z * Math.sin(rotation),
     z: -x * Math.sin(rotation) + z * Math.cos(rotation),
   };
 }
 
-export function rectPoly(
+function rectPoly(
   x: number,
   z: number,
   width: number,
@@ -78,7 +78,7 @@ export function houseFootprint(house: Footprint): Point[] {
 }
 
 /** Центр, 4 угла и середины 4 сторон — точки, по которым проверяется запас. */
-export function polygonSamplePoints(poly: Point[]): Point[] {
+function polygonSamplePoints(poly: Point[]): Point[] {
   const cx = poly.reduce((sum, p) => sum + p.x, 0) / poly.length;
   const cz = poly.reduce((sum, p) => sum + p.z, 0) / poly.length;
   const points: Point[] = [{ x: cx, z: cz }];
@@ -89,35 +89,6 @@ export function polygonSamplePoints(poly: Point[]): Point[] {
     points.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
   }
   return points;
-}
-
-export function project(points: Point[], axis: Point): [number, number] {
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-  for (const p of points) {
-    const value = p.x * axis.x + p.z * axis.z;
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-  }
-  return [min, max];
-}
-
-export function polygonsOverlap(a: Point[], b: Point[]): boolean {
-  for (const poly of [a, b]) {
-    for (let i = 0; i < poly.length; i += 1) {
-      const p = poly[i];
-      const q = poly[(i + 1) % poly.length];
-      const ex = q.x - p.x;
-      const ez = q.z - p.z;
-      const len = Math.hypot(ex, ez);
-      if (len === 0) continue;
-      const axis = { x: -ez / len, z: ex / len };
-      const [aMin, aMax] = project(a, axis);
-      const [bMin, bMax] = project(b, axis);
-      if (aMax <= bMin + 1e-6 || bMax <= aMin + 1e-6) return false;
-    }
-  }
-  return true;
 }
 
 export function pointInPolygon(x: number, z: number, poly: Point[]): boolean {
@@ -132,7 +103,7 @@ export function pointInPolygon(x: number, z: number, poly: Point[]): boolean {
   return inside;
 }
 
-export function distanceToSegment(x: number, z: number, a: Point, b: Point): number {
+function distanceToSegment(x: number, z: number, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const lengthSq = dx * dx + dz * dz;
@@ -165,7 +136,7 @@ function onSegment(a: Point, b: Point, p: Point): boolean {
   );
 }
 
-export function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
   const o1 = orient(a, b, c);
   const o2 = orient(a, b, d);
   const o3 = orient(c, d, a);
@@ -212,7 +183,7 @@ export function polygonDistance(a: Point[], b: Point[]): number {
   return best;
 }
 
-export function sampleCurve(points: Array<[number, number]>, step = 0.3): Point[] {
+function sampleCurve(points: Array<[number, number]>, step = 0.3): Point[] {
   const curve = new CatmullRomCurve3(
     points.map(([x, z]) => new Vector3(x, 0, z)),
     false,
@@ -232,7 +203,7 @@ export const buildingPolys = BUILDING_LIST.map((def) => ({
   poly: rectPoly(def.x, def.z, def.width, def.depth, def.rotation),
 }));
 
-export const plotAabbPolys = PLOT_DEFS.map((plot) => {
+const plotAabbPolys = PLOT_DEFS.map((plot) => {
   const aabb = plotAabb(plot);
   return {
     plot,
@@ -247,26 +218,26 @@ export const plotAabbPolys = PLOT_DEFS.map((plot) => {
   };
 });
 
-export const roadSamples = ROADS.map((road) => ({
+const roadSamples = ROADS.map((road) => ({
   road,
   half: road.width / 2 + (road.kind === 'dirt' ? 0 : 0.8),
   points: sampleCurve(road.points, 0.25),
 }));
 
-export const pathSamples = PATHS.map((path) => ({
+const pathSamples = PATHS.map((path) => ({
   path,
   half: path.width / 2,
   points: sampleCurve(path.points, 0.2),
 }));
 
-export interface DecorObstacle {
+interface DecorObstacle {
   name: string;
   x: number;
   z: number;
   radius: number;
 }
 
-export const DECOR: DecorObstacle[] = [
+const DECOR: DecorObstacle[] = [
   ...BENCHES.map((bench) => ({
     name: `скамейка ${bench.id}`,
     x: bench.x,
@@ -339,7 +310,7 @@ export function roadClearance(x: number, z: number): { clearance: number; roadId
   return { clearance, roadId };
 }
 
-export function distanceToPolyline(
+function distanceToPolyline(
   x: number,
   z: number,
   points: Point[],
@@ -361,37 +332,6 @@ export function districtRouteDistance(x: number, z: number, district: DistrictId
   for (let i = 0; i < routes.length; i += 1) {
     const points = routes[i].map(([px, pz]) => ({ x: px, z: pz }));
     best = Math.min(best, distanceToPolyline(x, z, points, district === 'square' && i === 0));
-  }
-  return best;
-}
-
-/** Ближайшая точка маршрутов района: для фасада домика и точки подхода. */
-export function nearestDistrictRoutePoint(
-  x: number,
-  z: number,
-  district: DistrictId,
-): { x: number; z: number } {
-  let best = { x, z, distance: Number.POSITIVE_INFINITY };
-  const routes = DISTRICT_DEFS[district].routes;
-  for (let r = 0; r < routes.length; r += 1) {
-    const points = routes[r].map(([px, pz]) => ({ x: px, z: pz }));
-    const closed = district === 'square' && r === 0;
-    const count = closed ? points.length : points.length - 1;
-    for (let i = 0; i < count; i += 1) {
-      const a = points[i];
-      const b = points[(i + 1) % points.length];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const lengthSq = dx * dx + dz * dz;
-      const t =
-        lengthSq === 0
-          ? 0
-          : Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lengthSq));
-      const px = a.x + dx * t;
-      const pz = a.z + dz * t;
-      const distance = Math.hypot(px - x, pz - z);
-      if (distance < best.distance) best = { x: px, z: pz, distance };
-    }
   }
   return best;
 }
@@ -473,14 +413,6 @@ export function footprintNpcGap(poly: Point[]): number {
     best = Math.min(best, pointNpcGap(p.x, p.z));
   }
   return best;
-}
-
-export function pointInDryBounds(x: number, z: number): boolean {
-  if (x < WORLD_BOUNDS.minX || x > WORLD_BOUNDS.maxX || z < WORLD_BOUNDS.minZ || z > WORLD_BOUNDS.maxZ) {
-    return false;
-  }
-  if (isDeepWaterAt(x, z)) return false;
-  return terrainHeightAt(x, z) > WATER_LEVEL + 0.2;
 }
 
 export function footprintInDryBounds(poly: Point[]): boolean {

@@ -221,7 +221,12 @@ export class Game {
       ...this.houses.colliders,
       ...this.boardsView.colliders,
     ];
-    this.blockers.push(this.village.group, this.buildings.root);
+    this.blockers.push(
+      this.village.group,
+      this.buildings.root,
+      this.houses.group,
+      this.boardsView.group,
+    );
 
     this.controller = new PlayerController(
       state.player.x,

@@ -56,7 +56,7 @@ export function applyBoardOrder(
   };
 }
 
-function isAdAlive(ad: BoardAd, plots: Record<string, PlotState>): boolean {
+export function isAdAlive(ad: BoardAd, plots: Record<string, PlotState>): boolean {
   const plot = plots[ad.plotId];
   const business = plot?.business;
   return Boolean(

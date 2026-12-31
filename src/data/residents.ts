@@ -124,7 +124,7 @@ export const DISTRICT_DEFS: Record<DistrictId, DistrictDef> = {
     wander: toPoints(RIVER_ROUTE_POINTS),
     residentIds: [],
     houses: [
-      { x: 117.1, z: 11.85, yaw: 5.11, variant: 0 },
+      { x: 117.1, z: 11.85, yaw: -1.17, variant: 0 },
       { x: 116.3, z: 1.02, yaw: -1.68, variant: 1 },
       { x: 117.25, z: -10, yaw: -1.57, variant: 2 },
     ],

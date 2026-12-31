@@ -12,6 +12,7 @@ import {
 import { BUSINESS_DEFS } from '../../data/balance';
 import { BOARD_DEFS, BOARD_LIST } from '../../data/boards';
 import type { BoardAd, BoardId, BoardsState, PlotState } from '../../data/types';
+import { isAdAlive } from '../../systems/boards';
 import { terrainHeightAt } from '../world/heightfield';
 import { orientedBoxCollider, type Collider } from '../worldTypes';
 import { createNoticeBoardModel } from './village';
@@ -126,17 +127,7 @@ export class BoardsView {
   update(boards: BoardsState, plots: Record<string, PlotState>): void {
     for (const view of this.views) {
       const ad = boards?.[view.id]?.current ?? null;
-      const plot = ad ? plots?.[ad.plotId] : undefined;
-      const business = plot?.business;
-      const alive = Boolean(
-        ad &&
-          plot?.ownerId &&
-          business &&
-          business.type === ad.type &&
-          business.constructionEndsCycle === null &&
-          business.open,
-      );
-      if (!ad || !alive) {
+      if (!ad || !isAdAlive(ad, plots)) {
         view.poster.visible = false;
         view.key = '';
         continue;

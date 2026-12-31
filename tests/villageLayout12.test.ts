@@ -268,9 +268,27 @@ describe('раскладка 1.2: доски, домики, Гоша', () => {
       }
       const route = routeBetween(walkGraph, approach, { x: board.x, z: board.z });
       expect(route.length, `${label}: нет маршрута`).toBeGreaterThanOrEqual(2);
+      expect(route[0].x, `${label}: маршрут не из точки подхода`).toBeCloseTo(approach.x, 5);
+      expect(route[0].z, `${label}: маршрут не из точки подхода`).toBeCloseTo(approach.z, 5);
       const last = route[route.length - 1];
       expect(last.x).toBeCloseTo(board.x, 5);
       expect(last.z).toBeCloseTo(board.z, 5);
+      const straight = Math.hypot(board.x - approach.x, board.z - approach.z);
+      const routeLength = route.slice(1).reduce((sum, point, index) => {
+        const prev = route[index];
+        return sum + Math.hypot(point.x - prev.x, point.z - prev.z);
+      }, 0);
+      expect(routeLength, `${label}: маршрут короче прямой`).toBeGreaterThanOrEqual(straight - 0.01);
+      for (const node of route.slice(1, -1)) {
+        expect(
+          nearestNodeDistance(node.x, node.z),
+          `${label}: промежуточная точка не на графе дорог`,
+        ).toBeLessThanOrEqual(0.05);
+      }
+      expect(
+        route.some((point) => nearestNodeDistance(point.x, point.z) <= 0.05),
+        `${label}: маршрут не проходит через узел графа дорог`,
+      ).toBe(true);
     }
   });
 });

@@ -16,7 +16,7 @@ import {
   type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DISTRICT_DEFS, DISTRICTS, type DistrictHouse } from '../../data/residents';
+import { DISTRICT_DEFS, DISTRICTS } from '../../data/residents';
 import { terrainHeightAt } from '../world/heightfield';
 import { orientedBoxCollider, type Collider } from '../worldTypes';
 import { toonGradient } from './materials';
@@ -69,7 +69,9 @@ function coloredPart(
 function mergeColored(parts: BufferGeometry[]): BufferGeometry {
   const merged = mergeGeometries(parts, false);
   for (const part of parts) part.dispose();
-  if (!merged) return new BufferGeometry();
+  if (!merged) {
+    throw new Error('createDistrictHouses: failed to merge house geometry (attribute mismatch)');
+  }
   merged.computeBoundingSphere();
   merged.computeBoundingBox();
   return merged;
@@ -129,21 +131,25 @@ function buildHouseParts(
     box(structure, LOG_SEAM, 0.1, 0.07, 4.48, -2.81, y, 0);
   }
 
-  // Двускатная крыша с коньком и фронтонами.
+  // Двускатная крыша с коньком и фронтонами. Скаты слегка опущены, чтобы
+  // карниз перекрывал верх стены, а фронтон был выровнен по линии кровли.
   const roofBaseY = 3.35;
   const roofHeight = 1.8;
   const roofHalf = 3.1;
+  const roofThickness = 0.2;
+  const roofDrop = 0.12;
   const angle = Math.atan2(roofHeight, roofHalf);
   const slopeLength = Math.hypot(roofHalf, roofHeight) + 0.45;
   const slopeX = roofHalf / 2;
+  const roofMidY = roofBaseY + roofHeight / 2 - roofDrop;
   box(
     structure,
     roof,
     slopeLength,
-    0.2,
+    roofThickness,
     5.0,
     -slopeX,
-    roofBaseY + roofHeight / 2,
+    roofMidY,
     0,
     0,
     0,
@@ -153,21 +159,27 @@ function buildHouseParts(
     structure,
     roof,
     slopeLength,
-    0.2,
+    roofThickness,
     5.0,
     slopeX,
-    roofBaseY + roofHeight / 2,
+    roofMidY,
     0,
     0,
     0,
     -angle,
   );
-  box(structure, roofTrim, 0.26, 0.26, 5.1, 0, roofBaseY + roofHeight + 0.1, 0);
+  box(structure, roofTrim, 0.26, 0.26, 5.1, 0, roofBaseY + roofHeight - roofDrop + 0.1, 0);
 
-  const gable = gableShape(2.8, 1.78);
-  structure.push(coloredPart(new ShapeGeometry(gable), wall, 0, roofBaseY, 2.21));
+  // Низ фронтона утоплен в стену, а его скаты идут выше линии кровли.
+  const gableHalf = 2.8;
+  const gableBaseY = roofBaseY - 0.05;
+  const roofUndersideAtRidge =
+    roofMidY + Math.tan(angle) * slopeX - roofThickness / 2 / Math.cos(angle);
+  const gableHeight = roofUndersideAtRidge + 0.15 - gableBaseY;
+  const gable = gableShape(gableHalf, gableHeight);
+  structure.push(coloredPart(new ShapeGeometry(gable), wall, 0, gableBaseY, 2.21));
   structure.push(
-    coloredPart(new ShapeGeometry(gable), wall, 0, roofBaseY, -2.21, 1, 1, 1, 0, Math.PI, 0),
+    coloredPart(new ShapeGeometry(gable), wall, 0, gableBaseY, -2.21, 1, 1, 1, 0, Math.PI, 0),
   );
 
   // Труба на левом скате.
@@ -220,7 +232,7 @@ export function createDistrictHouses(): { group: Object3D; colliders: Collider[]
   const colliders: Collider[] = [];
 
   for (const district of DISTRICTS) {
-    for (const house of DISTRICT_DEFS[district].houses as DistrictHouse[]) {
+    for (const house of DISTRICT_DEFS[district].houses) {
       const localStructure: BufferGeometry[] = [];
       const localWindows: BufferGeometry[] = [];
       buildHouseParts(house.variant, localStructure, localWindows);
