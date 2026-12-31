@@ -67,6 +67,10 @@ test.describe('Сценки и панель бизнеса 1.0', () => {
         pendingRevenue: 0,
         priceChangedCycle: null,
         shiftBonus: false,
+        promoter: null,
+        invitedVisits: 0,
+        invitedNames: [],
+        lastClients: null,
       };
       store.setState({
         player: { ...cur.player, cash: 800, ap: 0, hunger: 15, energy: 100 },
@@ -86,7 +90,7 @@ test.describe('Сценки и панель бизнеса 1.0', () => {
     await expect(panel.getByText('Прогноз на конец месяца')).toBeVisible();
     await expect(panel.getByText('Бонус от партнёра')).toBeVisible();
     await expect(
-      panel.getByText('Работает вполсилы: без сотрудника выручка вдвое меньше.'),
+      panel.getByText('Работает вполсилы: без сотрудника примет до 4 гостей в месяц.'),
     ).toBeVisible();
     await expect(panel.getByText(/Голод ниже 20/)).toBeVisible();
 
@@ -96,7 +100,7 @@ test.describe('Сценки и панель бизнеса 1.0', () => {
 
     await panel.getByRole('button', { name: /Нанять сотрудника/ }).click();
     await expect(
-      panel.getByText('Работает полный день — покупатели идут.'),
+      panel.getByText('Работает полный день: примет до 8 гостей в месяц.'),
     ).toBeVisible();
 
     await panel.getByRole('button', { name: /Высокая/ }).click();

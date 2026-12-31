@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { BUSINESS_DEFS, MONTHLY_ALLOWANCE, NPC_HOTEL_PRICE } from '../src/data/balance';
+import { PLOT_BY_ID } from '../src/data/plots';
+import { propertyTaxForPlot } from '../src/systems/economy';
+import type { BusinessState } from '../src/data/types';
 
 declare global {
   interface Window {
@@ -236,12 +240,21 @@ test.describe('Долина Магнатов — вертикальный сре
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: /Итоги месяца 1/ })).toBeVisible();
 
+    // В первом месяце стройка завершается, но доход пойдёт со следующего:
+    // в итогах только содержание и налог кофейни против пособия деревни.
+    const cafeAtLevelOne = { type: 'cafe', level: 1 } as BusinessState;
+    const firstMonthUpkeep =
+      BUSINESS_DEFS.cafe.upkeep + propertyTaxForPlot(PLOT_BY_ID.p0, cafeAtLevelOne);
+    const expectedNet = MONTHLY_ALLOWANCE - firstMonthUpkeep;
+    // 1460 — наличные после обеда в NPC-кафе (проверено выше), ночь в отеле −$60.
+    const expectedCash = 1460 - NPC_HOTEL_PRICE + expectedNet;
+
     state = await readState(page);
     expect(state.cycle).toBe(2);
     expect(state.ap).toBe(2);
     expect(state.energy).toBe(100);
-    expect(state.summaryNet).toBe(175);
-    expect(state.cash).toBe(1575);
+    expect(state.summaryNet).toBe(expectedNet);
+    expect(state.cash).toBe(expectedCash);
 
     await page.getByRole('button', { name: 'Продолжить' }).click();
     await expect(page.locator('.hud')).toBeVisible();
@@ -262,7 +275,7 @@ test.describe('Долина Магнатов — вертикальный сре
     });
     expect(saved).toEqual({
       cycle: 2,
-      cash: 1575,
+      cash: expectedCash,
       questStage: 3,
       business: 'cafe',
     });
@@ -274,7 +287,7 @@ test.describe('Долина Магнатов — вертикальный сре
 
     state = await readState(page);
     expect(state.cycle).toBe(2);
-    expect(state.cash).toBe(1575);
+    expect(state.cash).toBe(expectedCash);
     expect(state.questStage).toBe(3);
     expect(state.cafeLevel).toBe(1);
     expect(state.cafeEmployee).toBe(false);
