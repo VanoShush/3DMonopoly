@@ -41,9 +41,12 @@ export function businessStatusPhrase(business: BusinessState): string {
     return 'Доходов нет; бизнес платит только содержание и налоги.';
   }
   const capacity = capacityFor(business.level, business.employee);
+  // После «до» существительное всегда в родительном падеже: «до 4 гостей»,
+  // «до 8 гостей», «до 12 гостей» (а не «до 4 гостя»).
+  const capacityAfterDo = plural(capacity, 'гостя', 'гостей', 'гостей');
   return business.employee
-    ? `Работает полный день: примет ${guestsLabel(capacity)} в месяц.`
-    : `Работает вполсилы: без сотрудника примет ${guestsLabel(capacity)} в месяц.`;
+    ? `Работает полный день: примет до ${capacity} ${capacityAfterDo} в месяц.`
+    : `Работает вполсилы: без сотрудника примет до ${capacity} ${capacityAfterDo} в месяц.`;
 }
 
 const CONDITION_LEVELS: Array<{ min: number; label: string; tone: ConditionTone }> = [
@@ -120,6 +123,18 @@ export function lastMonthSummary(business: BusinessState): string {
   )} расход`;
   if (!business.lastClients) return base;
   return `${guestsLabel(business.lastClients.served)} · ${base}`;
+}
+
+/** «Не обслужено 2 гостя: мест не хватило — повысьте уровень или наймите сотрудника.» */
+export function lostGuestsWarning(lost: number, hasEmployee = false): string {
+  return `Не обслужено ${guestsLabel(lost)}: мест не хватило — ${
+    hasEmployee ? 'повысьте уровень бизнеса.' : 'повысьте уровень или наймите сотрудника.'
+  }`;
+}
+
+/** «Реклама, низкая цена и репутация: плюс 2 гостя.» — вклад рекламы, цены и репутации. */
+export function extraGuestsNote(extra: number): string {
+  return `Реклама, низкая цена и репутация: плюс ${guestsLabel(extra)}.`;
 }
 
 export function lowNeedsWarning(hunger: number, energy: number): string | null {

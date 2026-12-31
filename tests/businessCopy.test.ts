@@ -8,7 +8,10 @@ import {
   businessStatusPhrase,
   conditionInfo,
   conditionSummary,
+  extraGuestsNote,
+  guestsLabel,
   lastMonthSummary,
+  lostGuestsWarning,
   lowNeedsWarning,
   priceOption,
 } from '../src/ui/businessCopy';
@@ -43,19 +46,51 @@ describe('businessCopy: статус и состояние', () => {
   });
 
   it('статус и состояние говорят о гостях и среднем чеке', () => {
-    expect(businessStatusPhrase(makeBusiness('cafe', { employee: true }))).toContain('8 гостей');
-    expect(businessStatusPhrase(makeBusiness('cafe', { employee: false }))).toContain('4 гостя');
+    expect(businessStatusPhrase(makeBusiness('cafe', { employee: true }))).toContain(
+      'до 8 гостей',
+    );
+    expect(businessStatusPhrase(makeBusiness('cafe', { employee: false }))).toContain(
+      'до 4 гостей',
+    );
+    expect(
+      businessStatusPhrase(makeBusiness('cafe', { level: 2, employee: false })),
+    ).toContain('до 6 гостей');
     expect(businessStatusPhrase(makeBusiness('cafe', { open: false }))).toContain(
       'содержание и налоги',
     );
     expect(
       businessStatusPhrase(makeBusiness('cafe', { level: 2, employee: true })),
-    ).toContain('12 гостей');
+    ).toContain('до 12 гостей');
     expect(
       businessStatusPhrase(makeBusiness('cafe', { level: 3, employee: true })),
-    ).toContain('16 гостей');
+    ).toContain('до 16 гостей');
     expect(conditionSummary(70)).toContain('средний чек');
     expect(conditionSummary(100)).toContain('средний чек полный');
+  });
+
+  it('склоняет гостей в подсказках про необслуженных и дополнительных гостей', () => {
+    expect(guestsLabel(1)).toBe('1 гость');
+    expect(guestsLabel(2)).toBe('2 гостя');
+    expect(guestsLabel(4)).toBe('4 гостя');
+    expect(guestsLabel(5)).toBe('5 гостей');
+    expect(guestsLabel(8)).toBe('8 гостей');
+    expect(guestsLabel(11)).toBe('11 гостей');
+    expect(guestsLabel(21)).toBe('21 гость');
+
+    expect(lostGuestsWarning(1)).toBe(
+      'Не обслужено 1 гость: мест не хватило — повысьте уровень или наймите сотрудника.',
+    );
+    expect(lostGuestsWarning(2)).toContain('Не обслужено 2 гостя:');
+    expect(lostGuestsWarning(5)).toContain('Не обслужено 5 гостей:');
+    expect(lostGuestsWarning(21)).toContain('Не обслужено 21 гость:');
+    expect(lostGuestsWarning(3, true)).toBe(
+      'Не обслужено 3 гостя: мест не хватило — повысьте уровень бизнеса.',
+    );
+
+    expect(extraGuestsNote(1)).toBe('Реклама, низкая цена и репутация: плюс 1 гость.');
+    expect(extraGuestsNote(2)).toContain('плюс 2 гостя');
+    expect(extraGuestsNote(5)).toContain('плюс 5 гостей');
+    expect(extraGuestsNote(21)).toContain('плюс 21 гость');
   });
 
   it('считает ярлык, тон и потерю среднего чека от износа', () => {

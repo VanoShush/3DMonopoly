@@ -19,7 +19,7 @@ import type { BoardAd, PlayerState, PriceLevel } from '../data/types';
 import { capacityFor, plotTraffic, trafficCopy } from '../systems/demand';
 import { activeBusinessTypes, forecastBusiness } from '../systems/economy';
 import { useGame } from '../store/gameStore';
-import { formatMoney, formatSignedMoney, plural } from '../utils/format';
+import { formatMoney, formatSignedMoney } from '../utils/format';
 import {
   PRICE_OPTIONS,
   businessStatus,
@@ -27,8 +27,10 @@ import {
   businessStatusLabel,
   businessStatusPhrase,
   conditionInfo,
+  extraGuestsNote,
   guestsLabel,
   lastMonthSummary,
+  lostGuestsWarning,
   lowNeedsWarning,
   priceOption,
 } from './businessCopy';
@@ -148,8 +150,10 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
     return ad && ad.plotId === plotId ? [{ board, ad }] : [];
   });
 
+  // Поправки к потоку показываем только у открытого бизнеса: у закрытого
+  // гостей нет, и «реклама/цена/настроение» рядом с «0 из 8 мест» вводят в заблуждение.
   const multipliers: string[] = [];
-  if (forecast) {
+  if (forecast && business.open) {
     const clients = forecast.clients;
     if (clients.adBoost > 0) {
       multipliers.push(`реклама +${Math.round(clients.adBoost * 100)}%`);
@@ -295,10 +299,12 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                     <b>−{formatMoney(forecast.expenses)}</b>
                   </div>
                   <div className="biz-forecast__sublines">
-                    <div>
-                      <span>Сырьё</span>
-                      <span>{formatMoney(forecast.materials)}</span>
-                    </div>
+                    {(business.open || forecast.materials > 0) && (
+                      <div>
+                        <span>Сырьё</span>
+                        <span>{formatMoney(forecast.materials)}</span>
+                      </div>
+                    )}
                     {forecast.salary > 0 && (
                       <div>
                         <span>Зарплата</span>
@@ -330,19 +336,11 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
                 </p>
               )}
               {forecast.clients.extra > 0 && (
-                <p className="biz-forecast__hint">
-                  Реклама, цена и репутация добавят +{forecast.clients.extra}{' '}
-                  {plural(forecast.clients.extra, 'гостя', 'гостя', 'гостей')}.
-                </p>
+                <p className="biz-forecast__hint">{extraGuestsNote(forecast.clients.extra)}</p>
               )}
               {forecast.clients.lost > 0 && (
                 <p className="biz-forecast__warning">
-                  Не обслужено {forecast.clients.lost}{' '}
-                  {plural(forecast.clients.lost, 'гостя', 'гостя', 'гостей')}: мест не
-                  хватило —{' '}
-                  {business.employee
-                    ? 'повысьте уровень бизнеса.'
-                    : 'повысьте уровень или наймите сотрудника.'}
+                  {lostGuestsWarning(forecast.clients.lost, business.employee)}
                 </p>
               )}
               {!business.open ? (
@@ -364,7 +362,8 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
             </>
           ) : (
             <p className="biz-forecast__note biz-forecast__note--big">
-              Объект откроется в следующем месяце. Налог на имущество уже начисляется.
+              Объект откроется в следующем месяце. Содержание и налоги начнутся с месяца
+              открытия.
             </p>
           )}
           {lowWarning && <p className="biz-forecast__warning">{lowWarning}</p>}
@@ -419,7 +418,9 @@ export function BusinessPanel({ plotId }: BusinessPanelProps) {
           </div>
           <div className="biz-fact">
             <span>Подработка</span>
-            <b>{shiftDone ? 'Уже отработана' : 'Доступна'}</b>
+            <b>
+              {shiftDone ? 'Уже отработана' : shiftState.disabled ? 'Недоступна' : 'Доступна'}
+            </b>
             <small>
               +$150 в карман и +10% к выручке месяца, стоит {apCostLabel(1)}
             </small>

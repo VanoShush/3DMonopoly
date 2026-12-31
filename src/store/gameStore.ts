@@ -1773,7 +1773,7 @@ export const useGame = create<GameStore>((set, get) => {
       });
       const capacity = capacityFor(nextLevel, business.employee);
       notify(
-        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${nextLevel}. Вместимость выросла до ${capacity} ${plural(capacity, 'гостя', 'гостей', 'гостей')}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
+        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${nextLevel}. Вместимость выросла до ${capacity} ${plural(capacity, 'гость', 'гостя', 'гостей')}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
         'good',
       );
       sfx('upgrade');
@@ -1834,7 +1834,7 @@ export const useGame = create<GameStore>((set, get) => {
       const capacity = capacityFor(found.business.level, hired);
       notify(
         hired
-          ? `Сотрудник нанят: вместимость выросла до ${capacity} ${plural(capacity, 'гостя', 'гостей', 'гостей')}, зарплата ${salary} в месяц.`
+          ? `Сотрудник нанят: вместимость выросла до ${capacity} ${plural(capacity, 'гость', 'гостя', 'гостей')}, зарплата ${salary} в месяц.`
           : `Сотрудник уволен: вместимость ${capacity} ${plural(capacity, 'гость', 'гостя', 'гостей')}, зарплата ${salary} больше не платится.`,
         hired ? 'good' : 'info',
       );
