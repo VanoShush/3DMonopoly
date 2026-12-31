@@ -122,7 +122,7 @@ export function MainMenu() {
             <span className="menu-brand__mark">ДМ</span>
             <span>Долина Магнатов</span>
           </div>
-          <span className="menu-phase">Релиз 1.1</span>
+          <span className="menu-phase">Релиз 1.2</span>
         </header>
 
         <main className="menu-stage">
@@ -212,7 +212,7 @@ export function MainMenu() {
         </main>
 
         <footer className="menu-footer">
-          <span>Долина Магнатов · v1.1.0</span>
+          <span>Долина Магнатов · v1.2.0</span>
           <span>Кликните, чтобы включить звук · Three.js · React</span>
         </footer>
       </div>
