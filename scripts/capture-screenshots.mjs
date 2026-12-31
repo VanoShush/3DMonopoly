@@ -489,8 +489,9 @@ try {
   await page.getByRole('button', { name: 'Готово' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.overlay-panel').length === 0);
 
-  // 29. Промоутер бара на p30 в мире: агитирует жителя (первый успешный
-  // житель плана промоутера, у жителя облачко «?» и промоутер рядом).
+  // 29. Промоутер бара на p30 в мире: агитирует жителя (первая цель плана
+  // промоутера — именно к ней он подходит первой, независимо от исхода;
+  // у жителя облачко «?» и промоутер рядом).
   await page.evaluate(() => {
     const store = window.__VALLEY_GAME__;
     document.querySelector('.hud')?.style.setProperty('display', 'none');
@@ -504,10 +505,10 @@ try {
   const promoterInfo = await page.evaluate(async () => {
     const demand = await import('/src/systems/demand.ts');
     const state = window.__VALLEY_GAME__.getState();
-    const first = demand.promoterPlan(state.cycle, 'p30').find((entry) => entry.success);
+    const first = demand.promoterPlan(state.cycle, 'p30')[0];
     return { cycle: state.cycle, targetId: first ? first.npcId : null };
   });
-  if (!promoterInfo.targetId) throw new Error('В плане промоутера нет успешных целей');
+  if (!promoterInfo.targetId) throw new Error('В плане промоутера нет целей');
   await page.evaluate((id) => {
     const hide = () => {
       document.querySelector('.hud')?.style.setProperty('display', 'none');
