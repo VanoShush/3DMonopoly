@@ -1,10 +1,12 @@
 import { useGame } from '../store/gameStore';
+import { BoardPanel } from './BoardPanel';
 import { CafePanel } from './CafePanel';
 import { ClinicPanel } from './ClinicPanel';
 import { ControlsPanel } from './ControlsPanel';
 import { DialoguePanel } from './DialoguePanel';
 import { FinaleScreen } from './FinaleScreen';
 import { HotelPanel } from './HotelPanel';
+import { InvitePanel } from './InvitePanel';
 import { Leaderboard } from './Leaderboard';
 import { MapScreen } from './MapScreen';
 import { MonthSummary } from './MonthSummary';
@@ -43,6 +45,10 @@ export function OverlayRouter() {
       return <ClinicPanel />;
     case 'dialogue':
       return <DialoguePanel />;
+    case 'invite':
+      return <InvitePanel />;
+    case 'board':
+      return <BoardPanel />;
     case 'summary':
       return <MonthSummary />;
     case 'finale':
