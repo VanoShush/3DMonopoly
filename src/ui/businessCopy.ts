@@ -1,6 +1,7 @@
 import { NEED_RATES } from '../data/balance';
 import type { BusinessState, BusinessType, PriceLevel } from '../data/types';
-import { formatMoney } from '../utils/format';
+import { capacityFor } from '../systems/demand';
+import { formatMoney, plural } from '../utils/format';
 
 export type BusinessStatus = 'construction' | 'open' | 'closed';
 export type ConditionTone = 'great' | 'good' | 'worn' | 'critical';
@@ -26,17 +27,26 @@ export function businessStatusHeading(status: BusinessStatus): string {
       : 'Бизнес закрыт';
 }
 
+/** Число гостей с правильной формой слова: «4 гостя», «8 гостей». */
+export function guestsLabel(count: number): string {
+  return `${count} ${plural(count, 'гость', 'гостя', 'гостей')}`;
+}
+
 export function businessStatusPhrase(business: BusinessState): string {
   const status = businessStatus(business);
   if (status === 'construction') {
     return 'Объект откроется в следующем месяце — доход пойдёт с нового месяца.';
   }
   if (status === 'closed') {
-    return 'Доходов нет, расходы — только налог на имущество.';
+    return 'Доходов нет; бизнес платит только содержание и налоги.';
   }
+  const capacity = capacityFor(business.level, business.employee);
+  // После «до» существительное всегда в родительном падеже: «до 4 гостей»,
+  // «до 8 гостей», «до 12 гостей» (а не «до 4 гостя»).
+  const capacityAfterDo = plural(capacity, 'гостя', 'гостей', 'гостей');
   return business.employee
-    ? 'Работает полный день — покупатели идут.'
-    : 'Работает вполсилы: без сотрудника выручка вдвое меньше.';
+    ? `Работает полный день: примет до ${capacity} ${capacityAfterDo} в месяц.`
+    : `Работает вполсилы: без сотрудника примет до ${capacity} ${capacityAfterDo} в месяц.`;
 }
 
 const CONDITION_LEVELS: Array<{ min: number; label: string; tone: ConditionTone }> = [
@@ -67,9 +77,9 @@ export function conditionSummary(condition: number): string {
   const info = conditionInfo(condition);
   const percent = Math.round(condition);
   if (info.lossPercent <= 0) {
-    return `Состояние ${percent}% — ${info.label.toLowerCase()}, выручка полная`;
+    return `Состояние ${percent}% — ${info.label.toLowerCase()}, средний чек полный`;
   }
-  return `Состояние ${percent}% — ${info.label.toLowerCase()}, выручка снижена на ${info.lossPercent}%`;
+  return `Состояние ${percent}% — ${info.label.toLowerCase()}, средний чек снижен на ${info.lossPercent}%`;
 }
 
 export interface PriceOptionCopy {
@@ -83,9 +93,8 @@ export const PRICE_OPTIONS: PriceOptionCopy[] = [
   {
     level: 'low',
     label: 'Низкая',
-    short: 'Выручка −6% · деревня +1',
-    effect:
-      'Выручка −6%, зато деревня довольна на 1 балл больше: чаще выбирает ваши заведения.',
+    short: 'Чек −25% · поток +25% · деревня +1',
+    effect: 'Чек −25%, зато гостей на 25% больше, а деревня довольна на 1 балл больше.',
   },
   {
     level: 'normal',
@@ -96,8 +105,8 @@ export const PRICE_OPTIONS: PriceOptionCopy[] = [
   {
     level: 'high',
     label: 'Высокая',
-    short: 'Выручка +8% · деревня −1',
-    effect: 'Выручка +8%, но деревня довольна на 1 балл меньше.',
+    short: 'Чек +35% · поток −20% · деревня −1',
+    effect: 'Чек +35%, но гостей на 20% меньше, а деревня недовольна на 1 балл.',
   },
 ];
 
@@ -106,12 +115,35 @@ export function priceOption(level: PriceLevel): PriceOptionCopy {
 }
 
 export function lastMonthSummary(business: BusinessState): string {
-  if (business.revenueLastCycle === 0 && business.expensesLastCycle === 0) {
+  if (business.revenueLastCycle === 0 && business.expensesLastCycle === 0 && !business.lastClients) {
     return 'Пока нет данных — первый отчёт придёт в конце месяца.';
   }
-  return `${formatMoney(business.revenueLastCycle)} доход · ${formatMoney(
+  const base = `${formatMoney(business.revenueLastCycle)} доход · ${formatMoney(
     business.expensesLastCycle,
   )} расход`;
+  if (!business.lastClients) return base;
+  return `${guestsLabel(business.lastClients.served)} · ${base}`;
+}
+
+/** «Не обслужено 2 гостя: мест не хватило — повысьте уровень или наймите сотрудника.» */
+export function lostGuestsWarning(
+  lost: number,
+  hasEmployee = false,
+  level: 1 | 2 | 3 = 1,
+): string {
+  const advice = !hasEmployee
+    ? level < 3
+      ? 'повысьте уровень или наймите сотрудника.'
+      : 'наймите сотрудника.'
+    : level < 3
+      ? 'повысьте уровень бизнеса.'
+      : `это максимальная вместимость (${capacityFor(level, hasEmployee)}); мест больше не будет.`;
+  return `Не обслужено ${guestsLabel(lost)}: мест не хватило — ${advice}`;
+}
+
+/** «Реклама, цена и настроение деревни: плюс 2 гостя.» — добавочные гости сверх raw. */
+export function extraGuestsNote(extra: number): string {
+  return `Реклама, цена и настроение деревни: плюс ${guestsLabel(extra)}.`;
 }
 
 export function lowNeedsWarning(hunger: number, energy: number): string | null {

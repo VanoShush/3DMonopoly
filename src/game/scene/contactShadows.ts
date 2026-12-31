@@ -99,7 +99,11 @@ export class ContactShadows {
       const ground = groundHeightAt(x, z);
       const height = Math.max(0, object.position.y - ground);
       const dummy = this.dummy;
-      if (height > 0.45) {
+      if (!object.visible) {
+        // Житель внутри бизнеса или скрытый объект: пятно не рисуем.
+        dummy.position.set(x, ground - 10, z);
+        dummy.scale.set(0, 0, 0);
+      } else if (height > 0.45) {
         // Персонаж на поясе/платформе/в прыжке: пятно на земле под ним
         // выглядело бы оторванным, поэтому прячем.
         dummy.position.set(x, ground - 10, z);

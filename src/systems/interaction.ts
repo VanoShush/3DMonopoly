@@ -1,5 +1,6 @@
 import { AMBIENT_NPCS } from '../data/ambientNpcs';
 import { BUSINESS_DEFS } from '../data/balance';
+import { BOARD_LIST } from '../data/boards';
 import { NPCS } from '../data/npcs';
 import {
   CLINIC_POSITION,
@@ -8,9 +9,11 @@ import {
   PLOT_DEFS,
   WORKSHOP_POSITION,
 } from '../data/plots';
+import { CHIEF_PROMOTER_ID } from '../data/promoterTalk';
 import { activeQuest } from '../data/quests';
 import { QUEST_LANDMARKS, questTarget } from '../data/questTargets';
-import type { Nearby, NearbyKind, PlotState } from '../data/types';
+import { inviteNpcById } from '../data/residents';
+import type { BoardId, Nearby, NearbyKind, PlotState } from '../data/types';
 import { formatMoney } from '../utils/format';
 
 interface Candidate {
@@ -22,6 +25,7 @@ interface Candidate {
   plotId?: string;
   npcId?: string;
   landmarkId?: string;
+  boardId?: BoardId;
 }
 
 export interface InteractionInput {
@@ -30,6 +34,8 @@ export interface InteractionInput {
   plots: Record<string, PlotState>;
   questStage: number;
   workshopChoice: string | undefined;
+  playerId?: string;
+  residents?: Array<{ id: string; x: number; z: number }>;
 }
 
 export function computeNearby(input: InteractionInput): Nearby | null {
@@ -136,6 +142,53 @@ export function computeNearby(input: InteractionInput): Nearby | null {
     });
   }
 
+  for (const board of BOARD_LIST) {
+    candidates.push({
+      kind: 'board',
+      boardId: board.id,
+      x: board.x,
+      z: board.z,
+      radius: board.radius,
+      label: `${board.name} · реклама`,
+    });
+  }
+
+  const gosha = NPCS.find((npc) => npc.id === CHIEF_PROMOTER_ID);
+  if (gosha) {
+    candidates.push({
+      kind: 'promoterChief',
+      x: gosha.x,
+      z: gosha.z,
+      radius: 3.4,
+      label: 'Гоша · о промоутерах',
+    });
+  }
+
+  const hasOpenBusiness = Boolean(
+    input.playerId &&
+      Object.values(input.plots).some(
+        (plot) =>
+          plot.ownerId === input.playerId &&
+          plot.business &&
+          plot.business.constructionEndsCycle === null &&
+          plot.business.open,
+      ),
+  );
+  if (hasOpenBusiness) {
+    for (const resident of input.residents ?? []) {
+      const info = inviteNpcById(resident.id);
+      if (!info || info.kind !== 'resident') continue;
+      candidates.push({
+        kind: 'ambientNpc',
+        npcId: resident.id,
+        x: resident.x,
+        z: resident.z,
+        radius: 2.4,
+        label: `${info.name} · пригласить`,
+      });
+    }
+  }
+
   let best: Candidate | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const candidate of candidates) {
@@ -153,6 +206,7 @@ export function computeNearby(input: InteractionInput): Nearby | null {
     plotId: best.plotId,
     npcId: best.npcId,
     landmarkId: best.landmarkId,
+    boardId: best.boardId,
     label: best.label,
   };
 }
@@ -165,6 +219,7 @@ export function sameNearby(a: Nearby | null, b: Nearby | null): boolean {
     a.plotId === b.plotId &&
     a.npcId === b.npcId &&
     a.landmarkId === b.landmarkId &&
+    a.boardId === b.boardId &&
     a.label === b.label
   );
 }

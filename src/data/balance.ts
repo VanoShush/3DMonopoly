@@ -1,4 +1,10 @@
-import type { BusinessDef, BusinessType, PlotSize, PriceLevel } from './types';
+import type {
+  BusinessDef,
+  BusinessType,
+  PlotSize,
+  PriceLevel,
+  TrafficTier,
+} from './types';
 
 export const GAME_VERSION = 1;
 export const CYCLE_SECONDS = 8 * 60;
@@ -15,7 +21,6 @@ export const START_HEALTH = 100;
 export const START_HUNGER = 100;
 export const START_ENERGY = 100;
 export const MAX_ENERGY_BASE = 100;
-export const CORE_TRAFFIC = 1.2;
 export const LICENSE_BASE = 150;
 export const REPAIR_RATE = 0.15;
 export const CONDITION_DECAY = 2;
@@ -43,7 +48,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Кофейня',
     size: 'S',
     buildCost: 2000,
-    baseRevenue: 600,
+    avgCheck: 90,
+    upkeep: 60,
     supplyRate: 0.25,
     salary: 150,
     points: 2,
@@ -55,7 +61,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Отель',
     size: 'L',
     buildCost: 5000,
-    baseRevenue: 1000,
+    avgCheck: 150,
+    upkeep: 120,
     supplyRate: 0.2,
     salary: 250,
     points: 5,
@@ -67,7 +74,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Магазин',
     size: 'M',
     buildCost: 2500,
-    baseRevenue: 700,
+    avgCheck: 105,
+    upkeep: 70,
     supplyRate: 0.25,
     salary: 160,
     points: 3,
@@ -79,7 +87,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Пекарня',
     size: 'S',
     buildCost: 2600,
-    baseRevenue: 700,
+    avgCheck: 105,
+    upkeep: 60,
     supplyRate: 0.27,
     salary: 160,
     points: 3,
@@ -96,7 +105,8 @@ export const BUSINESS_DEFS: Record<BusinessType, BusinessDef> = {
     name: 'Бар',
     size: 'M',
     buildCost: 3400,
-    baseRevenue: 850,
+    avgCheck: 125,
+    upkeep: 90,
     supplyRate: 0.3,
     salary: 200,
     points: 4,
@@ -147,6 +157,25 @@ export const SLEEP = {
 
 export const WORKSHOP_SLEEPS_PER_YEAR = 2;
 
+export const PASS_BY_CHANCE = 0.25;
+export const PASS_BY_COUNTS: Record<TrafficTier, number> = {
+  square: 10,
+  street: 7,
+  moderate: 5,
+  quiet: 3,
+};
+export const LIVELY_RADIUS = 35;
+export const MODERATE_RADIUS = 65;
+export const INVITE_LIMIT_PER_CYCLE = 5;
+export const INVITE_CHANCE = 0.45;
+export const PROMOTER_PITCHES = 6;
+export const PROMOTER_CHANCE = 0.75;
+export const PROMOTER_SALARY = 150;
+export const PROMOTER_SHARE_RATE = 0.12;
+export const CAPACITY_BY_LEVEL: Record<1 | 2 | 3, number> = { 1: 8, 2: 12, 3: 16 };
+export const NO_EMPLOYEE_CAPACITY_FACTOR = 0.5;
+export const MAX_VISIBLE_PROMOTERS = 6;
+
 export const CLINIC_PRICE = 50;
 export const CLINIC_HEAL = 50;
 export const NPC_SNACK_PRICE = 25;
@@ -163,6 +192,10 @@ export const BUSINESS_SIZE_RANK: Record<PlotSize, number> = {
   M: 1,
   L: 2,
 };
+
+export const VILLAGE_BONUS_MIN = 0.9;
+export const VILLAGE_BONUS_MAX = 1.2;
+export const VILLAGE_SCORE_DIVISOR = 1000;
 
 export const VILLAGE_SCORE_POINTS: Record<BusinessType, number> = {
   cafe: 2,
@@ -193,6 +226,4 @@ export const QUEST_REWARDS = {
 export const WORKSHOP_RESTORE_COST = QUEST_REWARDS.workshopRestoreCost;
 export const WORKSHOP_SELL_REWARD = QUEST_REWARDS.workshopSell;
 
-export const NO_EMPLOYEE_REVENUE_FACTOR = 0.5;
-export const SALES_TAX_RATE = 0.05;
 export const PROPERTY_TAX_RATE = 0.01;

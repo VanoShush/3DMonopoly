@@ -1,3 +1,4 @@
+import { CHIEF_PROMOTER_ID } from './promoterTalk';
 import type { Character } from './types';
 import { STORY_NPC_ANCHORS } from './villageLayout';
 
@@ -59,5 +60,16 @@ export const NPCS: NpcDef[] = [
     yaw: ANCHORS.hotel_clerk.yaw,
     shirt: 0x3f5f79,
     hair: 0x3b2a20,
+  },
+  {
+    id: CHIEF_PROMOTER_ID,
+    name: 'Гоша',
+    role: 'Главный промоутер',
+    character: 'male',
+    x: ANCHORS.promoter_chief.x,
+    z: ANCHORS.promoter_chief.z,
+    yaw: ANCHORS.promoter_chief.yaw,
+    shirt: 0x3d8b8a,
+    hair: 0x3a2a20,
   },
 ];

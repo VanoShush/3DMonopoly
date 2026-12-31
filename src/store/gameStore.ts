@@ -6,11 +6,15 @@ import {
   CLINIC_PRICE,
   CYCLE_SECONDS,
   DURATION_OPTIONS,
+  INVITE_LIMIT_PER_CYCLE,
   NPC_HOTEL_PRICE,
   NPC_MEAL_HUNGER,
   NPC_MEAL_PRICE,
   NPC_SNACK_HUNGER,
   NPC_SNACK_PRICE,
+  PROMOTER_PITCHES,
+  PROMOTER_SALARY,
+  PROMOTER_SHARE_RATE,
   START_CASH,
   START_ENERGY,
   START_HEALTH,
@@ -29,6 +33,8 @@ import {
   upgradeCost,
 } from '../data/businesses';
 import { AMBIENT_NPC_BY_ID, nextAmbientLine } from '../data/ambientNpcs';
+import { BOARD_BY_ID, emptyBoards } from '../data/boards';
+import { inviteNpcById } from '../data/residents';
 import { makeEatCutscene, makeSleepCutscene } from '../data/cutscenes';
 import { NPCS } from '../data/npcs';
 import {
@@ -38,6 +44,7 @@ import {
   SPAWN_POSITION,
   WORKSHOP_POSITION,
 } from '../data/plots';
+import { chiefPromoterDialogue } from '../data/promoterTalk';
 import { WATER_LEVEL, WORLD_BOUNDS } from '../data/world';
 import { isDeepWaterAt, terrainHeightAt } from '../game/world/heightfield';
 import {
@@ -57,8 +64,12 @@ import {
 } from '../data/tutorial';
 import type {
   AmbientSpeechState,
+  BoardAd,
+  BoardId,
+  BoardsState,
   BusinessState,
   Character,
+  ClientsBreakdown,
   CutsceneState,
   DeathMode,
   DialogueState,
@@ -69,6 +80,7 @@ import type {
   Overlay,
   PlayerState,
   PlotState,
+  PromoterMode,
   Settings,
   SleepSource,
 } from '../data/types';
@@ -114,6 +126,20 @@ import {
   isPartyFinal,
   type ExtensionChoice,
 } from '../systems/party';
+import {
+  applyBoardOrder,
+  boardBuyCheck,
+  boardBuyErrorText,
+} from '../systems/boards';
+import { capacityFor, clientsBreakdown, inviteRoll } from '../systems/demand';
+import {
+  inviteBlockCopy,
+  inviteBlockReason,
+  inviteBusinessCheck,
+  invitesLeft,
+  openBusinessesOf,
+  recordInvite,
+} from '../systems/invites';
 import {
   deleteGameRecord,
   loadGameRecord,
@@ -283,11 +309,44 @@ export function makePlayer(options?: Partial<NewGameOptions>): PlayerState {
     deaths: 0,
     tutorialStep: TUTORIAL_START,
     rewardedAdCycle: null,
+    invites: { cycle: -1, npcIds: [] },
   };
 }
 
 function makeEmptyPlayer(): PlayerState {
   return makePlayer();
+}
+
+const CLIENT_BREAKDOWN_FIELDS: Array<keyof ClientsBreakdown> = [
+  'passBys',
+  'base',
+  'invited',
+  'promoter',
+  'raw',
+  'adBoost',
+  'villageBonus',
+  'priceTraffic',
+  'wanted',
+  'extra',
+  'capacity',
+  'served',
+  'lost',
+  'servedBase',
+  'servedInvited',
+  'servedPromoter',
+  'servedExtra',
+];
+
+function hydrateClientsBreakdown(raw: unknown): ClientsBreakdown | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const result = {} as ClientsBreakdown;
+  for (const field of CLIENT_BREAKDOWN_FIELDS) {
+    const value = finiteNumber(record[field]);
+    if (value === null) return null;
+    result[field] = value;
+  }
+  return result;
 }
 
 function hydrateBusiness(raw: BusinessState): BusinessState {
@@ -300,6 +359,12 @@ function hydrateBusiness(raw: BusinessState): BusinessState {
     expensesLastCycle: raw.expensesLastCycle ?? 0,
     employee: Boolean(raw.employee),
     open: Boolean(raw.open),
+    promoter: raw.promoter === 'salary' || raw.promoter === 'share' ? raw.promoter : null,
+    invitedVisits: Math.max(0, Math.trunc(finiteNumber(raw.invitedVisits) ?? 0)),
+    invitedNames: Array.isArray(raw.invitedNames)
+      ? raw.invitedNames.filter((item): item is string => typeof item === 'string')
+      : [],
+    lastClients: hydrateClientsBreakdown(raw.lastClients),
   };
 }
 
@@ -316,6 +381,35 @@ function hydratePlots(raw: Record<string, PlotState>): Record<string, PlotState>
     };
   }
   return plots;
+}
+
+function hydrateBoards(raw: BoardsState | undefined): BoardsState {
+  const base = emptyBoards();
+  if (!raw || typeof raw !== 'object') return base;
+  for (const id of ['square', 'west', 'river'] as const) {
+    const slot = (raw as Partial<BoardsState>)[id];
+    if (!slot || typeof slot !== 'object') continue;
+    base[id] = {
+      current: hydrateBoardAd(slot.current),
+      next: hydrateBoardAd(slot.next),
+    };
+  }
+  return base;
+}
+
+function hydrateBoardAd(raw: BoardAd | null | undefined): BoardAd | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.plotId !== 'string' || typeof raw.type !== 'string') return null;
+  if (!Object.hasOwn(BUSINESS_DEFS, raw.type)) return null;
+  return {
+    plotId: raw.plotId,
+    type: raw.type as BoardAd['type'],
+    name: typeof raw.name === 'string' ? raw.name : BUSINESS_DEFS[raw.type as BoardAd['type']].name,
+    bonus:
+      typeof raw.bonus === 'number' && Number.isFinite(raw.bonus) && raw.bonus >= 0
+        ? raw.bonus
+        : 0,
+  };
 }
 
 export function hydratePlayer(raw: PlayerState): PlayerState {
@@ -358,6 +452,12 @@ export function hydratePlayer(raw: PlayerState): PlayerState {
     tutorialStep: sanitizeTutorialStep(raw.tutorialStep),
     rewardedAdCycle:
       rewardedAdCycle !== null ? Math.round(rewardedAdCycle) : null,
+    invites: {
+      cycle: finiteNumber(raw.invites?.cycle) ?? -1,
+      npcIds: Array.isArray(raw.invites?.npcIds)
+        ? raw.invites.npcIds.filter((item): item is string => typeof item === 'string')
+        : [],
+    },
   };
 }
 
@@ -376,6 +476,7 @@ function snapshotOf(state: GameStore): GameSnapshot {
     settings: snapshotSettings,
     endless: state.endless,
     partyCompleted: state.partyCompleted,
+    boards: state.boards,
     savedAt: Date.now(),
   };
 }
@@ -413,6 +514,16 @@ export interface GameStore {
   adBusy: boolean;
   audioMuted: boolean;
   questCardHidden: boolean;
+  boards: BoardsState;
+  inviteNpcId: string | null;
+  inviteResult: {
+    npcId: string;
+    plotId: string;
+    accepted: boolean;
+    counted: boolean;
+  } | null;
+  activeBoardId: BoardId | null;
+  inviteTrip: { id: number; npcId: string; plotId: string } | null;
 
   setAudioMuted: (muted: boolean) => void;
   setQuestCardHidden: (hidden: boolean) => void;
@@ -451,6 +562,13 @@ export interface GameStore {
   upgradeBusiness: (plotId: string) => void;
   repairBusiness: (plotId: string) => void;
   toggleEmployee: (plotId: string) => void;
+  hirePromoter: (plotId: string, mode: PromoterMode) => void;
+  dismissPromoter: (plotId: string) => void;
+  openInvite: (npcId: string) => void;
+  inviteNpc: (plotId: string) => void;
+  closeInvite: () => void;
+  openBoard: (boardId: BoardId) => void;
+  buyBoardAd: (plotId: string) => void;
   toggleOpen: (plotId: string) => void;
   changePrice: (
     plotId: string,
@@ -573,6 +691,26 @@ export const useGame = create<GameStore>((set, get) => {
     return step === player.tutorialStep ? player : { ...player, tutorialStep: step };
   }
 
+  function resolveAmbientQuest(
+    player: PlayerState,
+    npcId: string,
+  ): { player: PlayerState; done: boolean; lineText: string; message: string | null } {
+    const active = activeQuest(player.questStage);
+    const target = questTarget(active?.id);
+    if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
+      const completion = NPC_QUEST_COMPLETIONS[active.id]?.(player);
+      if (completion?.ok) {
+        return {
+          player: withTutorial(completion.player),
+          done: true,
+          lineText: NPC_QUEST_LINES[npcId] ?? completion.message,
+          message: completion.message,
+        };
+      }
+    }
+    return { player, done: false, lineText: '', message: null };
+  }
+
   return {
     screen: 'menu',
     cycle: 1,
@@ -602,6 +740,11 @@ export const useGame = create<GameStore>((set, get) => {
     adBusy: false,
     audioMuted: false,
     questCardHidden: readQuestCardHidden(),
+    boards: emptyBoards(),
+    inviteNpcId: null,
+    inviteResult: null,
+    activeBoardId: null,
+    inviteTrip: null,
 
     setAudioMuted: (muted) => {
       if (get().audioMuted === muted) return;
@@ -735,6 +878,11 @@ export const useGame = create<GameStore>((set, get) => {
         endless: false,
         adBusy: false,
         toasts: [],
+        boards: emptyBoards(),
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
       notify(
         `${player.name}, добро пожаловать в Тихие Ключи. Никита ждёт на площади.`,
@@ -790,6 +938,11 @@ export const useGame = create<GameStore>((set, get) => {
         menuBusy: false,
         adBusy: false,
         toasts: [],
+        boards: hydrateBoards(snapshot.boards),
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
       if (!partyCompleted) {
         notify('Партия загружена. Продолжайте с того же места.', 'good');
@@ -816,6 +969,10 @@ export const useGame = create<GameStore>((set, get) => {
         endless: false,
         adBusy: false,
         toasts: [],
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
     },
 
@@ -844,6 +1001,7 @@ export const useGame = create<GameStore>((set, get) => {
         partyCompleted: false,
         nearby: null,
         selectedPlotId: null,
+        inviteTrip: null,
       });
       notify(
         next.endless
@@ -874,6 +1032,11 @@ export const useGame = create<GameStore>((set, get) => {
         saveLabel: '',
         lastSavedAt: null,
         toasts: [],
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
+        boards: emptyBoards(),
       });
       notify('Сохранение удалено. Долина ждёт новой истории.', 'info');
     },
@@ -1000,26 +1163,22 @@ export const useGame = create<GameStore>((set, get) => {
       if (state.screen !== 'game' || state.overlay !== null) return;
       const npc = AMBIENT_NPC_BY_ID.get(npcId);
       if (!npc) return;
-      const active = activeQuest(state.player.questStage);
-      const target = questTarget(active?.id);
-      if (active && target?.kind === 'ambientNpc' && target.id === npcId) {
-        const completion = NPC_QUEST_COMPLETIONS[active.id]?.(state.player);
-        if (completion?.ok) {
-          set({
-            player: withTutorial(completion.player),
-            ambientSpeech: {
-              npcId,
-              speaker: npc.name,
-              text: NPC_QUEST_LINES[npcId] ?? completion.message,
-              lineIndex: 0,
-            },
-            nearby: state.nearby,
-          });
-          notify(completion.message, 'quest');
-          sfx('quest');
-          persist();
-          return;
-        }
+      const quest = resolveAmbientQuest(state.player, npcId);
+      if (quest.done) {
+        set({
+          player: quest.player,
+          ambientSpeech: {
+            npcId,
+            speaker: npc.name,
+            text: quest.lineText,
+            lineIndex: 0,
+          },
+          nearby: state.nearby,
+        });
+        notify(quest.message ?? quest.lineText, 'quest');
+        sfx('quest');
+        persist();
+        return;
       }
       const current = state.ambientSpeech;
       const lineIndex =
@@ -1048,7 +1207,50 @@ export const useGame = create<GameStore>((set, get) => {
       const nearby = state.nearby;
       if (!nearby) return;
       if (nearby.kind === 'ambientNpc') {
-        if (nearby.npcId) get().talkToAmbientNpc(nearby.npcId);
+        const npcId = nearby.npcId;
+        if (!npcId) return;
+        const info = inviteNpcById(npcId);
+        const named = AMBIENT_NPC_BY_ID.get(npcId);
+        if (!info) return;
+        if (info.kind === 'resident') {
+          get().openInvite(npcId);
+          return;
+        }
+        if (!named) return;
+        const opens = openBusinessesOf(state.plots, state.player.id);
+        if (opens.length === 0) {
+          get().talkToAmbientNpc(npcId);
+          return;
+        }
+        const quest = resolveAmbientQuest(state.player, npcId);
+        const player = quest.player;
+        const lineText = quest.done ? quest.lineText : named.lines[0];
+        const check = inviteBlockReason(player, state.cycle, npcId, state.plots, player.id);
+        const dialogue: DialogueState = {
+          speaker: named.name,
+          npcId,
+          lines: [lineText],
+          lineIndex: 0,
+          choices: [
+            {
+              id: 'npc:invite',
+              label: 'Пригласить в бизнес',
+              hint: check.ok
+                ? `Осталось приглашений: ${invitesLeft(player, state.cycle)} из ${INVITE_LIMIT_PER_CYCLE}`
+                : inviteBlockCopy(check.reason ?? 'no-business'),
+              disabled: !check.ok,
+            },
+            { id: 'npc:talk', label: 'Просто поговорить' },
+            { id: 'npc:leave', label: 'Уйти' },
+          ],
+        };
+        sfx('click');
+        set({ player, overlay: 'dialogue', dialogue, ambientSpeech: null });
+        if (quest.done) {
+          notify(quest.message ?? lineText, 'quest');
+          sfx('quest');
+          persist();
+        }
         return;
       }
 
@@ -1080,6 +1282,20 @@ export const useGame = create<GameStore>((set, get) => {
         notify(completion.message, 'quest');
         sfx('quest');
         persist();
+        return;
+      }
+
+      if (nearby.kind === 'board') {
+        if (nearby.boardId) get().openBoard(nearby.boardId);
+        return;
+      }
+      if (nearby.kind === 'promoterChief') {
+        sfx('click');
+        set({
+          overlay: 'dialogue',
+          dialogue: chiefPromoterDialogue(),
+          ambientSpeech: null,
+        });
         return;
       }
 
@@ -1267,6 +1483,9 @@ export const useGame = create<GameStore>((set, get) => {
         dialogue: null,
         selectedPlotId: null,
         nearby: null,
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
       });
     },
 
@@ -1310,6 +1529,32 @@ export const useGame = create<GameStore>((set, get) => {
       const state = get();
       const dialogue = state.dialogue;
       if (!dialogue) return;
+
+      if (choiceId.startsWith('chief:')) {
+        const topic = choiceId.slice('chief:'.length);
+        if (topic === 'bye') {
+          set({ overlay: null, dialogue: null, nearby: null });
+          return;
+        }
+        set({ dialogue: chiefPromoterDialogue(topic === 'menu' ? undefined : topic) });
+        return;
+      }
+      if (choiceId === 'npc:invite' || choiceId === 'npc:talk' || choiceId === 'npc:leave') {
+        const npcId = dialogue.npcId;
+        if (!npcId) return;
+        if (choiceId === 'npc:leave') {
+          set({ overlay: null, dialogue: null, nearby: null });
+          return;
+        }
+        if (choiceId === 'npc:talk') {
+          set({ overlay: null, dialogue: null, ambientSpeech: null });
+          get().talkToAmbientNpc(npcId);
+          return;
+        }
+        set({ overlay: null, dialogue: null });
+        get().openInvite(npcId);
+        return;
+      }
 
       if (choiceId === 'quest1') {
         const result = talkToNikita(state.player);
@@ -1554,17 +1799,19 @@ export const useGame = create<GameStore>((set, get) => {
         fail(`Не хватает ${formatMoney(cost)} на улучшение.`);
         return;
       }
+      const nextLevel = (business.level + 1) as 2 | 3;
       const plots = updateBusiness(plotId, (item) => ({
         ...item,
-        level: (item.level + 1) as 2 | 3,
+        level: nextLevel,
       }));
       if (!plots) return;
       set({
         player: { ...state.player, cash: state.player.cash - cost, ap: state.player.ap - 1 },
         ...withScore(plots),
       });
+      const capacity = capacityFor(nextLevel, business.employee);
       notify(
-        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${business.level + 1}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
+        `${BUSINESS_DEFS[business.type].name} — теперь уровень ${nextLevel}. Вместимость выросла до ${capacity} ${plural(capacity, 'гость', 'гостя', 'гостей')}. Потрачено ${formatMoney(cost)} и 1 ОД.`,
         'good',
       );
       sfx('upgrade');
@@ -1622,12 +1869,159 @@ export const useGame = create<GameStore>((set, get) => {
       if (!plots) return;
       set({ ...withScore(plots) });
       const salary = formatMoney(BUSINESS_DEFS[found.business.type].salary);
+      const capacity = capacityFor(found.business.level, hired);
       notify(
         hired
-          ? `Сотрудник нанят: выручка теперь полная, зарплата ${salary} в месяц.`
-          : `Сотрудник уволен: выручка упадёт вдвое, зато не нужно платить зарплату ${salary} в месяц.`,
+          ? `Сотрудник нанят: вместимость выросла до ${capacity} ${plural(capacity, 'гость', 'гостя', 'гостей')}, зарплата ${salary} в месяц.`
+          : `Сотрудник уволен: вместимость ${capacity} ${plural(capacity, 'гость', 'гостя', 'гостей')}, зарплата ${salary} больше не платится.`,
         hired ? 'good' : 'info',
       );
+      persist();
+    },
+
+    hirePromoter: (plotId, mode) => {
+      const found = findPlayerBusiness(plotId);
+      if (!found) { fail('Здесь нечем управлять.'); return; }
+      const { business } = found;
+      if (business.constructionEndsCycle !== null) { fail('Сначала дождитесь окончания стройки.'); return; }
+      if (!business.open) {
+        fail('Бизнес закрыт — промоутер на паузе. Откройте бизнес, чтобы изменить оплату.');
+        return;
+      }
+      if (business.promoter === mode) return;
+      const plots = updateBusiness(plotId, (item) => ({ ...item, promoter: mode }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      const tail = `Он обойдёт ${PROMOTER_PITCHES} жителей; шанс, что житель согласится, — 75%.`;
+      notify(
+        mode === 'salary'
+          ? `Промоутер нанят: фиксированная ЗП ${formatMoney(PROMOTER_SALARY)} в месяц. ${tail}`
+          : `Промоутер нанят: ${Math.round(PROMOTER_SHARE_RATE * 100)}% от выручки бизнеса. ${tail}`,
+        'good',
+      );
+      sfx('notify');
+      persist();
+    },
+
+    dismissPromoter: (plotId) => {
+      const found = findPlayerBusiness(plotId);
+      if (!found || !found.business.promoter) return;
+      const plots = updateBusiness(plotId, (item) => ({ ...item, promoter: null }));
+      if (!plots) return;
+      set({ ...withScore(plots) });
+      notify('Промоутер уволен.', 'info');
+      persist();
+    },
+
+    openInvite: (npcId) => {
+      const state = get();
+      if (state.screen !== 'game' || state.overlay !== null) return;
+      if (!inviteNpcById(npcId)) return;
+      sfx('click');
+      set({ overlay: 'invite', inviteNpcId: npcId, inviteResult: null, dialogue: null, ambientSpeech: null });
+    },
+
+    inviteNpc: (plotId) => {
+      const state = get();
+      const npcId = state.inviteNpcId;
+      if (state.screen !== 'game' || state.overlay !== 'invite' || !npcId) return;
+      const npc = inviteNpcById(npcId);
+      if (!npc) return;
+      const check = inviteBusinessCheck(state.player, state.cycle, npcId, plotId, state.plots, state.player.id);
+      if (!check.ok) {
+        fail(inviteBlockCopy(check.reason ?? 'unknown-business'));
+        return;
+      }
+      const plot = state.plots[plotId];
+      const business = plot?.business;
+      if (!business) return;
+      const accepted = inviteRoll(state.cycle, npcId, plotId);
+      const updatedBusiness: BusinessState = accepted
+        ? {
+            ...business,
+            invitedVisits: business.invitedVisits + 1,
+            invitedNames: [...business.invitedNames, npc.name],
+          }
+        : business;
+      const plots = accepted
+        ? {
+            ...state.plots,
+            [plotId]: { ...plot, business: updatedBusiness },
+          }
+        : state.plots;
+      const breakdownBase = {
+        cycle: state.cycle,
+        plotId,
+        boards: state.boards,
+        villageScore: state.villageScore,
+      };
+      const counted =
+        accepted &&
+        clientsBreakdown({ ...breakdownBase, business: updatedBusiness }).servedInvited >
+          clientsBreakdown({ ...breakdownBase, business }).servedInvited;
+      const player = recordInvite(state.player, state.cycle, npcId);
+      const nextTripId = (state.inviteTrip?.id ?? 0) + 1;
+      const trip =
+        accepted && counted && npc.kind === 'resident'
+          ? { id: nextTripId, npcId, plotId }
+          : state.inviteTrip;
+      set({
+        player,
+        plots,
+        inviteResult: { npcId, plotId, accepted, counted },
+        inviteTrip: trip,
+      });
+      const def = BUSINESS_DEFS[business.type];
+      if (accepted && counted) {
+        notify(
+          `Приглашение принято: ${npc.name} зайдёт в «${def.name}» (+1 гость в этом месяце).`,
+          'good',
+        );
+        sfx('quest');
+      } else if (accepted) {
+        notify(
+          `Приглашение принято: ${npc.name} придёт, но мест не хватает — в этом месяце гость не поместится.`,
+          'info',
+        );
+      } else {
+        notify(`Приглашение отклонено: ${npc.name} в этом месяце не придёт.`, 'info');
+      }
+      persist();
+    },
+
+    closeInvite: () => {
+      set({ overlay: null, inviteNpcId: null, inviteResult: null });
+    },
+
+    openBoard: (boardId) => {
+      const state = get();
+      if (state.screen !== 'game' || state.overlay !== null) return;
+      if (!BOARD_BY_ID[boardId]) return;
+      sfx('click');
+      set({ overlay: 'board', activeBoardId: boardId });
+    },
+
+    buyBoardAd: (plotId) => {
+      const state = get();
+      const boardId = state.activeBoardId;
+      if (state.screen !== 'game' || state.overlay !== 'board' || !boardId) return;
+      const def = BOARD_BY_ID[boardId];
+      if (!def) return;
+      const check = boardBuyCheck(state.boards, boardId, plotId, state.plots, state.player.id, state.player.cash);
+      if (!check.ok || !check.ad) {
+        const missing = check.reason === 'no-cash' ? Math.max(0, def.price - state.player.cash) : 0;
+        fail(boardBuyErrorText(check.reason ?? 'unknown-board', missing));
+        return;
+      }
+      set({
+        player: { ...state.player, cash: state.player.cash - check.price },
+        boards: applyBoardOrder(state.boards, boardId, check.ad),
+      });
+      notify(
+        `Плакат заказан: «${check.ad.name}» на доске «${def.name}» — +${Math.round(check.bonus * 100)}% к потоку в следующем месяце.`,
+        'good',
+      );
+      sfx('cash');
       persist();
     },
 
@@ -1652,8 +2046,8 @@ export const useGame = create<GameStore>((set, get) => {
       set({ ...withScore(plots) });
       notify(
         business.open
-          ? 'Бизнес закрыт: доход остановлен, закупок и зарплаты нет.'
-          : 'Бизнес открыт: снова принимаете покупателей.',
+          ? 'Бизнес закрыт: доход остановлен; зарплаты, сырья и промоутера нет, но содержание и налоги остаются.'
+          : 'Бизнес открыт: снова принимаете гостей.',
         'info',
       );
       persist();
@@ -1677,9 +2071,9 @@ export const useGame = create<GameStore>((set, get) => {
       set({ ...withScore(plots) });
       const message =
         level === 'low'
-          ? 'Цена снижена: выручка −6%, деревня довольна на 1 балл больше.'
+          ? 'Цена снижена: чек −25%, поток +25%, деревня довольна на 1 балл больше.'
           : level === 'high'
-            ? 'Цена повышена: выручка +8%, деревня довольна на 1 балл меньше.'
+            ? 'Цена повышена: чек +35%, поток −20%, деревня довольна на 1 балл меньше.'
             : 'Цена обычная: без бонусов и штрафов.';
       notify(message, 'info');
       persist();
@@ -2005,6 +2399,7 @@ export const useGame = create<GameStore>((set, get) => {
         player: state.player,
         plots: state.plots,
         villageScore: state.villageScore,
+        boards: state.boards,
         slept,
         sleepEnergy,
       });
@@ -2031,6 +2426,7 @@ export const useGame = create<GameStore>((set, get) => {
         cycleTime: 0,
         player,
         plots: result.plots,
+        boards: result.boards,
         villageScore: result.villageScore,
         summary,
         summaryFinal: final,
@@ -2041,6 +2437,10 @@ export const useGame = create<GameStore>((set, get) => {
         ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
       resetRuntime();
       const tutored = withTutorial(get().player);
@@ -2088,6 +2488,10 @@ export const useGame = create<GameStore>((set, get) => {
         ambientSpeech: null,
         nearby: null,
         selectedPlotId: null,
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
       notify('Вы очнулись в клинике. Деньги потеряны, недвижимость сохранена.', 'bad');
       persist();
@@ -2120,6 +2524,11 @@ export const useGame = create<GameStore>((set, get) => {
         nearby: null,
         selectedPlotId: null,
         adBusy: false,
+        boards: emptyBoards(),
+        inviteNpcId: null,
+        inviteResult: null,
+        activeBoardId: null,
+        inviteTrip: null,
       });
       notify('Полный вайп. Деревня ждёт нового начала.', 'bad');
       sfx('death');

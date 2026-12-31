@@ -17,7 +17,7 @@ import { CYCLE_SECONDS } from '../data/balance';
 import { NPCS } from '../data/npcs';
 import { activeQuest } from '../data/quests';
 import { questTarget } from '../data/questTargets';
-import type { PlotState, QualityLevel } from '../data/types';
+import type { BoardsState, PlotState, QualityLevel } from '../data/types';
 import { computeNearby } from '../systems/interaction';
 import { playSound } from '../systems/audio';
 import { useGame } from '../store/gameStore';
@@ -28,11 +28,13 @@ import { ThirdPersonCamera } from './player/ThirdPersonCamera';
 import type { WorldAssetLibrary } from './assets/worldAssets';
 import { AmbientLife, type AmbientLifeStats } from './scene/ambientLife';
 import { AmbientNpcs } from './scene/ambientNpcs';
+import { BoardsView } from './scene/boards';
 import { PlotBuildings } from './scene/buildings';
 import { createBridge } from './scene/bridge';
 import { ContactShadows } from './scene/contactShadows';
 import { SceneEnvironment } from './scene/environment';
 import { Flora } from './scene/flora';
+import { createDistrictHouses } from './scene/houses';
 import { createLamps } from './scene/lamps';
 import { Lighting } from './scene/lighting';
 import { createMountains } from './scene/mountains';
@@ -41,6 +43,7 @@ import { createPostFX, type PostFX } from './scene/postprocessing';
 import { ParticleEffects } from './scene/particles';
 import { createPaths } from './scene/paths';
 import { createPuddles, type Puddles } from './scene/puddles';
+import { Promoters } from './scene/promoters';
 import { qualityPreset } from './scene/quality';
 import { createRoads } from './scene/roads';
 import { PlotSigns } from './scene/signs';
@@ -49,6 +52,7 @@ import { CanvasSprite, makeMarker, makeNameTag } from './scene/text';
 import { BOUNDS, createTerrain } from './scene/terrain';
 import { HandTorch } from './scene/torch';
 import { createVillage } from './scene/village';
+import { VillageLife, type VillageLifeStats } from './scene/villageLife';
 import { createWater } from './scene/water';
 import {
   initialTorchState,
@@ -120,6 +124,10 @@ export class Game {
   private readonly ambientNpcs: AmbientNpcs;
   private readonly buildings = new PlotBuildings();
   private readonly signs = new PlotSigns();
+  private readonly boardsView = new BoardsView();
+  private readonly villageLife = new VillageLife();
+  private readonly promoters = new Promoters();
+  private readonly houses = createDistrictHouses();
   private readonly contactShadows: ContactShadows;
   private readonly playerRig: CharacterRig;
   private readonly cutsceneDirector: CutsceneDirector;
@@ -140,6 +148,7 @@ export class Game {
   private elapsed = 0;
   private nearbyTimer = 0;
   private lastPlots: Record<string, PlotState> | null = null;
+  private lastBoards: BoardsState | null = null;
   private lastStage = -1;
   private lastScreen = 'game';
   private questMarkerBaseY = 0;
@@ -202,8 +211,12 @@ export class Game {
     this.scene.add(this.village.group);
     this.scene.add(this.ambientLife.group);
     this.scene.add(this.ambientNpcs.group);
+    this.scene.add(this.villageLife.group);
+    this.scene.add(this.promoters.group);
     this.scene.add(this.buildings.root);
     this.scene.add(this.signs.group);
+    this.scene.add(this.houses.group);
+    this.scene.add(this.boardsView.group);
 
     this.staticColliders = [
       ...this.terrain.colliders,
@@ -211,8 +224,15 @@ export class Game {
       ...this.nature.colliders,
       ...this.village.colliders,
       ...this.lamps.colliders,
+      ...this.houses.colliders,
+      ...this.boardsView.colliders,
     ];
-    this.blockers.push(this.village.group, this.buildings.root);
+    this.blockers.push(
+      this.village.group,
+      this.buildings.root,
+      this.houses.group,
+      this.boardsView.group,
+    );
 
     this.controller = new PlayerController(
       state.player.x,
@@ -260,6 +280,11 @@ export class Game {
             getPrograms: () => number;
             getPointLights: () => number;
             getStats: () => ValleySceneStats;
+            getLifeStats: () => {
+              residentPositions: Array<{ id: string; x: number; z: number }>;
+              boards: ReturnType<BoardsView['getStats']>;
+              promoters: { visible: number; total: number; pitching: number; walking: number };
+            } & VillageLifeStats;
             getCutscene: () => ReturnType<CutsceneDirector['getState']>;
             skipCutscene: () => void;
           };
@@ -283,6 +308,7 @@ export class Game {
         getPrograms: () => this.renderer.info.programs?.length ?? 0,
         getPointLights: () => countVisiblePointLights(this.scene),
         getStats: () => this.getStats(),
+        getLifeStats: () => this.getLifeStats(),
         getCutscene: () => this.cutsceneDirector.getState(),
         skipCutscene: () => this.cutsceneDirector.completeNow(),
       };
@@ -331,12 +357,15 @@ export class Game {
       { object: this.playerRig.root, radius: 0.5 },
       ...this.npcViews.map((npc) => ({ object: npc.rig.root, radius: 0.55 })),
       ...this.ambientNpcs.getContactAnchors(),
+      ...this.villageLife.getContactAnchors(),
       ...this.ambientLife.getContactAnchors(),
     ]);
     this.scene.add(this.contactShadows.group);
 
     this.buildings.update(state.plots);
     this.signs.update(state.plots);
+    this.boardsView.update(state.boards, state.plots);
+    this.lastBoards = state.boards;
     this.ambientLife.syncBusinesses(state.plots);
     this.dynamicColliders = this.buildings.getColliders();
     this.lastPlots = state.plots;
@@ -365,12 +394,18 @@ export class Game {
           this.cutsceneDirector.cancel();
         }
       }
-      if (next.plots !== this.lastPlots) {
+      const boardsChanged = next.boards !== this.lastBoards;
+      const plotsChanged = next.plots !== this.lastPlots;
+      if (plotsChanged) {
         this.lastPlots = next.plots;
         this.buildings.update(next.plots);
         this.signs.update(next.plots);
         this.ambientLife.syncBusinesses(next.plots);
         this.dynamicColliders = this.buildings.getColliders();
+      }
+      if (boardsChanged || plotsChanged) {
+        this.lastBoards = next.boards;
+        this.boardsView.update(next.boards, next.plots);
       }
       if (next.player.questStage !== this.lastStage) {
         this.lastStage = next.player.questStage;
@@ -381,6 +416,13 @@ export class Game {
       }
       if (next.screen === 'death' && previous.screen !== 'death') {
         this.playerRig.setLie(true);
+      }
+      if (next.screen === 'game' && previous.screen !== 'game') {
+        // Новая партия или продолжение из меню: сцена не перемонтируется,
+        // поэтому сбрасываем жизнь жителей и промоутеров под состояние next,
+        // даже если номер цикла остался прежним.
+        this.villageLife.resetSession(next);
+        this.promoters.resetSession(next);
       }
       if (next.screen === 'game' && previous.screen === 'death') {
         this.playerRig.setLie(false);
@@ -423,8 +465,22 @@ export class Game {
       fallback: this.assets.fallback,
       ambient: {
         ...this.ambientLife.getStats(),
+        residents: this.villageLife.getStats().residents,
         npcs: this.ambientNpcs.getStats().count,
       },
+    };
+  }
+
+  private getLifeStats(): {
+    residentPositions: Array<{ id: string; x: number; z: number }>;
+    boards: ReturnType<BoardsView['getStats']>;
+    promoters: ReturnType<Promoters['getStats']>;
+  } & VillageLifeStats {
+    return {
+      ...this.villageLife.getStats(),
+      residentPositions: this.villageLife.getResidentPositions(),
+      boards: this.boardsView.getStats(),
+      promoters: this.promoters.getStats(),
     };
   }
 
@@ -519,6 +575,10 @@ export class Game {
     this.ambientNpcs.update(dt, this.elapsed);
     this.ambientLife.setViewer(px, pz);
     this.ambientLife.update(dt, this.elapsed, this.nightFactor);
+    const afterActive =
+      after.screen === 'game' && after.overlay === null && after.cutscene === null;
+    this.villageLife.update(dt, afterActive, after);
+    this.promoters.update(dt, afterActive, after, this.villageLife);
     this.effects.setViewport(this.renderer.domElement.height, this.camera.fov);
     this.effects.update(dt, this.elapsed);
     this.contactShadows.update();
@@ -537,6 +597,8 @@ export class Game {
             plots: after.plots,
             questStage: after.player.questStage,
             workshopChoice: after.player.questFlags.workshop,
+            playerId: after.player.id,
+            residents: this.villageLife.getResidentPositions(),
           }),
         );
       }
@@ -782,6 +844,9 @@ export class Game {
     this.lockHint = null;
     this.buildings.dispose();
     this.signs.dispose();
+    this.boardsView.dispose();
+    this.villageLife.dispose();
+    this.promoters.dispose();
     this.lamps.dispose();
     this.torch.dispose();
     this.cutsceneDirector.dispose();

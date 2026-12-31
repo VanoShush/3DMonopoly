@@ -23,6 +23,10 @@ export function createBusiness(type: BusinessType, currentCycle: number): Busine
     pendingRevenue: 0,
     priceChangedCycle: null,
     shiftBonus: false,
+    promoter: null,
+    invitedVisits: 0,
+    invitedNames: [],
+    lastClients: null,
   };
 }
 
